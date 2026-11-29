@@ -58,12 +58,20 @@ asyncio.run(main())
 '''
 
 
+def _child_env(**extra: str) -> dict[str, str]:
+    env = {**os.environ, "PROMPT_TOOLKIT_NO_CPR": "1", "TERM": "xterm", "PYTHONPATH": str(REPO), **extra}
+    if "MUTANT_UNDER_TEST" in env:
+        # Under mutmut the child imports the mutated copy, whose trampolines need mutmut's config,
+        # which only the parent has. "" is the trampolines' unmutated baseline.
+        env["MUTANT_UNDER_TEST"] = ""
+    return env
+
+
 def _run_on_a_pty(tmp_path: Path, *args: str) -> bytes:
     driver = tmp_path / "driver.py"
     driver.write_text(DRIVER)
     master, slave = pty.openpty()
-    env = {**os.environ, "PROMPT_TOOLKIT_NO_CPR": "1", "TERM": "xterm", "PYTHONPATH": str(REPO),
-           "COLUMNS": "120", "LINES": "40"}
+    env = _child_env(COLUMNS="120", LINES="40")
     proc = subprocess.Popen([sys.executable, str(driver), *args], stdin=slave, stdout=slave, stderr=slave,
                             env=env, close_fds=True)
     os.close(slave)
@@ -155,7 +163,7 @@ def test_a_boxed_question_reaches_the_terminal_in_green(tmp_path: Path) -> None:
     driver = tmp_path / "styled.py"
     driver.write_text(STYLED_DRIVER)
     master, slave = pty.openpty()
-    env = {**os.environ, "PROMPT_TOOLKIT_NO_CPR": "1", "TERM": "xterm", "PYTHONPATH": str(REPO)}
+    env = _child_env()
     proc = subprocess.Popen([sys.executable, str(driver)], stdin=slave, stdout=slave, stderr=slave, env=env,
                             close_fds=True)
     os.close(slave)

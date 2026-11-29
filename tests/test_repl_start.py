@@ -135,6 +135,10 @@ def test_main_opens_straight_on_a_titled_prompt_and_leaves_on_exit(tmp_path: Pat
     env = {**os.environ, "PROMPT_TOOLKIT_NO_CPR": "1", "TERM": "xterm", "COLUMNS": "100", "LINES": "40",
            "TDDAGENTS_WORKSPACES_DIR": str(tmp_path / "ws"), "TDDAGENTS_CONFIG_DIR": str(tmp_path / "cfg"),
            "HOME": str(tmp_path / "home")}
+    if "MUTANT_UNDER_TEST" in env:
+        # Under mutmut the child imports the mutated copy, whose trampolines need mutmut's config,
+        # which only the parent has. "" is the trampolines' unmutated baseline.
+        env["MUTANT_UNDER_TEST"] = ""
     (tmp_path / "home").mkdir()
     master, slave = pty.openpty()
     proc = subprocess.Popen([sys.executable, "-m", "app.main", "--settings", str(settings)], cwd=REPO,
