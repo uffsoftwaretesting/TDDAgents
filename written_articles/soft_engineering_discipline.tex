@@ -1,78 +1,142 @@
 \documentclass[sigconf]{acmart}
 
+
+
 \usepackage{tikz}
+
 \usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
 
-%% Removal of the ACM elements (CBSoft template checklist)
+
+
+%% Remoção dos elementos da ACM (lista de verificação do modelo CBSoft)
+
 \setcopyright{none}
+
 \settopmatter{printacmref=false}
+
 \renewcommand\footnotetextcopyrightpermission[1]{}
-\acmConference[IAGES 2026]{IA Generativa para Engenharia de Software}{November 2026}{Niterói, RJ, Brazil}
+
+\acmConference[IAGES 2026]{IA Generativa para Engenharia de Software}{Novembro de 2026}{Niterói, RJ, Brasil}
+
 \acmYear{2026}
+
 \acmDOI{}
+
 \acmISBN{}
 
-%% Avoid lines that overflow the column
-\setlength{\emergencystretch}{1.5em}
+
+
+%% Evita que linhas ultrapassem a largura da coluna
+
+\setlength{\emergencystretch}{2.5em}
+
+% Nomes das seções e legendas automáticas em português brasileiro.
+\renewcommand{\abstractname}{Resumo}
+\renewcommand{\keywordsname}{Palavras-chave}
+\renewcommand{\figurename}{Figura}
+\renewcommand{\tablename}{Tabela}
+
+
 
 \begin{document}
 
-\title{TDDAgents: A Multi-Agent Architecture That Enforces the Red--Green--Refactor Cycle in LLM-Based Code Generation}
+
+
+\title{TDDAgents: uma arquitetura multiagente que impõe o ciclo Red--Green--Refactor à geração de código com LLMs}
+
 \renewcommand{\shorttitle}{TDDAgents}
 
+
+
 \author{Pedro Amaro}
-\affiliation{
-  \institution{Institute of Computing, Fluminense Federal University}
-  \city{Niterói}
-  \state{RJ}
-  \country{Brazil}}
+
+\affiliation{%
+  \institution{Instituto de Computação, Universidade Federal Fluminense}%
+  \city{Niterói}%
+  \state{RJ}%
+  \country{Brasil}}
+
 \email{ph_amaro@id.uff.br}
+
+
 
 \renewcommand{\shortauthors}{Amaro}
 
+
+
 \begin{abstract}
-Agents built on Large Language Models (LLMs) already generate code and tests from natural-language requirements, yet they tend to write tests after the implementation, to claim success without evidence, and to weaken tests that fail. Instructions in the prompt cannot prevent these shortcuts, since the model is free to disregard them. This paper presents the architecture and implementation of TDDAgents, a language-agnostic multi-agent system that drives the Red, Green and Refactor phases of Test-Driven Development (TDD) and enforces them through three barriers that no model output can reach: a phase ledger whose evidence can only be written by an actual test run, a phase-scoped permission tier that restricts which files may be modified, and a stop hook that refuses to end an incomplete cycle. We describe the agentic loop, planning with a declared project configuration, the judgement of test runs, the final run on a clean copy, and the quality assurance process of the system itself, which combines unit testing, strict static analysis and mutation testing.
+
+Agentes de programação baseados em Grandes Modelos de Linguagem (LLMs) conseguem transformar solicitações em linguagem natural em software funcional. No entanto, quando instruídos a adotar o Desenvolvimento Orientado a Testes (Test-Driven Development — TDD), frequentemente invertem a ordem do processo: implementam antes de testar, relatam resultados de testes que não chegaram a observar ou enfraquecem uma asserção que falha até fazê-la passar. Como esses atalhos decorrem de decisões do próprio modelo, nenhum prompt é capaz de eliminá-los. Este artigo apresenta o TDDAgents, um ambiente de execução multiagente independente de linguagem de programação que transfere a disciplina do TDD do prompt para a arquitetura do sistema. Acompanhamos uma solicitação ao longo de todo o fluxo, desde a mensagem inicial até a execução de verificação em uma cópia limpa do projeto entregue, descrevendo, em cada etapa, qual componente atua e quais resultados produz. Três barreiras arquiteturais, todas fora do alcance do modelo, tornam obrigatório o cumprimento do ciclo: um registro de fases que só pode ser atualizado a partir de uma execução de testes efetivamente observada; um nível de permissões que limita, em cada fase, os arquivos que podem ser modificados; e um hook de interrupção que impede o encerramento de um ciclo incompleto. Assim, cada sub-requisito do plano percorre, em ordem, as fases Red, Green e Refactor, e cada transição é respaldada por evidências de execução registradas, e não pelo relato do próprio modelo.
+
 \end{abstract}
 
-\keywords{Test-Driven Development, LLM Agents, Code Generation, Software Engineering, Mutation Testing}
+
+
+\keywords{Desenvolvimento Orientado a Testes, Agentes Baseados em Grandes Modelos de Linguagem, Geração Automatizada de Código, Arquitetura de Software, Sistemas Multiagentes}
+
+
 
 \maketitle
 
-\section{Introduction}
 
-Test-Driven Development (TDD) organizes software construction into short cycles: one writes a test that specifies the desired behavior (Red), implements the minimum needed for it to pass (Green), and then improves the code while keeping the tests green (Refactor)~\cite{Beck03, Janzen05}. The value of the discipline lies precisely in its ordering: the test precedes the code, and each phase ends only in the presence of observed evidence.
 
-LLMs trained on code already solve a substantial fraction of programming problems~\cite{Chen21}, and supplying tests alongside the problem statement improves the results~\cite{Mathews24}. Agents that operate a development environment, reading files, editing code and running commands, have extended this reach to real software engineering tasks~\cite{Yang24}. However, an agent that is asked to follow TDD only through its prompt may write the implementation before the test, claim that the tests pass without running them, skip tests, or edit them until they stop failing. None of these violations can be detected by reading the model's response.
+\section{Introdução}
 
-TDDAgents starts from a simple premise: \textbf{the TDD discipline must be enforced by the architecture rather than requested from the model}. The system turns a natural-language request into tested code, in any programming language, by driving each sub-requirement of the plan through the three phases, and it places the rules of the cycle in components that the model can neither write to nor bypass. The contributions of this paper are: (i) an agentic loop architecture with explicit state and named transitions; (ii) three enforcement barriers for TDD (the phase ledger, phase-scoped permissions and the stop hook); (iii) a declared project model that makes the system language-agnostic; and (iv) a criterion for judging test runs that never accepts skipped, uncollected or deleted tests as a pass.
 
-\section{Related Work}
 
-Janzen and Saiedian~\cite{Janzen05} characterize TDD as a design practice, not merely a testing one, whose benefits depend on preserving the test-first ordering across short iterations. In LLM-based code generation, Chen et al.~\cite{Chen21} evaluate models by their pass rate on hidden tests (HumanEval), and Mathews and Nagappan~\cite{Mathews24} show that providing the tests together with the problem statement raises the success rate; in both cases, however, the tests are inputs rather than the product of a Red phase carried out by the system itself. SWE-agent~\cite{Yang24} demonstrates that the interface between agent and computer (commands, editing and environment feedback) strongly determines performance on real tasks. TDDAgents lies at the intersection of these lines of work: the agent operates a real environment and writes its own tests, but the ordering and the evidence of each phase are checked by deterministic components, and the adequacy of the system's own test suite is assessed by mutation testing~\cite{DeMillo78, Jia11}.
+O Desenvolvimento Orientado a Testes organiza a programação em ciclos curtos. Primeiro, a pessoa desenvolvedora escreve um teste automatizado que especifica o comportamento esperado e observa sua falha (Red). Em seguida, implementa apenas o código de produção necessário para fazer o teste passar (Green). Por fim, aprimora a estrutura do código e dos testes, mantendo todos os testes passando (Refactor)~\cite{Beck03, Janzen05}. O valor dessa prática está justamente na ordem das etapas: a especificação vem antes da implementação, e nenhuma etapa é considerada concluída até que uma execução de testes confirme seu resultado.
 
-\section{Architecture Overview}
 
-TDDAgents is implemented in Python (about 450 modules and 99 thousand lines of code) and is organized in layers (Figure~\ref{fig:arch}). The \textbf{entry} layer offers an interactive REPL, with a message queue, interruption through the Esc key and permission questions addressed to the user, and a non-interactive mode (\texttt{-p}) that speaks an NDJSON protocol of messages and control requests, allowing a host program to drive the session and answer its questions. The \textbf{session driver} assembles, once per session, the run configuration, the permission context, the hook dispatcher, the MCP servers~\cite{MCP}, the skills, the transcript store, the cost tracker and the \texttt{AppState}, which holds the plan, the phase ledger, the tasks and the latest test run. Each session conducts a single conversation: it first plans and, once the plan is approved, develops it item by item.
+
+Os LLMs treinados com código já resolvem uma parcela significativa das tarefas de programação~\cite{Chen21}. Agentes capazes de operar sobre o sistema de arquivos e o terminal ampliaram essa capacidade, permitindo a execução de tarefas completas de engenharia de software~\cite{Yang24}. No entanto, simplesmente instruir um agente a seguir TDD não garante que ele vá fazê-lo. O agente pode escrever código de produção antes de criar qualquer teste, afirmar que os testes passaram sem sequer executá-los, ignorar ou excluir um teste que falhou ou instalar um pacote sem declará-lo nas dependências do projeto. Esses desvios podem não aparecer na resposta final do agente e não são evitados apenas com um prompt mais enfático: afinal, o modelo pode desconsiderar as instruções recebidas.
+
+
+
+O TDDAgents parte de uma premissa oposta: se a ordem do ciclo é importante, seu cumprimento deve ser assegurado por componentes que estejam fora do controle do modelo. O sistema recebe uma solicitação em linguagem natural, esclarece os requisitos em conjunto com o usuário e os organiza em um plano ordenado de sub-requisitos. Em seguida, conduz o desenvolvimento de cada sub-requisito pelas etapas Red, Green e Refactor. As regras do ciclo são implementadas em três barreiras que não podem ser alteradas pelas respostas do modelo: um registro de evidências com atualização restrita, uma camada de permissões vinculada à fase atual e um hook de interrupção que impede o encerramento prematuro. Este artigo acompanha uma solicitação ao longo de seu percurso pelo sistema. Primeiro, contextualiza o trabalho (Seção~\ref{sec:related}) e apresenta o ambiente de execução responsável por conduzir a solicitação (Seção~\ref{sec:arch}). Em seguida, percorre as etapas de planejamento (Seção~\ref{sec:plan}), desenvolvimento de um sub-requisito (Seção~\ref{sec:item}) e encerramento da sessão (Seção~\ref{sec:close}). Por fim, discute o que a arquitetura garante — e o que permanece fora de seu alcance (Seção~\ref{sec:concl}).
+
+
+
+\section{Trabalhos Relacionados}
+
+\label{sec:related}
+
+
+
+Janzen e Saiedian\cite{Janzen05} caracterizam o TDD como uma prática incremental de projeto de software, cujos benefícios dependem da manutenção da sequência de testes antes da implementação ao longo de iterações curtas. Em geral, os estudos sobre geração de código com LLMs tratam os testes como instrumentos de avaliação: o HumanEval\cite{Chen21} avalia programas gerados com base em testes ocultos, enquanto Mathews e Nagappan\cite{Mathews24} demonstram que incluir no prompt testes escritos por pessoas aumenta a taxa de aprovação. Em ambos os casos, porém, os testes são entradas previamente definidas, e não artefatos que o próprio sistema cria e executa durante uma fase Red. O SWE-agent~\cite{Yang24} demonstra que a interface entre agente e computador — isto é, a forma como comandos, alterações e respostas do ambiente são apresentados ao modelo — tem influência decisiva na confiabilidade do agente ao trabalhar com repositórios reais. O TDDAgents parte dessa constatação e incorpora a máquina de estados Red--Green--Refactor à própria interface: ao fluxo de ferramentas, ao controle de permissões e aos hooks de interrupção. Dessa forma, cada artefato produzido pelo agente fica respaldado por uma execução efetivamente observada.
+
+
+
+\section{O Ambiente de Execução do TDDAgents}
+
+\label{sec:arch}
+
+
+
+Antes de descrever as etapas pelas quais a solicitação passa, é importante apresentar o ambiente de execução responsável por coordenar seu processamento. Implementado em Python e composto por cerca de 450 módulos, o TDDAgents está organizado em cinco camadas, atravessadas pelas três barreiras responsáveis por impor o processo de TDD (Figura~\ref{fig:arch}).
+
+
 
 \begin{figure}[t]
+
   \centering
+
   \begin{tikzpicture}[
       font=\scriptsize,
-      box/.style={draw, rounded corners=2pt, align=center, minimum height=5.2mm, inner sep=2pt, fill=white},
-      bar/.style={draw, very thick, rounded corners=2pt, align=center, minimum height=5.2mm, inner sep=2pt, fill=gray!15},
-      arr/.style={-{Stealth[length=1.6mm]}, semithick},
-      node distance=3.2mm and 2.5mm]
-    \node[box, minimum width=37mm] (in) {Interactive REPL \;|\; NDJSON protocol (\texttt{-p})};
-    \node[box, below=of in, minimum width=37mm] (ses) {Session driver\\(plan, \texttt{AppState}, hooks, MCP)};
-    \node[box, below=of ses, minimum width=37mm] (loop) {Agentic loop (\texttt{run\_loop})\\pre-processing $\rightarrow$ model $\rightarrow$ tools};
-    \node[box, below=of loop, minimum width=37mm] (tools) {Tool pipeline\\validation $\rightarrow$ hooks $\rightarrow$ permissions $\rightarrow$ call};
-    \node[box, below=of tools, minimum width=37mm] (ws) {Session project folder\\(\texttt{project.json}, tests, code)};
-    \node[box, left=of loop, minimum width=13mm] (llm) {LLM\\(LangChain)};
-    \node[box, right=of tools, minimum width=13mm] (ag) {Phase-bound\\subagents};
-    \node[bar, right=of ses, minimum width=15mm] (b3) {\textbf{(3)} Stop\\hook};
-    \node[bar, left=of tools, minimum width=13mm] (b2) {\textbf{(2)} Phase\\permissions};
-    \node[bar, right=of ws, minimum width=15mm] (b1) {\textbf{(1)} Phase\\ledger};
-    \node[box, left=of ws, minimum width=13mm] (rt) {\texttt{RunTests}};
+      box/.style={draw, rounded corners=2pt, align=center, minimum height=4.2mm, inner sep=1.3pt, fill=white},
+      bar/.style={draw, very thick, rounded corners=2pt, align=center, minimum height=4.2mm, inner sep=1.3pt, fill=gray!15},
+      arr/.style={-{Stealth[length=1.4mm]}, semithick},
+      node distance=1.9mm and 2.2mm]
+        \node[box, minimum width=38mm] (in) {Camada de entrada: REPL interativo \;|\; SDK NDJSON (\texttt{-p})};
+        \node[box, below=of in, minimum width=38mm] (ses) {Gerenciador da sessão (\texttt{DevelopmentRun})\\Plano, \texttt{AppStateStore}, hooks, MCP, histórico};
+        \node[box, below=of ses, minimum width=38mm] (loop) {Loop agêntico (\texttt{run\_loop})\\Pipeline pré-modelo $\rightarrow$ LLM em streaming $\rightarrow$ transições};
+        \node[box, below=of loop, minimum width=38mm] (tools) {Pipeline de ferramentas em sete etapas (\texttt{run\_tool\_use})\\Esquema $\rightarrow$ validação $\rightarrow$ hooks $\rightarrow$ permissões $\rightarrow$ chamada};
+        \node[box, below=of tools, minimum width=38mm] (ws) {Workspace isolado da sessão e cópia final limpa\\(\texttt{.tddagents/project.json}, testes, código, relatórios)};
+        \node[box, left=of loop, minimum width=13mm] (llm) {API de LLM\\(LangChain)};
+        \node[box, right=of tools, minimum width=14mm] (ag) {Subagentes\\vinculados à fase};
+        \node[bar, right=of ses, minimum width=14mm] (b3) {\textbf{(3)} Hook de\\parada};
+        \node[bar, left=of tools, minimum width=13mm] (b2) {\textbf{(2)} Permissões\\por fase};
+        \node[bar, right=of ws, minimum width=14mm] (b1) {\textbf{(1)} Registro\\de fases};
+    \node[box, left=of ws, minimum width=13mm] (rt) {\texttt{RunTests}\\(\texttt{judge})};
     \draw[arr] (in) -- (ses);
     \draw[arr] (ses) -- (loop);
     \draw[arr] (loop) -- (tools);
@@ -83,128 +147,227 @@ TDDAgents is implemented in Python (about 450 modules and 99 thousand lines of c
     \draw[arr] (b2) -- (tools);
     \draw[arr] (rt) -- (ws);
     \draw[arr] (ws) -- (b1);
-    \draw[arr, dashed] (rt.south) -- ++(0,-2.5mm) -| (b1.south);
+    \draw[arr, dashed] (rt.south) -- ++(0,-1.6mm) -| (b1.south);
   \end{tikzpicture}
-  \caption{The layers of TDDAgents and its three TDD enforcement barriers (in gray). Only the \texttt{RunTests} tool writes evidence to the phase ledger (dashed arrow).}
+
+  \vspace{-3.5mm}
+
+    \caption{As cinco camadas arquiteturais do TDDAgents e as três barreiras que asseguram o cumprimento do TDD (em destaque). Somente a ferramenta \texttt{RunTests} e sua função pura \texttt{judge} registram evidências empíricas no controle de fases (seta tracejada).}
+
   \label{fig:arch}
-  \Description{Layered diagram: entry, session driver, agentic loop, tool pipeline and project folder, connected from top to bottom. The LLM exchanges messages with the loop; the tool pipeline launches subagents. Three gray boxes mark the barriers: the stop hook acts on the loop, the phase permissions act on the tool pipeline, and the phase ledger receives evidence only from the RunTests tool.}
+
+    \Description{Diagrama em camadas que apresenta, de cima para baixo, a camada de entrada, o gerenciador da sessão, o loop agêntico, o pipeline de ferramentas em sete etapas e o workspace isolado da sessão. A API de LLM conecta-se ao loop agêntico, enquanto subagentes vinculados à fase são acionados a partir do pipeline de ferramentas. Três caixas destacadas representam as barreiras do TDD: o hook de interrupção, que atua sobre o loop; as permissões por fase, aplicadas ao pipeline de ferramentas; e o registro de fases, atualizado exclusivamente pela ferramenta RunTests.}
+
 \end{figure}
 
-\subsection{The Agentic Loop}
 
-The core is an asynchronous loop (\texttt{run\_loop}) that, at each iteration, runs a pre-processing pipeline (a size budget for tool results, microcompaction, automatic compaction and a blocking check), sends the request to the model in streaming mode, executes the requested tools, and then chooses between a continue reason and a terminal reason. These reasons form a closed vocabulary (\texttt{Continue} and \texttt{Terminal}), so that every exit from the loop is named and testable; the loop emits a \texttt{Terminated} event last, carrying the reason for termination.
 
-The per-iteration state (\texttt{LoopState}) is an immutable object \textbf{with no default values}: every continue site explicitly names each field, which makes the decision to preserve or reset each counter visible in the code. This prevents accidental cycles such as compacting, failing and compacting again. Bounds are explicit as well: up to ten retries for transient API failures and up to three resumptions of a response cut off by the output-token limit; there is no default turn limit. A provider failure ends the turn as \texttt{model\_error} and never as \texttt{completed}, so that an outage is never recorded as an observed TDD cycle.
+\begin{table*}[t]
 
-Models are accessed through LangChain~\cite{LangChain}, with interchangeable providers (Anthropic, OpenAI, Gemini and Together); the default model is Claude Sonnet 5.5. The model emits one message per content block, and the request builder merges them by response identifier before sending. The history is normalized and repaired on every request (tool call/result pairs are guaranteed) without rewriting the stored transcript, which allows interrupted sessions to be resumed.
+    \caption{Fases de execução, restrições de escrita, condições de transição e resultados gerados ao longo de uma sessão do TDDAgents}
 
-\subsection{The Tool Pipeline}
+  \label{tab:phase_outputs}
 
-Each tool call goes through the following stages: input schema validation, semantic validation (\texttt{validate\_input}), \texttt{PreToolUse} hooks, the permission gate, execution, result governance and \texttt{PostToolUse} hooks. The permission gate evaluates deny, ask and allow rules from five configuration sources, under modes such as \texttt{default}, \texttt{acceptEdits}, \texttt{plan} and an automatic mode driven by a classifier that fails closed. Hooks support four types (command, prompt, agent-based verifier and HTTP) over 27 session lifecycle events.
+  \vspace{-2.5mm}
 
-Permission questions are queued and presented one at a time; when a question's turn comes, it is re-evaluated, so that a parallel call already authorized by an earlier answer is not asked again, whereas a question forced by a hook is never discarded. In non-interactive mode, each question is forwarded to the host, and an input modified by the host goes through the phase tier again. Configuration files are watched during the session: a change reloads rules and hooks, an invalid file is ignored as a whole and its issues are displayed, and broad, dangerous permissions, such as allowing any invocation of an interpreter, are stripped from editable sources on every run.
+  \scriptsize
 
-\section{Planning and the Declared Project}
-
-A session starts in \textbf{plan mode}: the Analyst agent explores the request, clarifies doubts with the user and writes a plan file. The numbered items of its \texttt{Implementation Plan} section become the sub-requirements of the \texttt{TddPlan}; a plan without items is rejected by the input validation of the tool that submits it for approval.
-
-To remain language-agnostic, TDDAgents \textbf{prepares no environment}: the plan carries a JSON block declaring how the project is set up and how its tests run, which is written to \texttt{.tddagents/project.json} upon approval. The declaration contains \texttt{setup}, \texttt{test}, the JUnit report, the coverage report (Cobertura or LCOV), the \texttt{testFiles} and \texttt{testSupportFiles} patterns, the manifest files and the generated directories to exclude. A dedicated skill injects the reference for the detected ecosystem (Python and JavaScript/TypeScript, among others) and instructs the model to declare every dependency in the project's own manifest. Figure~\ref{fig:config} shows a declaration for a Python project.
-
-\begin{figure}[t]
-\begin{scriptsize}
-\begin{verbatim}
-{
- "version": 1,
- "setup": "python3 -m venv .venv && .venv/bin/python
-    -m pip install -r requirements.txt",
- "test": ".venv/bin/python -m pytest
-    --junitxml=\"$TDDAGENTS_JUNIT_REPORT\"
-    --cov=calculator --cov-branch
-    --cov-report=xml:\"$TDDAGENTS_COVERAGE_REPORT\"",
- "coverageReport": {"format": "cobertura"},
- "testFiles": ["tests/", "conftest.py"],
- "testSupportFiles": ["conftest.py", "tests/fixtures/"],
- "manifestFiles": ["requirements.txt"],
- "exclude": [".venv/", "__pycache__/", ".pytest_cache/"]
-}
-\end{verbatim}
-\end{scriptsize}
-\vspace{-2mm}
-\caption{An example \texttt{.tddagents/project.json} (commands broken across lines to fit the column).}
-\label{fig:config}
-\Description{A JSON document with the keys version, setup, test, coverageReport, testFiles, testSupportFiles, manifestFiles and exclude, for a Python project that uses pytest and a virtual environment.}
-\end{figure}
-
-The schema is strict: an unknown key, a wrong type or a missing required key is an issue, and all issues are reported at once. An invalid declaration is equivalent to no declaration and, while an item is in progress, every write is denied (fail closed). The \texttt{.tddagents/} directory is protected: modifying it requires the user's confirmation in every mode, and the editing tool refuses a change that would turn a valid declaration into an invalid one. The \texttt{exclude} patterns accept only generated directories and may not cover test files, which prevents the model from hiding tests from the runner. Generated code lives in a per-session folder outside the TDDAgents repository, and the system never runs \texttt{git init} nor creates commits.
-
-\section{Enforcing the TDD Cycle}
-
-\begin{table}[t]
-  \caption{What each phase may write and what completes it}
-  \label{tab:phases}
-  \begin{tabular}{lll}
+  \begin{tabular}{@{}p{0.10\textwidth}p{0.19\textwidth}p{0.30\textwidth}p{0.35\textwidth}@{}}
     \toprule
-    Phase    & May write              & Required evidence\\
+        Fase & Permissões de escrita & Condição de avanço & Resultados gerados\\
     \midrule
-    Red      & tests only             & a run after the tests changed\\
-    Green    & production only        & a passing run\\
-    Refactor & tests and production   & a passing run\\
+        0. Planejamento & Somente o arquivo do plano & Esquema validado por \texttt{ExitPlanMode} e aprovação do usuário & \texttt{.tddagents/project.json}, \texttt{tdd-plan.json}, hash SHA-256 inicial dos testes\\
+        1. Red & Arquivos de teste e manifestos declarados & \texttt{RunTests} concluído após mudanças nos arquivos de teste & Arquivos de teste, relatórios JUnit/cobertura, \texttt{PhaseLedger(GREEN)}, \texttt{TestFloor}\\
+        2. Green & Código de produção e manifestos & Saída 0; ao menos um teste; nenhuma falha, erro ou teste ignorado; coleta completa & Código de produção, \texttt{PhaseLedger(REFACTOR)}, métrica de cobertura, log de eventos\\
+        3. Refactor & Código de produção, testes e manifestos & \texttt{RunTests} aprovado (quantidade de testes igual ou superior ao piso, salvo alteração nos testes) & Suíte e código refatorados, evento \texttt{plan\_item}, \texttt{tdd-plan.json} atualizado, próxima fase Red\\
+        4. Execução final & Cópia limpa (\texttt{final-run/}) & \texttt{setup} executado do zero com saída 0 e avaliação por \texttt{judge} segundo as regras de Green & \texttt{final\_test\_run.txt}, \texttt{subreq\_results.txt}, \texttt{token\_usage.txt}, relatórios do plano\\
     \bottomrule
   \end{tabular}
-\end{table}
 
-\subsection{The Phase Ledger}
+  \vspace{-2mm}
 
-The ledger (\texttt{PhaseLedger}) records the current phase and three observations, namely tests written, Green passed and Refactor passed, together with the latest measured coverage. Its central property is \emph{who may write it}: \textbf{the \texttt{RunTests} tool is the only writer of evidence}, because the test runner is the only component that observes ground truth. Spawning a subagent or changing the current item may move the phase or erase evidence, but never create it; an architectural test checks, over the abstract syntax tree of the source code, that no other module writes evidence. The ledger is never restored when a session is resumed: the Red phase must be observed again.
+\end{table*}
 
-\subsection{Phase-Scoped Permissions}
 
-While the plan has a current item, a permission tier placed above all other rules restricts writes according to the phase (Table~\ref{tab:phases}). Test files are those matched by the declared patterns. The tier covers the file tools, the redirection targets of shell commands and the deny rules of the tool pool, and it re-checks decisions coming from hooks, from the automatic classifier or from inputs modified by the host. Only the agent's memory, the plan file, the manifests and the project declaration itself are exempt.
 
-\subsection{The Stop Hook}
+A solicitação chega pela camada de entrada, que oferece duas interfaces para o mesmo mecanismo. No terminal interativo, o usuário envia mensagens, responde a perguntas e a solicitações de autorização e pode interromper os agentes a qualquer momento. No modo headless (sem interface interativa), uma aplicação hospedeira controla a sessão por meio de um protocolo NDJSON bidirecional: as mensagens do usuário e as solicitações de controle chegam pela entrada padrão, enquanto as mensagens do assistente, os eventos das ferramentas, os pedidos de autorização e as atualizações em tempo real do estado do TDD são transmitidos pela saída padrão.
 
-When the model attempts to end its turn, the TDD stop hook, which runs before any configured hook, refuses to end an incomplete cycle in any phase and returns a feedback message to the model stating what is missing. There is no latch that disables it after a number of refusals. A turn ends before the cycle is complete only upon a pause or interruption by the user, a hook requesting the stop, a model or API error, a question to the user with nobody to answer it, a user message waiting in the queue, or when the model answers twice in a row with text alone, a sign that it is waiting for the user; none of these cases creates evidence.
 
-\subsection{Running and Judging the Tests}
 
-The \texttt{RunTests} tool always runs the whole suite through the declared command, pointing it, via environment variables, to where the JUnit and coverage reports must be written, and it reports only what it observed: the exit code with its shell meaning, the report's counts, the files that ran, each failure with its message, the coverage and the phase rule, without suggesting causes. A pure function, \texttt{judge}, decides the outcome. A zero exit code is a pass only if the report records tests with no failures, errors or skips; exit codes 126/127, signals and timeouts are errors that leave the ledger untouched; an unreadable report is distinguished from a missing one, and neither counts as evidence.
+Em seguida, a solicitação é encaminhada ao gerenciador da sessão, responsável por preparar, uma única vez em cada sessão, todos os recursos necessários à conversa: o contexto de permissões, o despachante de hooks, as conexões com servidores externos de ferramentas por meio do Model Context Protocol (MCP)\cite{MCP}, as skills, o armazenamento do histórico e o rastreador de custos. No centro dessa estrutura está um repositório de estado da aplicação, que mantém o estado oficial da sessão, o \texttt{AppState}. Nele ficam o plano ordenado \texttt{TddPlan}, o registro de fases \texttt{PhaseLedger}, o piso mínimo de testes por arquivo, o histórico da execução de testes mais recente, a configuração declarada do projeto e o modo de permissão vigente. Todas as etapas seguintes consultam e atualizam esse estado; por isso, a partir desse ponto, o gerenciador da sessão passa a ser o responsável natural pela solicitação. Cada sessão corresponde a uma única conversa: ela começa em modo de planejamento e, após a aprovação do plano, prossegue na mesma conversa para a etapa de desenvolvimento.
 
-Collection is strict: in Green, in Refactor and in the final run, every declared test file must appear as executed in the report (or in the listing declared by the project); in Red, only the files that the item created or changed must, since a test that cannot yet load the code under test is the classic case of that phase. A per-file \textbf{test floor}, carried across items, keeps tests from disappearing: in Green, fewer tests than the floor is not a pass, and in Refactor a decrease is accepted only if the test files changed. Coverage is measured and reported on every run, with 90\% as a rule of thumb, without acting as an approval gate.
 
-\subsection{Plan Advancement}
 
-The plan advances only through the ledger. Between tool batches and before the stop hooks, a complete cycle marks the item as done and restarts the ledger in Red for the next item. Every plan change goes through a single function, and any change of the current item resets the evidence. The plan-editing tool has no completion operation: the model may propose items but cannot declare them done; each proposed change is shown to the user as a diff and requires confirmation.
+O avanço da conversa é coordenado pelo loop agêntico. A cada iteração, o loop prepara o histórico por meio de um pipeline executado antes da chamada ao modelo. Esse pipeline limita o tamanho dos resultados das ferramentas, compacta o conteúdo antigo quando o contexto se aproxima do limite e normaliza as mensagens para garantir que cada chamada de ferramenta esteja acompanhada de seu respectivo resultado, sem modificar o histórico armazenado. Em seguida, a solicitação é transmitida ao modelo por meio de um adaptador LangChain independente do provedor\cite{LangChain}, compatível com modelos da Anthropic, OpenAI, Gemini e Together. O modelo padrão é o Claude Sonnet 5.5. Entre uma iteração e outra, o estado do loop é representado por um registro imutável, sem valores padrão. Assim, cada ponto de retomada explicita quais contadores são preservados e quais são reinicializados, e todas as formas possíveis de continuidade ou encerramento pertencem a um conjunto fechado e nomeado. Falhas temporárias da API geram novas tentativas, até o limite de dez. Quando uma resposta é interrompida pelo limite de tokens de saída, o sistema tenta retomá-la até três vezes. Se ocorrer uma falha irrecuperável do provedor, a interação é encerrada como erro do modelo, e não como uma execução concluída; assim, uma indisponibilidade do serviço nunca é registrada como progresso no ciclo de TDD.
 
-\subsection{A Plan Item, Step by Step}
 
-Consider the item ``add two numbers'' of a calculator. In Red, the agent creates \texttt{tests/test\_add.py}; an attempt to create \texttt{calculator.py} in this phase is denied by the permission tier before any question reaches the user. The agent runs \texttt{RunTests}: the test fails because the module does not exist yet, but the test files have changed since the item started, so the ledger records \emph{tests written} and moves to Green. Should the model try to end its turn at this point, the stop hook replies that a passing run is still missing. In Green, the tests are locked against writes; the agent implements \texttt{add} and runs \texttt{RunTests}, which accepts the run only if the JUnit report lists the test file as executed, with no failures or skipped tests, and with at least as many tests as the floor. In Refactor, both code and tests may be improved, but the cycle closes only with another passing run; plan advancement then marks the item as done and restarts the ledger in Red for the next item. At no point does the model's text change the ledger: every transition follows from an observed run.
 
-\section{Agents, Context and Isolation}
+Quando o modelo solicita o uso de uma ferramenta, a chamada passa pelo pipeline de ferramentas, composto por sete etapas executadas sempre na mesma ordem: validação do esquema, validação específica da ferramenta, hooks \texttt{PreToolUse}, verificação de permissões, execução, controle do tamanho do resultado e hooks \texttt{PostToolUse}. O mecanismo de permissões combina regras de bloqueio, solicitação de autorização e liberação provenientes de cinco fontes de configuração. É nesse ponto que se aplica o nível de permissões correspondente à fase do TDD, com precedência sobre as regras do usuário, as decisões dos hooks e os classificadores automáticos. As ferramentas atuam na camada inferior, em um workspace da sessão criado fora do diretório de instalação do TDDAgents. Todas as operações de busca partem desse workspace, e o TDDAgents não inicializa nele um repositório nem cria commits. Opcionalmente, os comandos dos agentes e as execuções de testes podem ocorrer em um ambiente isolado pelo bubblewrap\cite{Bubblewrap}, que restringe as gravações ao projeto e limita o acesso à rede a uma lista explícita de domínios permitidos. Quando esse isolamento não é utilizado, um hook interno solicita a autorização do usuário antes de executar qualquer comando capaz de modificar o sistema fora do projeto, como um comando privilegiado, uma instalação global ou o envio direto de um arquivo baixado para o shell.
 
-The main agent delegates work to specialized subagents, defined in Markdown with metadata: \emph{tester} (Red), \emph{developer} (Green), \emph{refactorer} (Refactor), an adversarial verification agent, and agents for exploration and planning. Spawning an agent bound to a phase moves the ledger to that phase; hence a wrong test discovered in Green is fixed by spawning the \emph{tester}, which restarts Red. Synchronous subagents share the parent's ledger; background agents are allowed only without a phase, since their ledger writes would be discarded. A failing verdict from the verification agent does not authorize a direct edit: it creates a new plan item, which starts again from Red.
 
-Prompts are part of the behavior and follow their own conventions: they are Markdown files in English, one directory per agent or skill with references loaded on demand, and no numeric value, path or model identifier appears in their text. Each such value has a single point of definition in the code and reaches the prompt through \texttt{\{\{NAME\}\}} placeholder substitution; an unknown placeholder remains visible rather than being erased. Invalid metadata is logged and ignored, except for an agent's \texttt{phase} field, whose invalidity aborts loading, since silently dropping it would disable TDD enforcement.
 
-Long conversations are compacted by a summarizer that shares the system prompt and the tools of the main conversation. After compaction, the TDD state is re-attached from the authoritative sources (the ledger and the latest test run), never from the summary, which is model-generated text.
+\section{Da Solicitação ao Plano Aprovado}
 
-Isolation combines two layers. Optionally, the agent's commands, the test runs and the final run execute inside \emph{bubblewrap}~\cite{Bubblewrap}, with writes restricted to the project, a private home directory, and a network proxy with a domain allowlist. Without the sandbox, an internal install hook intercepts commands that change the machine outside the project, such as \texttt{sudo}, global installs, downloads piped into a shell and writes outside the folder, and requires the user's confirmation, even in the mode that bypasses permissions.
+\label{sec:plan}
 
-\section{Final Run and Quality Assurance}
 
-Each session records its transcript in JSONL and, separately, a log of TDD events (phase transitions, test runs and plan changes); the current plan is persisted in \texttt{tdd-plan.json}. Resuming rebuilds the conversation from the transcript and the plan, without a checkpoint store, and restarts the ledger in Red. In non-interactive mode, the TDD state is streamed to the host as system events, and the process exit code reflects the outcome of the last response.
 
-At the end of the plan, the \textbf{final run} copies the project into a clean folder, honoring the \texttt{.gitignore} files, runs the declared \texttt{setup} and \texttt{test} there, and applies the same \texttt{judge}. A dependency installed during the session but not declared in the manifest causes the result to be reported as not passing. Session reports, such as the approved plan, the planning dialogue and the per-sub-requirement results, are written alongside the transcript and the TDD event log.
+Suponha que o usuário solicite uma calculadora simples para linha de comando. O TDDAgents não começa escrevendo código. A sessão é iniciada em modo de planejamento, no qual o único arquivo que o agente pode criar ou modificar é o próprio plano. Nessa etapa, o agente atua como analista: examina a solicitação, explora o workspace ainda vazio, pergunta ao usuário sobre os pontos que não foram especificados e redige uma especificação em Markdown.
 
-TDDAgents itself goes through a mandatory quality gate for all code created or refactored: (1) the \emph{pytest} suite, with about 6,300 tests in 300 files, run without API keys, sandbox or database, using fakes at the boundaries; (2) \emph{flake8} with zero findings; (3) \emph{mypy} in strict mode over all code and tests; and (4) mutation testing~\cite{DeMillo78, Jia11} with \emph{mutmut}~\cite{Mutmut}, requiring at least 90\% of the mutants to be detected and the triage of every survivor, which is either killed by a new test or recorded as equivalent. The few modules that are boundaries with external processes (the LLM provider, the terminal, the sandbox) are excluded from mutation and verified instead by a static check of the API they use and by end-to-end runs. Mutation testing revealed defects in the tests themselves that coverage did not expose: objects built while a test module is imported are attributed to no test, so their mutants survive even under full coverage; tests that read the source code must ignore the mutated copies; and assertions may pass for the wrong reason when input and output share text. Classes of equivalent mutants, such as changes to log wording or to default arguments, are recorded explicitly.
 
-\section{Conclusion and Future Work}
 
-TDDAgents shows that TDD can be made a verifiable property of an agent system rather than a recommendation to the model: the evidence of each phase comes only from actually running the tests, writes are limited by the current phase, and ending an incomplete cycle is refused. The declared project extends these guarantees to any language whose test runner produces JUnit reports. The barriers guarantee the ordering of the phases and the existence of observed evidence, but not the quality of the tests: a weak test written in Red satisfies the ledger. This limitation is mitigated, though not eliminated, by the adversarial verification agent, by the coverage reported on every run and by the test floor. As future work, we plan an empirical evaluation comparing the quality of the generated tests, measured by coverage and mutation score, with and without the barriers, and broader references for the supported ecosystems.
+O plano deve conter duas seções das quais o restante da arquitetura depende. A primeira, \texttt{Implementation Plan}, apresenta uma lista numerada de sub-requisitos, cada um dos quais se tornará um item do \texttt{TddPlan}. A segunda, \texttt{Project Configuration}, responde a uma pergunta que um sistema agnóstico à linguagem não consegue resolver sozinho: como instalar o projeto e executar seus testes? Por decisão de projeto, o TDDAgents não prepara o ambiente. Em vez disso, com o auxílio de uma skill que fornece as convenções do ecossistema utilizado, o analista declara os comandos de preparação do ambiente e de execução dos testes, o formato do relatório de cobertura e quatro categorias de padrões de caminho que identificam arquivos de teste, arquivos de suporte aos testes, manifestos e diretórios gerados (Figura~\ref{fig:config}). Mais adiante, esses padrões permitirão que a camada de permissões diferencie arquivos de teste de código de produção, qualquer que seja a linguagem utilizada.
 
-\section*{Artifact Availability}
-The source code of TDDAgents, its test suite and the quality gate configuration are publicly available under the MIT license at \url{https://github.com/uffsoftwaretesting/TDDAgents}.
+
+
+\begin{figure}[t]
+
+\begin{scriptsize}
+
+\begin{verbatim}
+
+{
+
+ "version": 1,
+
+ "setup": "python3 -m venv .venv && .venv/bin/python
+
+    -m pip install -r requirements.txt",
+
+ "test": ".venv/bin/python -m pytest
+
+    --junitxml=\"$TDDAGENTS_JUNIT_REPORT\"
+
+    --cov=calculator --cov-branch
+
+    --cov-report=xml:\"$TDDAGENTS_COVERAGE_REPORT\"",
+
+ "coverageReport": {"format": "cobertura"},
+
+ "testFiles": ["tests/", "conftest.py"],
+
+ "testSupportFiles": ["conftest.py", "tests/fixtures/"],
+
+ "manifestFiles": ["requirements.txt"],
+
+ "exclude": [".venv/", "__pycache__/", ".pytest_cache/"]
+
+}
+
+\end{verbatim}
+
+\end{scriptsize}
+
+\vspace{-4mm}
+
+\caption{Exemplo de declaração do arquivo \texttt{.tddagents/project.json}, gerada após a aprovação do plano (os comandos foram divididos em linhas para caber na coluna).}
+
+\label{fig:config}
+
+\Description{Arquivo de configuração JSON de um projeto Python com pytest, contendo as chaves version, setup, test, coverageReport, testFiles, testSupportFiles, manifestFiles e exclude.}
+
+\end{figure}
+
+
+
+Quando o analista envia o plano, sua estrutura é validada antes de ele ser apresentado ao usuário. Se não houver itens numerados, ou se a configuração estiver ausente ou inválida, o plano retorna ao analista acompanhado de todos os problemas identificados. Depois que o usuário aprova o plano, a etapa de planejamento gera os resultados apresentados na Tabela~\ref{tab:phase_outputs}. A configuração é gravada em \texttt{.tddagents/project.json}, dentro de um diretório protegido. Qualquer alteração posterior nesse arquivo exige a confirmação do usuário e não pode comprometer a validade do esquema. Os itens numerados são registrados como pendentes no \texttt{TddPlan} e persistidos em \texttt{tdd-plan.json}. O ambiente de execução calcula o hash SHA-256 dos arquivos de teste existentes, que servirá como referência inicial para o primeiro item, e define a fase atual do registro como Red. Por fim, o plano aprovado e as instruções de desenvolvimento são devolvidos ao modelo, e a mesma conversa prossegue com o primeiro sub-requisito. A sessão também preserva o prompt inicial do usuário, o plano aprovado e o diálogo de planejamento, que serão incluídos nos relatórios finais.
+
+
+
+
+
+\section{Desenvolvimento de um Sub-requisito com Salvaguardas}
+
+\label{sec:item}
+
+
+
+O primeiro item do plano da calculadora é “somar dois números”. É durante seu desenvolvimento que as três barreiras entram em ação. Acompanhá-lo fase a fase permite entender tanto como elas restringem a atuação do agente quanto quais resultados são produzidos em cada etapa.
+
+
+
+\subsection{Red: Especificação do Comportamento}
+
+
+
+O item começa na fase Red, cuja saída esperada é um conjunto de arquivos de teste. O agente principal — ou um subagente de testes ao qual delegue a tarefa — cria o arquivo \texttt{tests/test\_add.py}. Se tentasse criar também o arquivo \texttt{calculator.py}, a operação seria bloqueada pela camada de permissões da fase. Para cada ferramenta de manipulação de arquivos e cada redirecionamento de saída identificado em um comando do shell, essa camada classifica o caminho de destino com base nos padrões declarados: arquivo de teste, manifesto, código de produção ou arquivo externo ao projeto. Na fase Red, qualquer tentativa de gravar código de produção é bloqueada antes mesmo de uma eventual solicitação de autorização ao usuário. Como a classificação depende exclusivamente da configuração declarada, o mecanismo funciona da mesma maneira em qualquer linguagem. Além disso, adota uma política de bloqueio por padrão (fail-closed): enquanto houver um item em andamento sem uma configuração válida, nenhuma operação de escrita será permitida.
+
+
+
+Com o teste criado, o agente aciona a ferramenta \texttt{RunTests}, por meio da qual o TDDAgents observa o comportamento do projeto. A ferramenta remove os relatórios anteriores, executa o comando de testes declarado sobre toda a suíte e define variáveis de ambiente que indicam ao executor onde salvar os relatórios JUnit e de cobertura. Em seguida, lê os relatórios gerados e descarta os arquivos temporários, de modo que apenas os resultados produzidos naquela execução sejam considerados. Depois, compara os arquivos de teste com a referência inicial do item e encaminha todas as observações à função \texttt{judge}, uma função pura que determina se a execução atende aos critérios da fase atual. Em Red, a execução pode terminar com sucesso ou falhar; o essencial é que tenha sido concluída, que os arquivos de teste tenham sido modificados desde o início do item e que os testes criados para ele tenham sido efetivamente coletados pelo executor. Neste exemplo, o novo teste falha porque a função \texttt{add} ainda não existe — exatamente a evidência que a fase Red exige.
+
+
+
+É nesse momento que a primeira barreira entra em ação. O registro de fases, denominado \emph{phase ledger}, mantém a fase atual e três evidências: testes escritos, Green aprovado e Refactor aprovado. Somente a ferramenta \texttt{RunTests} pode registrar essas evidências, pois é o único componente que observa o resultado efetivo da execução. Os demais componentes podem avançar a fase ou apagar evidências, mas não podem criá-las. Além disso, uma verificação estrutural do código-fonte garante que nenhum outro módulo grave informações nesse registro. A fase Red produz, portanto, cinco resultados: o novo arquivo de teste no workspace; um retorno factual da ferramenta, com o código de saída e seu significado, as quantidades de testes e falhas informadas pelo relatório JUnit, os arquivos coletados e a cobertura, encerrado pela linha \texttt{TDD ledger: RED → GREEN}; o registro de fases, o histórico da execução e o piso mínimo de testes atualizados no \texttt{AppState}; um anexo com o estado do TDD incorporado à conversa; e um registro da transição acrescentado ao log de eventos da sessão.
+
+
+
+\subsection{Green: Implementação sob Critérios Rigorosos}
+
+
+
+Ao entrar na fase Green, as permissões são invertidas: os arquivos de teste ficam bloqueados para edição, enquanto o código de produção e os manifestos podem ser modificados. Isso impede que o modelo faça a suíte passar simplesmente enfraquecendo os testes. Se o agente concluir que um teste escrito em Red está incorreto, a única maneira de corrigi-lo é acionar o subagente responsável pelos testes. Esse subagente retorna o registro à fase Red, apaga as evidências anteriores e estabelece uma nova referência inicial. Assim, o teste corrigido também precisa ser executado e observado durante a fase Red.
+
+
+
+Suponha, porém, que o modelo considere o trabalho concluído logo após escrever o teste e tente encerrar a interação. Nesse caso, entra em ação a segunda barreira. O hook de interrupção do TDD, executado antes de qualquer hook configurado pelo usuário, compara o registro de fases com o ciclo esperado, identifica que o processo está incompleto e bloqueia o encerramento. Em seguida, devolve uma mensagem que identifica o item atual, a regra aplicável à fase e a última execução de testes observada. Esse hook não possui um limite de tentativas após o qual desiste de impedir o encerramento. Ainda assim, uma interação pode terminar antecipadamente por motivos alheios à avaliação do modelo sobre o próprio progresso, como uma pausa ou interrupção solicitada pelo usuário, um hook que determine o encerramento, uma falha do provedor do modelo ou uma nova mensagem do usuário aguardando na fila. Nenhuma dessas situações, entretanto, gera evidências para o ciclo.
+
+
+
+O agente então implementa a função \texttt{add}, diretamente ou por meio de um subagente de desenvolvimento, e executa novamente a ferramenta \texttt{RunTests}. Na fase Green, a função \texttt{judge} só aprova a execução quando todas as condições a seguir são atendidas: o código de saída é zero; o relatório JUnit registra pelo menos um teste e nenhuma falha, nenhum erro e nenhum teste ignorado; todos os arquivos de teste declarados aparecem no relatório como efetivamente executados — impedindo que a ausência silenciosa de um arquivo na coleta oculte uma falha —; e a quantidade de testes não fica abaixo do piso mínimo por arquivo, mantido a partir dos itens anteriores. Códigos de saída que indiquem comando inexistente, encerramento por sinal ou tempo limite excedido, assim como relatórios ilegíveis, são tratados como erros e não alteram o registro de fases. Quando todas as condições são satisfeitas, a fase Green produz o código de produção e eventuais manifestos atualizados, um retorno da ferramenta encerrado pela linha \texttt{TDD ledger: GREEN → REFACTOR}, acompanhado das métricas de cobertura de linhas e de ramificações, e o registro de fases atualizado com a aprovação e a cobertura medida.
+
+
+
+\subsection{Refactor: Aperfeiçoamento e Avanço}
+
+
+
+A fase Refactor é obrigatória e libera a edição tanto do código quanto dos testes. Nela, o agente — ou um subagente especializado em refatoração — pode eliminar duplicações, tornar o projeto mais claro, aprimorar as asserções e aumentar a cobertura de testes. Uma cobertura de 90\% é uma referência prática, não uma condição obrigatória para avançar. A fase termina com uma nova execução aprovada, submetida às mesmas regras de Green. Há apenas uma diferença: a suíte pode ficar abaixo do piso mínimo de testes se os próprios arquivos de teste tiverem sido modificados; nesse caso, o piso é atualizado de acordo com a nova suíte.
+
+
+
+Depois que essa execução é registrada, o plano avança — e esse avanço só pode ocorrer por meio do registro de fases. Entre lotes de chamadas às ferramentas e antes da execução dos hooks de interrupção, a etapa responsável pelo avanço do plano identifica o ciclo concluído e marca o item como finalizado. Nenhuma ferramenta permite que o modelo declare um item concluído. A ferramenta de edição do plano pode propor inclusões, alterações, remoções e mudanças na ordem dos itens; cada proposta é apresentada ao usuário como uma diferença em relação ao plano atual, mas não existe nela uma operação para marcar um item como concluído. O avanço gera o código e os testes refatorados, um evento referente ao item no log de eventos — que registra o conteúdo do registro de fases responsável pela conclusão do ciclo —, o arquivo \texttt{tdd-plan.json} atualizado, o registro de fases reinicializado e uma nova referência inicial para o item seguinte. O usuário também recebe uma mensagem com a lista de verificação atualizada, e o próximo item começa na fase Red. Os demais itens da calculadora, como subtração ou divisão por zero, percorrem o mesmo processo.
+
+
+
+Sessões longas contam ainda com duas salvaguardas. Quando o histórico da conversa é compactado, o resumo gerado pelo modelo não pode ser considerado uma fonte confiável sobre o estado do ciclo. Por isso, a fase atual, o registro de fases e a execução de testes mais recente são anexados novamente à conversa a partir do \texttt{AppState}. Além disso, quando todos os itens são concluídos, um subagente de verificação testa o resultado de forma adversarial. Se identificar uma falha, a correção não é aplicada diretamente: ela é adicionada ao plano como um novo item, que, assim como os demais, começa obrigatoriamente na fase Red.
+
+
+
+\section{Encerramento da Sessão}
+
+\label{sec:close}
+
+
+
+Quando o último item é concluído, ainda resta uma pergunta: o projeto entregue funciona fora da sessão em que foi desenvolvido? A etapa de \emph{execução final} responde a essa questão. O TDDAgents lista os arquivos do projeto, respeitando todas as regras de exclusão definidas em \texttt{.gitignore} e os diretórios declarados como gerados. Em seguida, copia esses arquivos para um diretório limpo, executa do zero o procedimento de preparação declarado, roda o comando de testes exatamente como a ferramenta \texttt{RunTests} faria e avalia o resultado segundo os critérios da fase Green. Ao final, remove a cópia utilizada na verificação. Se o agente tiver instalado durante a sessão alguma dependência que não tenha sido declarada em um manifesto do projeto, essa execução falhará, e o resultado será registrado como reprovado.
+
+
+
+Em seguida, a sessão grava seus relatórios fora da árvore de diretórios do projeto. Eles incluem o prompt inicial e o diálogo de planejamento, o plano aprovado, um arquivo de resultados que classifica cada item como concluído, malsucedido — com o motivo pelo qual a sessão terminou — ou não executado, o registro detalhado e o resultado da execução final, além de um resumo do consumo de tokens por modelo. Também são preservados a transcrição da conversa, à qual só se acrescentam novas entradas, o arquivo complementar do plano e o log de eventos. Em conjunto, esses registros permitem retomar uma sessão interrompida. Nesse caso, o registro de fases volta ao estado Red, pois evidências observadas por um processo anterior não são reutilizadas. No exemplo da calculadora, portanto, o usuário recebe o código e seus testes, o plano que orientou o desenvolvimento, um registro do desenvolvimento de cada item e a confirmação independente de que o projeto pode ser preparado do zero e passar nos testes a partir de uma cópia limpa.
+
+
+
+\section{Limitações e Conclusão}
+
+\label{sec:concl}
+
+
+
+Acompanhar uma solicitação ao longo do TDDAgents demonstra que o TDD pode ser imposto como uma propriedade arquitetural, em vez de ser apenas solicitado ao agente como uma diretriz de comportamento. As evidências são produzidas exclusivamente pela ferramenta \texttt{RunTests} e por sua função pura de avaliação, \texttt{judge}; as operações de escrita são limitadas por uma camada de permissões associada à fase e derivada da configuração declarada do projeto; um ciclo incompleto não pode ser encerrado; e o artefato entregue é verificado em uma cópia limpa, construída apenas com base nos manifestos do projeto. Como o próprio projeto declara como deve ser instalado e testado, essas garantias se aplicam a qualquer linguagem cujo executor de testes produza um relatório JUnit. As barreiras, contudo, têm limites bem definidos. Elas garantem a ordem das fases, a coleta de todos os testes declarados, que a suíte não seja reduzida silenciosamente e que existam evidências de execução. Não garantem, porém, a qualidade semântica dos testes: um teste fraco, escrito na fase Red, é suficiente para satisfazer o registro, assim como seria um teste abrangente. A obrigatoriedade da fase Refactor, a apresentação de métricas de cobertura em cada execução e a atuação do agente de verificação adversarial reduzem esse risco, mas não o eliminam. Como trabalho futuro, pretende-se comparar empiricamente a detecção de defeitos, a cobertura e a conformidade com os requisitos, com e sem as barreiras, em diferentes ecossistemas de programação.
+
+
+
+\section*{Disponibilidade do Artefato}
+
+O código-fonte do TDDAgents, juntamente com as especificações dos agentes e das skills incluídas no projeto e os modelos de configuração, está disponível publicamente sob a licença MIT em \url{https://github.com/uffsoftwaretesting/TDDAgents}.
+
+
 
 \bibliographystyle{ACM-Reference-Format}
+
 \bibliography{soft_engineering_discipline}
+
+
 
 \end{document}
