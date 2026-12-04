@@ -1,23 +1,3 @@
-"""
-`/mcp`'s menu for a remote (sse / http) server: its status, authentication and URL, then View
-tools, Authenticate / Re-authenticate, Clear authentication, Reconnect and Disable / Enable.
-
-Ported from `reference/claude-code/src/components/mcp/MCPRemoteServerMenu.tsx` ->
-`MCPRemoteServerMenu`, `handleAuthenticate`, `handleClearAuth`, `handleToggleEnabled`, the
-authenticating and reconnecting views and the menu's options. "Claude Code" in its messages is
-"TDDAgents".
-
-Authenticate runs the MCP OAuth flow (`performMCPOAuthFlow`, `app/services/mcp/auth.py`): the
-browser opens on the authorization URL, which is also shown to copy; once the flow waits for its
-callback, a pasted redirect URL finishes it (the line typed); Esc aborts it and the menu comes back.
-On success the server is reconnected and the dialog closes with the outcome; a failure is shown
-in the menu (`Error: …`). Clear authentication revokes and forgets the server's tokens, closes its
-connection and records it `failed` ("not connected").
-
-Not ported: the claude.ai connector flows (`claudeai-proxy`), the copy-to-clipboard key, and the
-analytics events.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -46,12 +26,10 @@ RETURN_HERE = "Return here after authenticating in your browser. Press Esc to go
 
 
 def is_effectively_authenticated(server: ServerInfo, tools_count: int) -> bool:
-    """OAuth tokens, or connected with tools (working through some other authentication)."""
     return bool(server.is_authenticated) or (getattr(server.client, "type", None) == "connected" and tools_count > 0)
 
 
 def remote_status(client: object) -> str:
-    """The menu's `Status:` value."""
     kind = getattr(client, "type", None)
     if kind == "disabled":
         return f"{RADIO_OFF} disabled"
@@ -67,7 +45,6 @@ def remote_status(client: object) -> str:
 def render_remote_server(
     context: McpPanelContext, server: ServerInfo, tools_count: int, error: str | None = None
 ) -> list[str]:
-    """The menu's heading, details and the last error."""
     auth = (f"{TICK} authenticated" if is_effectively_authenticated(server, tools_count)
             else f"{CROSS} not authenticated")
     lines = [f"{capitalize(server.name)} MCP Server", "", f"Status: {remote_status(server.client)}",
@@ -84,7 +61,6 @@ def render_remote_server(
 
 
 def remote_menu_options(server: ServerInfo, tools_count: int) -> list[tuple[str, str]]:
-    """The menu's options, `(label, value)`, in upstream's order."""
     kind = getattr(server.client, "type", None)
     options: list[tuple[str, str]] = []
     if kind == "disabled":
@@ -103,8 +79,6 @@ def remote_menu_options(server: ServerInfo, tools_count: int) -> list[tuple[str,
 
 
 class _AuthView:
-    """The authenticating view: the URL to copy, then the paste prompt once the flow waits for its callback."""
-
     def __init__(self, io: DialogIO) -> None:
         self.io = io
         self.url: str | None = None
@@ -129,10 +103,6 @@ class _AuthView:
 async def authenticate(
     io: DialogIO, context: McpPanelContext, server: ServerInfo, tools_count: int
 ) -> Complete | str | None:
-    """
-    `handleAuthenticate`: the dialog's result on success, the error to show in the menu, or
-    `None` when the user went back (Esc) or the flow was cancelled.
-    """
     effectively = is_effectively_authenticated(server, tools_count)
     oauth = server.config.oauth
     auth_copy = (" Authenticating via your identity provider" if oauth is not None and oauth.xaa
@@ -152,7 +122,7 @@ async def authenticate(
         result = await context.mcp.reconnect(server.name, server.config)
     except AuthenticationCancelledError:
         return None
-    except Exception as error:  # noqa: BLE001 - upstream shows the failure in the menu
+    except Exception as error:
         return str(error)
     kind = getattr(result.client, "type", None)
     if kind == "connected":
@@ -166,7 +136,6 @@ async def authenticate(
 async def _wait_for_flow(
     io: DialogIO, flow: asyncio.Future[None], controller: AbortController, view: _AuthView
 ) -> bool:
-    """Read pasted callback URLs until the flow ends; `False` when Esc aborted it. A dialog torn down aborts it."""
     try:
         return await _read_callbacks(io, flow, controller, view)
     except asyncio.CancelledError:
@@ -182,7 +151,6 @@ async def _read_callbacks(
             io.ask(RETURN_HERE, lambda line: line.strip() or None, RETURN_HERE, CANCELLED))
         await asyncio.wait({asking, flow}, return_when=asyncio.FIRST_COMPLETED)
         if flow.done():
-            # The flow ended (the browser's callback, or a failure): a line typed meanwhile is moot.
             asking.cancel()
             await asyncio.gather(asking, return_exceptions=True)
             break
@@ -197,7 +165,6 @@ async def _read_callbacks(
 
 
 async def clear_auth(context: McpPanelContext, server: ServerInfo) -> Complete:
-    """`handleClearAuth`: tokens revoked, the connection closed, the server not connected."""
     await context.revoke_server_tokens(server.name, server.config)
     await context.mcp.clear_server(server.name, server.config)
     return Complete(f"Authentication cleared for {server.name}.")
@@ -206,7 +173,6 @@ async def clear_auth(context: McpPanelContext, server: ServerInfo) -> Complete:
 async def run_remote_server_menu(
     io: DialogIO, context: McpPanelContext, server: ServerInfo, tools_count: int
 ) -> MenuOutcome:
-    """`MCPRemoteServerMenu`: the menu until it closes or goes back."""
     error: str | None = None
     while True:
         options = remote_menu_options(server, tools_count)
@@ -230,7 +196,7 @@ async def run_remote_server_menu(
                                 "This may take a few moments."]))
             try:
                 result = await context.mcp.reconnect(server.name, server.config)
-            except Exception as reconnect_error:  # noqa: BLE001 - upstream reports it as the dialog's result
+            except Exception as reconnect_error:
                 return Complete(handle_reconnect_error(reconnect_error, server.name))
             return Complete(handle_reconnect_result(result, server.name).message)
         return await toggle_enabled(context, server)

@@ -1,14 +1,3 @@
-"""
-WriteFile: create or overwrite a file (an existing one must have been read first).
-
-Ported from `reference/claude-code/src/tools/FileWriteTool/FileWriteTool.ts` -> `FileWriteTool`
-(`call`'s `Output`: `type` `create` | `update`, `filePath`, `content`, `structuredPatch`,
-`originalFile`, carried as the result's `metadata`, its `tool_use_result`;
-`mapToolResultToToolResultBlockParam`); input contract `FileWriteInput` (`sdk-tools.d.ts`). As
-upstream's `if (oldContent)`, an existing empty file is a `create`. Not ported: `gitDiff` (remote
-sessions only).
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -43,7 +32,7 @@ def build_write_file_tool() -> BuiltTool:
     def validate_write(input_args: dict[str, Any], context: ToolContext) -> ValidationResult:
         ws = context.workspace
         if ws is None:
-            return VALID  # call() reports the missing workspace
+            return VALID
         path = str(input_args.get("file_path") or "")
         current = read_text(ws, path, context)
         if current is None:
@@ -58,14 +47,13 @@ def build_write_file_tool() -> BuiltTool:
             return NO_WORKSPACE
 
         activate_conditional_skills(context, file_path)
-        # `fileHistoryTrackEdit` before the write: the backup holds the pre-edit content.
         await track_file_history_edit(context, file_path)
         try:
             existing = read_text(ws, file_path, context)
             if is_stale(context, file_path, existing):
                 return ToolResult(content=FILE_UNEXPECTEDLY_MODIFIED_ERROR, is_error=True)
             write_text(ws, file_path, content, context)
-        except Exception as e:  # noqa: BLE001 - deliberate catch-all (fail-closed / upstream catch)
+        except Exception as e:
             return ToolResult(content=f"Error writing file: {e}", is_error=True)
         record_write(context, file_path, content)
         if existing:

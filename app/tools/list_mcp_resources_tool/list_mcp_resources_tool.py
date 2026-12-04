@@ -1,9 +1,3 @@
-"""
-ListMcpResourcesTool: the resources the run's MCP servers offer.
-
-Ported from `reference/claude-code/src/tools/ListMcpResourcesTool/ListMcpResourcesTool.ts`.
-"""
-
 from __future__ import annotations
 
 import json
@@ -29,13 +23,10 @@ from app.tools.mcp_tool.mcp_tool import (
 
 LIST_MCP_RESOURCES_TOOL_NAME = "ListMcpResourcesTool"
 
-#: `ListMcpResourcesTool.mapToolResultToToolResultBlockParam`'s empty answer.
 NO_RESOURCES_MESSAGE = "No resources found. MCP servers may still provide tools even if they have no resources."
 
 
 def build_list_mcp_resources_tool() -> McpBuiltTool:
-    """`ListMcpResourcesTool`."""
-
     async def call(input: dict[str, Any], context: Any) -> ToolResult:
         clients = mcp_clients_of(context)
         target = input.get("server")

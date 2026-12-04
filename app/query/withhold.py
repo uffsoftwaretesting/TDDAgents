@@ -1,14 +1,3 @@
-"""
-Withhold-then-decide recovery gating (Part F5).
-
-Ported from `reference/claude-code/src/query.ts` -> lines 799-825 & 1070-1256.
-
-Invariant F5:
-Hoist recovery gate before the stream loop so the withholding decision and the recovery
-decision read the SAME snapshot. A value flipping mid-run must never cause an error to
-be withheld from emission and then silently dropped during post-stream recovery.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -23,10 +12,6 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class WithholdGateSnapshot:
-    """
-    Immutable snapshot of recovery capabilities latched before the model stream begins.
-    """
-
     reactive_compact_enabled: bool
     context_collapse_enabled: bool
     media_recovery_enabled: bool
@@ -37,13 +22,8 @@ class WithholdGateSnapshot:
 def take_withhold_gate_snapshot(
     state: LoopState, config: RunConfig
 ) -> WithholdGateSnapshot:
-    """
-    Latch the recovery gate values into an immutable record before streaming starts.
-    """
-    # Reactive compact is available if not already attempted in this turn
     reactive_compact_ok = not state.has_attempted_reactive_compact
 
-    # Max output tokens recovery is enabled by default in the loop
     max_tokens_ok = True
 
     return WithholdGateSnapshot(
@@ -68,9 +48,6 @@ def _get_api_error(message: Message) -> str | None:
 
 
 def is_prompt_too_long(message: Message) -> bool:
-    """
-    Check if a message represents an API 413 / prompt-too-long error.
-    """
     err = _get_api_error(message)
     if err in ("prompt_too_long", "context_length_exceeded"):
         return True
@@ -92,19 +69,10 @@ def is_prompt_too_long(message: Message) -> bool:
 
 
 def is_max_output_tokens(message: Message) -> bool:
-    """
-    `isWithheldMaxOutputTokens` (`reference/claude-code/src/query.ts` l.175-179): the assistant API error
-    `stream_call_model` yields for a `max_tokens` or `model_context_window_exceeded` stop
-    (`services/api/claude.ts` l.2266-2292), `apiError === 'max_output_tokens'`. The cut-off response
-    itself carries no flag: its stop reason is read once, where the error is made.
-    """
     return _get_api_error(message) == "max_output_tokens"
 
 
 def is_media_size_error(message: Message) -> bool:
-    """
-    Check if a message represents an oversized media error (images, PDFs).
-    """
     err = _get_api_error(message)
     if err in ("image_error", "media_size_error", "media_too_large"):
         return True
@@ -114,10 +82,6 @@ def is_media_size_error(message: Message) -> bool:
 
 
 def is_withheld_error(message: Message, gate: WithholdGateSnapshot) -> bool:
-    """
-    Determine if an incoming stream message should be withheld from caller emission
-    so that recovery systems can attempt a transparent retry.
-    """
     if is_prompt_too_long(message):
         return gate.reactive_compact_enabled or gate.context_collapse_enabled
 

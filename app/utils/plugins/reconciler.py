@@ -1,20 +1,3 @@
-"""
-Marketplace reconciler: make known_marketplaces.json consistent with the intent in settings.
-
-Ported from `reference/claude-code/src/utils/plugins/reconciler.ts` -> `MarketplaceDiff`, `diffMarketplaces`,
-`ReconcileOptions`, `ReconcileProgressEvent`, `ReconcileResult`, `reconcileMarketplaces`,
-`normalizeSource`.
-
-`diff_marketplaces` compares (declared `file`/`directory` paths are resolved against the
-project's canonical git root first); `reconcile_marketplaces` installs what is missing and
-re-materializes what changed source. It is idempotent and additive (never deletes) and does not
-touch app state. `locations.project_root` is upstream's `getOriginalCwd()`.
-
-Divergence: the canonical root comes from `app/memdir/paths.py`'s `find_canonical_git_root`, which
-does not search above the project (TDDAgents isolates each project from enclosing repositories);
-upstream's `findCanonicalGitRoot` walks up. A worktree still resolves to its main checkout.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -38,8 +21,6 @@ logger = logging.getLogger("TDDOrchestrator.Plugins")
 
 @dataclass(frozen=True)
 class SourceChange:
-    """One `sourceChanged` entry: settings (declared) wins over the JSON (materialized)."""
-
     name: str
     declared_source: dict[str, Any]
     materialized_source: dict[str, Any]
@@ -47,18 +28,12 @@ class SourceChange:
 
 @dataclass
 class MarketplaceDiff:
-    """`MarketplaceDiff`."""
-
     missing: list[str] = field(default_factory=list)
     source_changed: list[SourceChange] = field(default_factory=list)
     up_to_date: list[str] = field(default_factory=list)
 
 
 def normalize_source(source: Mapping[str, Any], project_root: str) -> dict[str, Any]:
-    """
-    `normalizeSource`: a relative `file`/`directory` path resolved against the project's
-    canonical git root (the main checkout for a worktree), else the project root.
-    """
     if source.get("source") in ("directory", "file") and not os.path.isabs(str(source.get("path", ""))):
         canonical = find_canonical_git_root(project_root)
         base = canonical or project_root
@@ -72,10 +47,6 @@ def diff_marketplaces(
     *,
     project_root: str,
 ) -> MarketplaceDiff:
-    """
-    `diffMarketplaces`: missing, source changed, up to date. A `sourceIsFallback` declaration
-    only needs presence, whatever source materialized it.
-    """
     diff = MarketplaceDiff()
     for name, intent in declared.items():
         state = materialized.get(name)
@@ -95,11 +66,6 @@ def diff_marketplaces(
 
 @dataclass(frozen=True)
 class ReconcileProgressEvent:
-    """
-    `ReconcileProgressEvent`: `installing` (`action`, `index`, `total`), `installed`
-    (`already_materialized`) or `failed` (`error`).
-    """
-
     type: Literal["installing", "installed", "failed"]
     name: str
     action: Literal["install", "update"] | None = None
@@ -111,8 +77,6 @@ class ReconcileProgressEvent:
 
 @dataclass(frozen=True)
 class ReconcileOptions:
-    """`ReconcileOptions`: `skip` a declared marketplace; `on_progress` events."""
-
     skip: Callable[[str, dict[str, Any]], bool] | None = None
     on_progress: Callable[[ReconcileProgressEvent], None] | None = None
 
@@ -125,8 +89,6 @@ class ReconcileFailure:
 
 @dataclass
 class ReconcileResult:
-    """`ReconcileResult`."""
-
     installed: list[str] = field(default_factory=list)
     updated: list[str] = field(default_factory=list)
     failed: list[ReconcileFailure] = field(default_factory=list)
@@ -144,14 +106,13 @@ class _WorkItem:
 async def reconcile_marketplaces(
     locations: SettingsLocations, opts: ReconcileOptions | None = None
 ) -> ReconcileResult:
-    """`reconcileMarketplaces`: install the missing, update the changed; idempotent and additive."""
     options = opts or ReconcileOptions()
     declared = get_declared_marketplaces(locations)
     if not declared:
         return ReconcileResult()
     try:
         materialized: Mapping[str, Any] = await load_known_marketplaces_config()
-    except Exception as exc:  # noqa: BLE001 - a corrupted state file reconciles as empty, as upstream
+    except Exception as exc:
         logger.error("Failed to load known marketplaces: %s", exc)
         materialized = {}
     project_root = str(locations.project_root)
@@ -192,7 +153,7 @@ async def reconcile_marketplaces(
         ))
         try:
             added = await add_marketplace_source(item.source, locations)
-        except Exception as exc:  # noqa: BLE001 - one marketplace's failure must not stop the others
+        except Exception as exc:
             error = str(exc)
             result.failed.append(ReconcileFailure(name=item.name, error=error))
             _emit(options, ReconcileProgressEvent(type="failed", name=item.name, error=error))

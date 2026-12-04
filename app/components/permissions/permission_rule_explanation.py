@@ -1,16 +1,3 @@
-"""
-Why a dialog asks: the reason line under the tool call.
-
-Ported from `reference/claude-code/src/components/permissions/PermissionRuleExplanation.tsx` ->
-`stringsForDecisionReason`. Only these reason types show a line: `classifier`, `rule`, `hook`,
-`safetyCheck`, `other` and `workingDir`; every other type (`subcommandResults`, `mode`,
-`asyncAgent`, …) shows nothing, so the rebuilt subcommand text of a compound Bash command never
-reaches the screen (upstream's external build builds it with the same regex splitter).
-
-Divergence: upstream's dim config hints (`/permissions to update rules`, `/hooks to update`) are
-dropped, because TDDAgents' REPL has neither command. Bold names are plain text.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -23,7 +10,6 @@ ToolType = Literal["tool", "command"]
 
 
 def permission_rule_explanation(decision_reason: Mapping[str, Any] | None, tool_type: ToolType) -> str | None:
-    """`stringsForDecisionReason(reason, toolType).reasonString`, or `None` when it shows nothing."""
     if not decision_reason:
         return None
     kind = decision_reason.get("type")

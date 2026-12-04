@@ -1,21 +1,3 @@
-"""
-Marketplace display helpers and the enterprise marketplace policy (allowlist / blocklist).
-
-Ported from `reference/claude-code/src/utils/plugins/marketplaceHelpers.ts` -> `formatFailureDetails`,
-`getMarketplaceSourceDisplay`, `createPluginId`, `loadMarketplacesWithGracefulDegradation`,
-`formatMarketplaceLoadingErrors`, `formatFailureNames`, `formatFailureErrors`,
-`getStrictKnownMarketplaces`, `getBlockedMarketplaces`, `getPluginTrustMessage`, `areSourcesEqual`,
-`extractHostFromSource`, `doesSourceMatchHostPattern`, `doesSourceMatchPathPattern`,
-`getHostPatternsFromAllowlist`, `extractGitHubRepoFromGitUrl`, `blockedConstraintMatches`,
-`areSourcesEquivalentForBlocklist`, `isSourceInBlocklist`, `isSourceAllowedByPolicy`,
-`formatSourceForDisplay`, `EmptyMarketplaceReason`, `detectEmptyMarketplaceReason`.
-
-The policy reads policy settings (`strictKnownMarketplaces`, `blockedMarketplaces`,
-`pluginTrustMessage`), so every function that reaches them takes the run's `locations`
-(upstream reads its process-wide settings). The `hostPattern` / `pathPattern` regexes are
-JavaScript `RegExp` sources tested with `re.search`; syntax both engines share behaves the same.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -39,7 +21,6 @@ _GITHUB_HTTPS = re.compile(r"^https?://github\.com/([^/]+/[^/]+?)(?:\.git)?\Z", 
 
 
 def format_failure_details(failures: Sequence[Mapping[str, Any]], include_reasons: bool) -> str:
-    """`formatFailureDetails`: the first two failures, then ` and N more`."""
     max_show = 2
     parts: list[str] = []
     for failure in failures[:max_show]:
@@ -52,7 +33,6 @@ def format_failure_details(failures: Sequence[Mapping[str, Any]], include_reason
 
 
 def get_marketplace_source_display(source: Mapping[str, Any]) -> str:
-    """`getMarketplaceSourceDisplay`."""
     kind = source.get("source")
     if kind == "github":
         return str(source["repo"])
@@ -66,14 +46,11 @@ def get_marketplace_source_display(source: Mapping[str, Any]) -> str:
 
 
 def create_plugin_id(plugin_name: str, marketplace_name: str) -> str:
-    """`createPluginId`."""
     return f"{plugin_name}@{marketplace_name}"
 
 
 @dataclass
 class LoadedMarketplace:
-    """One `loadMarketplacesWithGracefulDegradation` entry: `data` is `None` when it failed."""
-
     name: str
     config: KnownMarketplace
     data: PluginMarketplace | None
@@ -81,8 +58,6 @@ class LoadedMarketplace:
 
 @dataclass
 class MarketplaceFailure:
-    """`{name, error}`."""
-
     name: str
     error: str
 
@@ -96,8 +71,6 @@ class GracefulLoadResult:
 async def load_marketplaces_with_graceful_degradation(
     config: Mapping[str, KnownMarketplace], locations: SettingsLocations
 ) -> GracefulLoadResult:
-    """`loadMarketplacesWithGracefulDegradation`: blocked marketplaces are left out; failures are collected."""
-    # Function-level: marketplace_manager imports this module.
     from app.utils.plugins.marketplace_manager import get_marketplace
 
     marketplaces: list[LoadedMarketplace] = []
@@ -108,7 +81,7 @@ async def load_marketplaces_with_graceful_degradation(
         data: PluginMarketplace | None = None
         try:
             data = await get_marketplace(name)
-        except Exception as exc:  # noqa: BLE001 - one marketplace's failure must not stop the others
+        except Exception as exc:
             failures.append(MarketplaceFailure(name=name, error=str(exc)))
             logger.error("Failed to load marketplace %s: %s", name, exc)
         marketplaces.append(LoadedMarketplace(name=name, config=marketplace_config, data=data))
@@ -117,8 +90,6 @@ async def load_marketplaces_with_graceful_degradation(
 
 @dataclass(frozen=True)
 class LoadingErrorMessage:
-    """`{type, message}`."""
-
     type: Literal["warning", "error"]
     message: str
 
@@ -126,7 +97,6 @@ class LoadingErrorMessage:
 def format_marketplace_loading_errors(
     failures: Sequence[MarketplaceFailure], success_count: int
 ) -> LoadingErrorMessage | None:
-    """`formatMarketplaceLoadingErrors`: a warning when some loaded, an error when none did."""
     if not failures:
         return None
     if success_count > 0:
@@ -145,7 +115,6 @@ def _policy(locations: SettingsLocations) -> dict[str, Any]:
 
 
 def get_strict_known_marketplaces(locations: SettingsLocations) -> list[dict[str, Any]] | None:
-    """`getStrictKnownMarketplaces`: the policy allowlist, `None` when unrestricted."""
     value = _policy(locations).get("strictKnownMarketplaces")
     if value is None or not isinstance(value, list):
         return None
@@ -153,7 +122,6 @@ def get_strict_known_marketplaces(locations: SettingsLocations) -> list[dict[str
 
 
 def get_blocked_marketplaces(locations: SettingsLocations) -> list[dict[str, Any]] | None:
-    """`getBlockedMarketplaces`: the policy blocklist, `None` when there is none."""
     value = _policy(locations).get("blockedMarketplaces")
     if value is None or not isinstance(value, list):
         return None
@@ -161,18 +129,15 @@ def get_blocked_marketplaces(locations: SettingsLocations) -> list[dict[str, Any
 
 
 def get_plugin_trust_message(locations: SettingsLocations) -> str | None:
-    """`getPluginTrustMessage`: policy settings only."""
     value = _policy(locations).get("pluginTrustMessage")
     return value if isinstance(value, str) else None
 
 
 def _opt(value: Any) -> Any:
-    """JavaScript's `value || undefined`: an empty value counts as absent."""
     return value or None
 
 
 def are_sources_equal(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
-    """`areSourcesEqual`: same type and the fields that identify it."""
     kind = a.get("source")
     if kind != b.get("source"):
         return False
@@ -195,7 +160,6 @@ def are_sources_equal(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
 
 
 def _url_hostname(url: str) -> str | None:
-    """`new URL(url).hostname`, or `None` when the URL does not parse."""
     try:
         parts = urlsplit(url)
         host = parts.hostname
@@ -207,7 +171,6 @@ def _url_hostname(url: str) -> str | None:
 
 
 def extract_host_from_source(source: Mapping[str, Any]) -> str | None:
-    """`extractHostFromSource`: github -> github.com; git SSH/HTTPS and url hosts; anything else `None`."""
     kind = source.get("source")
     if kind == "github":
         return "github.com"
@@ -231,7 +194,6 @@ def _search(pattern: str, value: str, label: str) -> bool:
 
 
 def does_source_match_host_pattern(source: Mapping[str, Any], pattern: Mapping[str, Any]) -> bool:
-    """`doesSourceMatchHostPattern`."""
     host = extract_host_from_source(source)
     if not host:
         return False
@@ -239,14 +201,12 @@ def does_source_match_host_pattern(source: Mapping[str, Any], pattern: Mapping[s
 
 
 def does_source_match_path_pattern(source: Mapping[str, Any], pattern: Mapping[str, Any]) -> bool:
-    """`doesSourceMatchPathPattern`: file and directory sources only."""
     if source.get("source") not in ("file", "directory"):
         return False
     return _search(str(pattern.get("pathPattern", "")), str(source.get("path", "")), "pathPattern")
 
 
 def get_host_patterns_from_allowlist(locations: SettingsLocations) -> list[str]:
-    """`getHostPatternsFromAllowlist`."""
     allowlist = get_strict_known_marketplaces(locations)
     if not allowlist:
         return []
@@ -254,7 +214,6 @@ def get_host_patterns_from_allowlist(locations: SettingsLocations) -> list[str]:
 
 
 def extract_github_repo_from_git_url(url: str) -> str | None:
-    """`extractGitHubRepoFromGitUrl`: `owner/repo` from a GitHub SSH or HTTPS URL."""
     for pattern in (_GITHUB_SSH, _GITHUB_HTTPS):
         match = pattern.match(url)
         if match and match.group(1):
@@ -263,14 +222,12 @@ def extract_github_repo_from_git_url(url: str) -> str | None:
 
 
 def blocked_constraint_matches(blocked_value: str | None, source_value: str | None) -> bool:
-    """`blockedConstraintMatches`: an unset blocklist constraint is a wildcard."""
     if not blocked_value:
         return True
     return bool(_opt(blocked_value) == _opt(source_value))
 
 
 def are_sources_equivalent_for_blocklist(source: Mapping[str, Any], blocked: Mapping[str, Any]) -> bool:
-    """`areSourcesEquivalentForBlocklist`, including github <-> git-with-a-GitHub-URL."""
     kind = source.get("source")
     if kind == blocked.get("source"):
         if kind in ("github", "git"):
@@ -289,7 +246,6 @@ def are_sources_equivalent_for_blocklist(source: Mapping[str, Any], blocked: Map
         if kind == "settings":
             return source.get("name") == blocked.get("name")
         return False
-    # A git URL on GitHub and the github shorthand name the same repository, in either direction.
     if kind == "git" and blocked.get("source") == "github":
         same_repo = extract_github_repo_from_git_url(str(source.get("url", ""))) == blocked.get("repo")
     elif kind == "github" and blocked.get("source") == "git":
@@ -304,7 +260,6 @@ def are_sources_equivalent_for_blocklist(source: Mapping[str, Any], blocked: Map
 
 
 def is_source_in_blocklist(source: Mapping[str, Any], locations: SettingsLocations) -> bool:
-    """`isSourceInBlocklist`."""
     blocklist = get_blocked_marketplaces(locations)
     if blocklist is None:
         return False
@@ -312,7 +267,6 @@ def is_source_in_blocklist(source: Mapping[str, Any], locations: SettingsLocatio
 
 
 def is_source_allowed_by_policy(source: Mapping[str, Any], locations: SettingsLocations) -> bool:
-    """`isSourceAllowedByPolicy`: the blocklist first, then the allowlist (patterns or exact sources)."""
     if is_source_in_blocklist(source, locations):
         return False
     allowlist = get_strict_known_marketplaces(locations)
@@ -331,7 +285,6 @@ def is_source_allowed_by_policy(source: Mapping[str, Any], locations: SettingsLo
 
 
 def format_source_for_display(source: Mapping[str, Any]) -> str:
-    """`formatSourceForDisplay`."""
     kind = source.get("source")
     ref = f"@{source['ref']}" if source.get("ref") else ""
     if kind == "github":
@@ -356,7 +309,6 @@ def format_source_for_display(source: Mapping[str, Any]) -> str:
     return "unknown source"
 
 
-#: `EmptyMarketplaceReason`.
 EmptyMarketplaceReason: TypeAlias = Literal[
     "git-not-installed",
     "all-blocked-by-policy",
@@ -370,7 +322,6 @@ EmptyMarketplaceReason: TypeAlias = Literal[
 async def detect_empty_marketplace_reason(
     *, configured_marketplace_count: int, failed_marketplace_count: int, locations: SettingsLocations
 ) -> EmptyMarketplaceReason:
-    """`detectEmptyMarketplaceReason`: git, then policy, then configuration, then failures."""
     if not await check_git_available():
         return "git-not-installed"
     allowlist = get_strict_known_marketplaces(locations)

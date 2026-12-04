@@ -1,31 +1,3 @@
-"""
-When the loop compacts on its own.
-
-Ported from `reference/claude-code/src/services/compact/autoCompact.ts` ->
-`AUTOCOMPACT_BUFFER_TOKENS`, `WARNING_THRESHOLD_BUFFER_TOKENS`,
-`ERROR_THRESHOLD_BUFFER_TOKENS`, `MANUAL_COMPACT_BUFFER_TOKENS`,
-`MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES`, `getAutoCompactThreshold`,
-`calculateTokenWarningState`, `isAutoCompactEnabled`, `shouldAutoCompact`,
-`autoCompactIfNeeded`.
-
-Window arithmetic is upstream's: the effective window (`get_effective_context_window_size`,
-the model window less the summary reservation) minus a 13k buffer is the autocompact
-threshold; 3k under the effective window is the blocking limit. Environment overrides keep
-upstream's meaning under `TDDAGENTS_*` names (`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` ->
-`TDDAGENTS_AUTOCOMPACT_PCT_OVERRIDE`, `CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE` ->
-`TDDAGENTS_BLOCKING_LIMIT_OVERRIDE`, `DISABLE_COMPACT` / `DISABLE_AUTO_COMPACT` ->
-`TDDAGENTS_DISABLE_COMPACT` / `TDDAGENTS_DISABLE_AUTO_COMPACT`). Upstream's global-config
-`autoCompactEnabled` defaults to true and has no equivalent store here, so it stays true.
-
-`MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES` is a ceiling upstream has (a circuit breaker so a
-summary request that keeps failing is not retried every turn) and is ported with its
-constant, per CLAUDE.md's "ceilings follow claude-code".
-
-Not ported: session-memory compaction (both its GrowthBook flags default false in the
-external build), the reactive-only and context-collapse suppressions (feature-gated off),
-`RecompactionInfo` (analytics only) and the post-compaction markers.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -55,7 +27,6 @@ AUTOCOMPACT_BUFFER_TOKENS = 13_000
 WARNING_THRESHOLD_BUFFER_TOKENS = 20_000
 ERROR_THRESHOLD_BUFFER_TOKENS = 20_000
 MANUAL_COMPACT_BUFFER_TOKENS = 3_000
-#: Upstream's circuit breaker: stop attempting autocompact after this many failures in a row.
 MAX_CONSECUTIVE_AUTOCOMPACT_FAILURES = 3
 
 
@@ -72,7 +43,6 @@ def _parse_float(value: str) -> float | None:
 
 
 def get_auto_compact_threshold(model: str) -> int:
-    """`getAutoCompactThreshold`."""
     effective = get_effective_context_window_size(model)
     threshold = effective - AUTOCOMPACT_BUFFER_TOKENS
     raw = os.environ.get("TDDAGENTS_AUTOCOMPACT_PCT_OVERRIDE")
@@ -84,14 +54,11 @@ def get_auto_compact_threshold(model: str) -> int:
 
 
 def is_auto_compact_enabled() -> bool:
-    """`isAutoCompactEnabled`."""
     return not (_env_truthy("TDDAGENTS_DISABLE_COMPACT") or _env_truthy("TDDAGENTS_DISABLE_AUTO_COMPACT"))
 
 
 @dataclass(frozen=True, slots=True)
 class TokenWarningState:
-    """`calculateTokenWarningState`'s result."""
-
     percent_left: int
     is_above_warning_threshold: bool
     is_above_error_threshold: bool
@@ -115,7 +82,6 @@ def _blocking_limit_override() -> int | None:
 
 
 def calculate_token_warning_state(token_usage: int, model: str) -> TokenWarningState:
-    """`calculateTokenWarningState`."""
     enabled = is_auto_compact_enabled()
     auto_threshold = get_auto_compact_threshold(model)
     effective = get_effective_context_window_size(model)
@@ -135,7 +101,6 @@ def calculate_token_warning_state(token_usage: int, model: str) -> TokenWarningS
 def should_auto_compact(
     messages: Sequence[Message], model: str, query_source: str | None = None, snip_tokens_freed: int = 0
 ) -> bool:
-    """`shouldAutoCompact`: never inside the compaction or session-memory side calls."""
     if query_source in ("session_memory", "compact"):
         return False
     if not is_auto_compact_enabled():
@@ -146,8 +111,6 @@ def should_auto_compact(
 
 @dataclass(frozen=True, slots=True)
 class AutoCompactOutcome:
-    """`autoCompactIfNeeded`'s `{wasCompacted, compactionResult?, consecutiveFailures?}`."""
-
     was_compacted: bool
     compaction_result: CompactionResult | None = None
     consecutive_failures: int | None = None
@@ -166,7 +129,6 @@ async def auto_compact_if_needed(
     transcript_path: str | None = None,
     fork_summarizer: ForkCompactSummarizer | None = None,
 ) -> AutoCompactOutcome:
-    """`autoCompactIfNeeded`: compact when over the threshold, behind the circuit breaker."""
     if _env_truthy("TDDAGENTS_DISABLE_COMPACT"):
         return AutoCompactOutcome(False)
     failures = getattr(tracking, "consecutive_failures", None)

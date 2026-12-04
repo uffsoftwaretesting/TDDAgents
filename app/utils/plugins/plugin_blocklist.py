@@ -1,16 +1,3 @@
-"""
-Plugin delisting: find installed plugins their marketplace no longer lists, auto-uninstall them
-and flag them.
-
-Ported from `reference/claude-code/src/utils/plugins/pluginBlocklist.ts` -> `detectDelistedPlugins`,
-`detectAndUninstallDelistedPlugins`.
-
-Upstream calls `uninstallPluginOp` (`src/services/plugins/pluginOperations.ts`, here
-`app/services/plugins/plugin_operations.py`); since this module has no settings locations,
-`detect_and_uninstall_delisted_plugins` takes it bound as the keyword argument
-`uninstall_plugin_op(plugin_id, scope)` (`headless_plugin_install.py` passes the port).
-"""
-
 from __future__ import annotations
 
 import logging
@@ -30,7 +17,6 @@ from app.utils.plugins.schemas import InstalledPluginsFileV2, PluginMarketplace
 
 logger = logging.getLogger("TDDOrchestrator.Plugins")
 
-#: `uninstallPluginOp(pluginId, scope)`, bound to the run's settings.
 UninstallPluginOp = Callable[[str, str], Awaitable[object]]
 
 _USER_SCOPES = ("user", "project", "local")
@@ -39,7 +25,6 @@ _USER_SCOPES = ("user", "project", "local")
 def detect_delisted_plugins(
     installed_plugins: InstalledPluginsFileV2, marketplace: PluginMarketplace, marketplace_name: str
 ) -> list[str]:
-    """`detectDelistedPlugins`: installed `*@<marketplace_name>` ids the marketplace no longer lists."""
     listed = {p["name"] for p in marketplace["plugins"]}
     suffix = f"@{marketplace_name}"
     delisted: list[str] = []
@@ -52,11 +37,6 @@ def detect_delisted_plugins(
 
 
 async def detect_and_uninstall_delisted_plugins(*, uninstall_plugin_op: UninstallPluginOp) -> list[str]:
-    """
-    `detectAndUninstallDelistedPlugins`: for marketplaces with `forceRemoveDeletedPlugins`,
-    uninstall each newly delisted plugin from its user-controllable scopes and flag it. Plugins
-    installed only at managed scope are left to the admin. Returns the newly flagged ids.
-    """
     await load_flagged_plugins()
     installed = load_installed_plugins_v2()
     already_flagged = get_flagged_plugins()
@@ -79,11 +59,11 @@ async def detect_and_uninstall_delisted_plugins(*, uninstall_plugin_op: Uninstal
                         continue
                     try:
                         await uninstall_plugin_op(plugin_id, scope)
-                    except Exception as exc:  # noqa: BLE001 - one failed scope must not stop the rest
+                    except Exception as exc:
                         logger.error("Failed to auto-uninstall delisted plugin %s from %s: %s", plugin_id, scope, exc)
                 await add_flagged_plugin(plugin_id)
                 newly_flagged.append(plugin_id)
-        except Exception as exc:  # noqa: BLE001 - the marketplace may not be available yet
+        except Exception as exc:
             logger.warning('Failed to check for delisted plugins in "%s": %s', marketplace_name, exc)
     return newly_flagged
 

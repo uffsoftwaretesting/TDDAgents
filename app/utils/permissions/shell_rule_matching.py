@@ -1,18 +1,3 @@
-"""
-Shell permission rule parsing and matching.
-
-Ported from `reference/claude-code/src/utils/permissions/shellRuleMatching.ts`:
-`permissionRuleExtractPrefix`, `hasWildcards`, `matchWildcardPattern`,
-`parsePermissionRule`. A Bash rule's content is one of three shapes:
-
-- prefix  — legacy `npm:*`: the command is `npm` or starts with `npm `
-- wildcard — `git * --dry-run`: `*` matches any run of characters, `\\*` a literal star
-- exact   — anything else: the command must equal the content
-
-The suggestion builders (`suggestionForExactCommand`, `suggestionForPrefix`) feed the
-interactive permission prompt (Phase 11): an allow rule for `localSettings`, as upstream.
-"""
-
 from __future__ import annotations
 
 import re
@@ -30,20 +15,16 @@ _PREFIX_RULE = re.compile(r"(.+):\*\Z", re.DOTALL)
 
 @dataclass(frozen=True, slots=True)
 class ShellPermissionRule:
-    """`ShellPermissionRule`: `value` is the command, prefix or pattern for its `type`."""
-
     type: Literal["exact", "prefix", "wildcard"]
     value: str
 
 
 def permission_rule_extract_prefix(permission_rule: str) -> str | None:
-    """`permissionRuleExtractPrefix`: `npm:*` -> `npm`."""
     m = _PREFIX_RULE.match(permission_rule)
     return m.group(1) if m else None
 
 
 def has_wildcards(pattern: str) -> bool:
-    """`hasWildcards`: an unescaped `*` that is not the legacy trailing `:*`."""
     if pattern.endswith(":*"):
         return False
     for i, ch in enumerate(pattern):
@@ -60,11 +41,6 @@ def has_wildcards(pattern: str) -> bool:
 
 
 def match_wildcard_pattern(pattern: str, command: str, case_insensitive: bool = False) -> bool:
-    """
-    `matchWildcardPattern`: `*` matches anything (newlines included), `\\*` is a literal
-    star and `\\\\` a literal backslash. A single trailing ` *` also matches the bare
-    command, so `git *` matches `git` the way `git:*` does.
-    """
     trimmed = pattern.strip()
     processed: list[str] = []
     i = 0
@@ -96,7 +72,6 @@ def match_wildcard_pattern(pattern: str, command: str, case_insensitive: bool = 
 
 
 def parse_permission_rule(permission_rule: str) -> ShellPermissionRule:
-    """`parsePermissionRule`: legacy prefix first, then wildcard, else exact."""
     prefix = permission_rule_extract_prefix(permission_rule)
     if prefix is not None:
         return ShellPermissionRule("prefix", prefix)
@@ -106,13 +81,11 @@ def parse_permission_rule(permission_rule: str) -> ShellPermissionRule:
 
 
 def suggestion_for_exact_command(tool_name: str, command: str) -> tuple[Any, ...]:
-    """`suggestionForExactCommand`: allow exactly `command` from now on (`localSettings`)."""
     return (PermissionUpdate("addRules", PermissionRuleSource.LOCAL_SETTINGS, rules=((tool_name, command),),
                              behavior=PermissionBehavior.ALLOW),)
 
 
 def suggestion_for_prefix(tool_name: str, prefix: str) -> tuple[Any, ...]:
-    """`suggestionForPrefix`: allow every command starting with `prefix` (`localSettings`)."""
     return suggestion_for_exact_command(tool_name, f"{prefix}:*")
 
 

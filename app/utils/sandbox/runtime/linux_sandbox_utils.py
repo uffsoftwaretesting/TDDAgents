@@ -1,27 +1,3 @@
-"""
-The bubblewrap command line: filesystem binds, mandatory denies, the network namespace and seccomp.
-
-Ported from `@anthropic-ai/sandbox-runtime` 0.0.46 `src/sandbox/linux-sandbox-utils.ts` ->
-`LinuxSandboxParams`, `findSymlinkInPath`, `hasFileAncestor`, `findFirstNonExistentComponent`,
-`linuxGetMandatoryDenyPaths`, `cleanupBwrapMountPoints`, `getLinuxDependencyStatus`,
-`checkLinuxDependencies`, `buildSandboxCommand`, `generateFilesystemArgs`, `wrapCommandWithSandboxLinux`.
-`initializeLinuxNetworkBridge` (the host's socat processes) is in `linux_network_bridge.py`, the
-process seam.
-
-Divergences:
-* Synchronous: upstream's `async` is the ripgrep scan's; here `run_ripgrep` blocks for it (10 s
-  at most). There is no `abortSignal`.
-* The working directory, the home, the filesystem (`SandboxFs`), `which` and the ripgrep runner are
-  parameters, so the argv can be built in a test with nothing real behind it.
-* Quoting uses `shlex` where upstream uses `shell-quote`: both produce POSIX shell words with the same
-  meaning, not the same characters.
-* **The runtime's own seccomp helper stays readable** (TDDAgents, user decision 2026-11-08): upstream runs
-  `apply-seccomp` and its `.bpf` from inside the sandbox without exposing them, so a `denyRead` covering
-  where they are installed (TDDAgents' vendored copy, under `~` with the shipped `denyRead: ["~"]`) makes
-  every command exit 127. When seccomp is used, the helper's directory is added to the read config's
-  `allowWithinDeny`, so a deny over it binds it back read-only (`seccomp_helper_read_config`).
-"""
-
 from __future__ import annotations
 
 import atexit
@@ -55,19 +31,14 @@ from app.utils.sandbox.runtime.which import which_sync
 
 logger = logging.getLogger("TDDOrchestrator.Sandbox")
 
-#: `DEFAULT_MANDATORY_DENY_SEARCH_DEPTH`.
 DEFAULT_MANDATORY_DENY_SEARCH_DEPTH: Final = 3
-#: The socat listeners inside the network namespace (`buildSandboxCommand`).
 INTERNAL_HTTP_PROXY_PORT: Final = 3128
 INTERNAL_SOCKS_PROXY_PORT: Final = 1080
-#: `wrapCommandWithSandboxLinux`'s `apply-seccomp` error.
 APPLY_SECCOMP_MISSING: Final = (
     "apply-seccomp binary not found. This should have been caught earlier. "
     "Ensure vendor/seccomp/{x64,arm64}/apply-seccomp binaries are included in the package."
 )
-#: `/etc/ssh/ssh_config.d` is always hidden (SSH rejects its ownership inside the sandbox).
 SSH_CONFIG_D: Final = "/etc/ssh/ssh_config.d"
-#: Root entries a deny of `/` never covers: remounted by the caller (`/proc`, `/dev`) or the kernel's.
 ROOT_DENY_SKIP: Final = frozenset({"proc", "dev", "sys"})
 
 RunRipgrep = Callable[[list[str], str, RipgrepConfig], list[str]]
@@ -76,16 +47,12 @@ Which = Callable[[str], "str | None"]
 
 @dataclass(frozen=True)
 class SandboxDependencyCheck:
-    """`SandboxDependencyCheck`: errors mean the sandbox cannot run, warnings mean less protection."""
-
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
 class LinuxDependencyStatus:
-    """`LinuxDependencyStatus`."""
-
     has_bwrap: bool
     has_socat: bool
     has_seccomp_bpf: bool
@@ -94,8 +61,6 @@ class LinuxDependencyStatus:
 
 @dataclass(frozen=True)
 class LinuxSandboxParams:
-    """`LinuxSandboxParams`, plus the environment upstream reads from the process (see the docstring)."""
-
     command: str
     needs_network_restriction: bool
     cwd: str
@@ -120,7 +85,6 @@ class LinuxSandboxParams:
 
 
 def _components(target_path: str) -> list[str]:
-    """`/a/b/c` -> `/a`, `/a/b`, `/a/b/c` (empty parts skipped)."""
     current = ""
     paths: list[str] = []
     for part in target_path.split("/"):
@@ -136,10 +100,6 @@ def _within(path: str, parent: str) -> bool:
 
 
 def find_symlink_in_path(target_path: str, allowed_write_paths: list[str], fs: SandboxFs = HOST_FS) -> str | None:
-    """
-    `findSymlinkInPath`: the first component of `target_path` that is a symlink inside an allowed write
-    path (it could be replaced by a real directory), or `None`.
-    """
     for next_path in _components(target_path):
         try:
             if fs.is_symlink(next_path) and any(_within(next_path, allowed) for allowed in allowed_write_paths):
@@ -150,7 +110,6 @@ def find_symlink_in_path(target_path: str, allowed_write_paths: list[str], fs: S
 
 
 def has_file_ancestor(target_path: str, fs: SandboxFs = HOST_FS) -> bool:
-    """`hasFileAncestor`: an existing component is a file, so nothing below it can ever be created."""
     for next_path in _components(target_path):
         try:
             if fs.is_file(next_path):
@@ -161,7 +120,6 @@ def has_file_ancestor(target_path: str, fs: SandboxFs = HOST_FS) -> bool:
 
 
 def find_first_non_existent_component(target_path: str, fs: SandboxFs = HOST_FS) -> str:
-    """`findFirstNonExistentComponent`."""
     for next_path in _components(target_path):
         if not fs.exists(next_path):
             return next_path
@@ -172,11 +130,6 @@ def linux_get_mandatory_deny_paths(
     *, cwd: str, ripgrep_config: RipgrepConfig, max_depth: int = DEFAULT_MANDATORY_DENY_SEARCH_DEPTH,
     allow_git_config: bool = False, fs: SandboxFs = HOST_FS, run_ripgrep: RunRipgrep = rip_grep,
 ) -> list[str]:
-    """
-    `linuxGetMandatoryDenyPaths`: the dangerous files and directories in `cwd`, `.git/hooks` and (unless
-    allowed) `.git/config` when `.git` is a directory, and the same names found by one ripgrep scan up to
-    `max_depth` below `cwd` (outside `node_modules`). Deduplicated, in order.
-    """
     dangerous_directories = get_dangerous_directories()
     deny_paths = [posixpath.join(cwd, f) for f in DANGEROUS_FILES]
     deny_paths.extend(posixpath.join(cwd, d) for d in dangerous_directories)
@@ -204,7 +157,7 @@ def linux_get_mandatory_deny_paths(
         matches = run_ripgrep(
             ["--files", "--hidden", "--max-depth", str(max_depth), *iglob_args, "-g", "!**/node_modules/**"],
             cwd, ripgrep_config)
-    except Exception as error:  # noqa: BLE001 - upstream logs a failed scan and keeps the static denies
+    except Exception as error:
         logger.debug("[Sandbox] ripgrep scan failed: %s", error)
 
     for match in matches:
@@ -231,18 +184,12 @@ def linux_get_mandatory_deny_paths(
     return list(dict.fromkeys(deny_paths))
 
 
-#: `bwrapMountPoints`: the empty files and directories bwrap created on the host as mount points for
-#: non-existent deny paths; `cleanup_bwrap_mount_points` removes them after each command.
 _bwrap_mount_points: dict[str, None] = {}
-#: `activeSandboxCount`: wrapped commands whose cleanup has not run yet. Deleting a mount point file while
-#: another bwrap is still running detaches that instance's bind mount and its deny stops applying, so the
-#: cleanup is deferred until this is back to zero.
 _active_sandbox_count = 0
 _exit_handler_registered = False
 
 
 def _register_exit_cleanup_handler() -> None:
-    """`registerExitCleanupHandler`: the mount points are removed at exit too, as a safety net."""
     global _exit_handler_registered
     if not _exit_handler_registered:
         atexit.register(cleanup_bwrap_mount_points, force=True)
@@ -250,17 +197,10 @@ def _register_exit_cleanup_handler() -> None:
 
 
 def bwrap_mount_points() -> list[str]:
-    """The mount points tracked for the next cleanup, in the order they were added."""
     return list(_bwrap_mount_points)
 
 
 def is_bwrap_mount_point(path: str) -> bool:
-    """
-    `path` is a mount point bwrap created for a missing deny path and is still empty: the sandbox's own
-    placeholder, not a file the project wrote. TDDAgents' addition (2026-11-14): the project's MCP config
-    reader skips it (`app/services/mcp/config.py::_file_scope`), so an empty `.mcp.json` placeholder is not
-    reported as a broken config while a wrapped command runs.
-    """
     import os
 
     real = os.path.realpath(path)
@@ -271,16 +211,10 @@ def is_bwrap_mount_point(path: str) -> bool:
 
 
 def active_sandbox_count() -> int:
-    """How many wrapped commands have not been cleaned up yet."""
     return _active_sandbox_count
 
 
 def cleanup_bwrap_mount_points(force: bool = False) -> None:
-    """
-    `cleanupBwrapMountPoints`: one wrapped command is done; once none is still running (or with `force`,
-    at exit and on `reset`), remove each tracked mount point that is still what bwrap left (an empty file,
-    or an empty directory); anything with content is left alone.
-    """
     import os
 
     global _active_sandbox_count
@@ -308,7 +242,6 @@ def cleanup_bwrap_mount_points(force: bool = False) -> None:
 
 def get_linux_dependency_status(seccomp_config: SeccompConfig | None = None,
                                 which: Which = which_sync) -> LinuxDependencyStatus:
-    """`getLinuxDependencyStatus`."""
     return LinuxDependencyStatus(
         has_bwrap=which("bwrap") is not None,
         has_socat=which("socat") is not None,
@@ -320,7 +253,6 @@ def get_linux_dependency_status(seccomp_config: SeccompConfig | None = None,
 
 def check_linux_dependencies(seccomp_config: SeccompConfig | None = None,
                              which: Which = which_sync) -> SandboxDependencyCheck:
-    """`checkLinuxDependencies`: bwrap and socat are required; seccomp missing is only a warning."""
     errors: list[str] = []
     warnings: list[str] = []
     if which("bwrap") is None:
@@ -337,11 +269,6 @@ def build_sandbox_command(
     http_socket_path: str, socks_socket_path: str, user_command: str, seccomp_filter_path: str | None,
     shell: str | None = None, apply_seccomp_path: str | None = None,
 ) -> str:
-    """
-    `buildSandboxCommand`: inside the namespace, two socat listeners (3128 -> the HTTP bridge socket,
-    1080 -> the SOCKS one) killed on exit, then the user's command, under `apply-seccomp` when a filter
-    is given (socat needs Unix sockets, so the filter applies only to the command).
-    """
     shell_path = shell or "bash"
     socat_commands = [
         f"socat TCP-LISTEN:{INTERNAL_HTTP_PROXY_PORT},fork,reuseaddr UNIX-CONNECT:{http_socket_path} >/dev/null 2>&1 &",
@@ -372,13 +299,6 @@ def generate_filesystem_args(
     fs: SandboxFs = HOST_FS,
     run_ripgrep: RunRipgrep = rip_grep,
 ) -> list[str]:
-    """
-    `generateFilesystemArgs`: a read-only root with the allowed write paths bound writable; a tmpfs over
-    each denied read directory (`/dev/null` over a denied file), re-binding the write paths and the
-    re-allowed read paths it covered; then the write denies (the configured ones and the mandatory ones)
-    as read-only binds, last, so no tmpfs wipes them. A non-existent deny path inside a writable area is
-    blocked with `/dev/null` (or an empty directory for an intermediate component), tracked for cleanup.
-    """
     def normalize(path: str) -> str:
         return normalize_path_for_sandbox(path, cwd=cwd, home=home, fs=fs)
 
@@ -417,7 +337,6 @@ def generate_filesystem_args(
             normalized = normalize(path_pattern)
             if normalized.startswith("/dev/"):
                 continue
-            # Entries such as `~/.foo` and `/home/u/.foo` converge here: a second /dev/null bind fails.
             if normalized in seen_deny_write:
                 continue
             seen_deny_write.add(normalized)
@@ -460,9 +379,7 @@ def generate_filesystem_args(
 
     read_deny_paths: list[str] = []
     read_allow_paths = [normalize(p) for p in (read_config.allow_within_deny if read_config else [])]
-    # Files masked with /dev/null below: a write deny's `--ro-bind <p> <p>` must not undo the mask.
     masked_files: set[str] = set()
-    # A tmpfs over / would wipe every earlier mount: a denied root becomes its children.
     for path in read_config.deny_only if read_config else []:
         if normalize(path) == "/":
             read_deny_paths.extend("/" + child for child in fs.listdir("/") if child not in ROOT_DENY_SKIP)
@@ -471,7 +388,6 @@ def generate_filesystem_args(
     if fs.exists(SSH_CONFIG_D):
         read_deny_paths.append(SSH_CONFIG_D)
 
-    # Shallow first, so a tmpfs over a directory lands before the /dev/null mask of a file inside it.
     normalized_deny_paths = sorted((normalize(p) for p in read_deny_paths), key=lambda p: len(p.split("/")))
     for normalized in normalized_deny_paths:
         if not fs.exists(normalized):
@@ -488,21 +404,17 @@ def generate_filesystem_args(
                     if not fs.exists(allow_path):
                         logger.debug("[Sandbox Linux] Skipping non-existent read allow path: %s", allow_path)
                         continue
-                    # Already re-bound writable above, by a write path the tmpfs had wiped.
                     if any((w.startswith(deny_sep) or w == normalized) and _within(allow_path, w)
                            for w in allowed_write_paths):
                         continue
                     args += ["--ro-bind", allow_path, allow_path]
         else:
-            # Only an exact allow re-allows a denied file: `allowRead: ["."]` keeps `denyRead: [".env"]`.
             if normalized in read_allow_paths:
                 logger.debug("[Sandbox Linux] Skipping read deny for re-allowed path: %s", normalized)
                 continue
             args += ["--ro-bind", "/dev/null", normalized]
             masked_files.add(normalized)
 
-    # The write denies go last, on top of anything the read denies just re-bound, except where a read
-    # deny already masked the file.
     for index in range(0, len(deny_write_args), 3):
         source, dest = deny_write_args[index + 1], deny_write_args[index + 2]
         if dest in masked_files:
@@ -513,10 +425,6 @@ def generate_filesystem_args(
 
 def seccomp_helper_read_config(read_config: FsReadRestrictionConfig | None,
                                helper_paths: list[str]) -> FsReadRestrictionConfig | None:
-    """
-    TDDAgents (see the module docstring): the read config with the directories of the seccomp helper
-    (`apply-seccomp`, the `.bpf`) re-allowed, so a read deny over where they are installed binds them back.
-    """
     import posixpath as pp
 
     if read_config is None or not read_config.deny_only:
@@ -527,20 +435,12 @@ def seccomp_helper_read_config(read_config: FsReadRestrictionConfig | None,
 
 
 def wrap_command_with_sandbox_linux(params: LinuxSandboxParams) -> str:
-    """
-    `wrapCommandWithSandboxLinux`: `bwrap --new-session --die-with-parent`, `--unshare-net` with the
-    bridge sockets bound and the proxy environment when the network is restricted, the filesystem args,
-    `--dev /dev`, `--unshare-pid` (`--proc /proc` unless the weaker nested sandbox is on), then the shell
-    running the command (through `apply-seccomp` when the filter is available). The command comes back
-    unchanged when there is nothing to restrict.
-    """
     read_config, write_config = params.read_config, params.write_config
     has_read_restrictions = read_config is not None and len(read_config.deny_only) > 0
     has_write_restrictions = write_config is not None
     if not params.needs_network_restriction and not has_read_restrictions and not has_write_restrictions:
         return params.command
 
-    # This invocation is active until the caller's cleanup (or the failure below) decrements it.
     global _active_sandbox_count
     _active_sandbox_count += 1
     bwrap_args = ["--new-session", "--die-with-parent"]
@@ -589,8 +489,6 @@ def wrap_command_with_sandbox_linux(params: LinuxSandboxParams) -> str:
         if not params.enable_weaker_nested_sandbox:
             bwrap_args += ["--proc", "/proc"]
         else:
-            # An unprivileged container runs bwrap as EUID 0 without CAP_SYS_ADMIN: force the user namespace,
-            # and keep /proc writable for apply-seccomp's nested user namespace (setgroups, uid_map).
             bwrap_args += ["--unshare-user", "--bind", "/proc", "/proc"]
 
         shell_name = params.bin_shell or "bash"
@@ -621,7 +519,6 @@ def wrap_command_with_sandbox_linux(params: LinuxSandboxParams) -> str:
         logger.debug("[Sandbox Linux] Wrapped command with bwrap (%s restrictions)", ", ".join(restrictions))
         return shlex.join(["bwrap", *bwrap_args])
     except Exception:
-        # The caller never cleans up after a wrap that failed.
         if _active_sandbox_count > 0:
             _active_sandbox_count -= 1
         if seccomp_filter_path and "/vendor/seccomp/" not in seccomp_filter_path:

@@ -1,11 +1,3 @@
-"""
-Reading PDFs whole, counting their pages and rendering page ranges to images.
-
-Ported from `reference/claude-code/src/utils/pdf.ts`: `readPDF`, `getPDFPageCount`,
-`isPdftoppmAvailable` / `resetPdftoppmCache` and `extractPDFPages`. `pdfinfo` and `pdftoppm` come
-from poppler-utils and run on the host, as upstream's `execFileNoThrow` runs them.
-"""
-
 from __future__ import annotations
 
 import base64
@@ -31,8 +23,6 @@ class PDFError:
 
 @dataclass(frozen=True, slots=True)
 class PDFData:
-    """`readPDF`'s `{type: 'pdf', file}`."""
-
     file_path: str
     base64: str
     original_size: int
@@ -40,8 +30,6 @@ class PDFData:
 
 @dataclass(frozen=True, slots=True)
 class PDFPages:
-    """`PDFExtractPagesResult` (`type: 'parts'`)."""
-
     file_path: str
     original_size: int
     count: int
@@ -49,10 +37,9 @@ class PDFPages:
 
 
 def _run(args: list[str], timeout: float) -> tuple[int, str, str]:
-    """`execFileNoThrow`: never raises; a missing binary or a timeout is a non-zero code."""
     try:
         done = subprocess.run(args, capture_output=True, text=True, timeout=timeout, check=False)
-    except OSError:  # the binary is missing: nothing ran, so nothing was printed
+    except OSError:
         return 127, "", ""
     except subprocess.TimeoutExpired:
         return 1, "", f"timed out after {timeout:g}s"
@@ -60,7 +47,6 @@ def _run(args: list[str], timeout: float) -> tuple[int, str, str]:
 
 
 def read_pdf(file_path: Path) -> PDFData | PDFError:
-    """`readPDF`: the whole file, base64-encoded, if it is a non-empty PDF under the size limit."""
     try:
         original_size = file_path.stat().st_size
         if original_size == 0:
@@ -69,11 +55,10 @@ def read_pdf(file_path: Path) -> PDFData | PDFError:
             return PDFError("too_large",
                             f"PDF file exceeds maximum allowed size of {format_file_size(PDF_TARGET_RAW_SIZE)}.")
         data = file_path.read_bytes()
-        # An invalid PDF document block in the history fails every later request.
         if not data[:5].decode("ascii", "replace").startswith("%PDF-"):
             return PDFError("corrupted", f"File is not a valid PDF (missing %PDF- header): {file_path}")
         return PDFData(str(file_path), base64.b64encode(data).decode("ascii"), original_size)
-    except Exception as exc:  # noqa: BLE001 - upstream's catch: an unknown error, reported
+    except Exception as exc:
         return PDFError("unknown", str(exc))
 
 
@@ -81,7 +66,6 @@ _PAGES_LINE = re.compile(r"^Pages:\s+(\d+)", re.MULTILINE)
 
 
 def get_pdf_page_count(file_path: Path) -> int | None:
-    """`getPDFPageCount` (`pdfinfo`): the page count, or `None` when it cannot be determined."""
     code, stdout, _ = _run(["pdfinfo", str(file_path)], timeout=10)
     if code != 0:
         return None
@@ -93,13 +77,11 @@ _pdftoppm_available: bool | None = None
 
 
 def reset_pdftoppm_cache() -> None:
-    """`resetPdftoppmCache`."""
     global _pdftoppm_available
     _pdftoppm_available = None
 
 
 def is_pdftoppm_available() -> bool:
-    """`isPdftoppmAvailable`: cached for the process; `-v` prints to stderr and may exit 99."""
     global _pdftoppm_available
     if _pdftoppm_available is None:
         code, _, stderr = _run(["pdftoppm", "-v"], timeout=5)
@@ -109,7 +91,6 @@ def is_pdftoppm_available() -> bool:
 
 def extract_pdf_pages(file_path: Path, output_root: Path,
                       page_range: tuple[int, float] | None = None) -> PDFPages | PDFError:
-    """`extractPDFPages`: the pages (or a range) as `page-NN.jpg` under `output_root/pdf-<uuid>`."""
     try:
         original_size = file_path.stat().st_size
         if original_size == 0:
@@ -141,7 +122,7 @@ def extract_pdf_pages(file_path: Path, output_root: Path,
         if count == 0:
             return PDFError("corrupted", "pdftoppm produced no output pages. The PDF may be invalid.")
         return PDFPages(str(file_path), original_size, count, output_dir)
-    except Exception as exc:  # noqa: BLE001 - upstream's catch: an unknown error, reported
+    except Exception as exc:
         return PDFError("unknown", str(exc))
 
 

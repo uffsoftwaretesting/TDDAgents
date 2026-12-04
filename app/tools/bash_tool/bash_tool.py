@@ -1,30 +1,3 @@
-"""
-The loop's `Bash` tool: one shell command, run through the context's workspace.
-
-Ported from `reference/claude-code/src/tools/BashTool/BashTool.tsx` -> `BashTool`:
-
-- Input is `BashInput` from `sdk-tools.d.ts`: `command`, optional `timeout` in
-  milliseconds, optional `description`.
-- `checkPermissions` is `bashToolHasPermission` (`app/tools/bash_tool/bash_permissions.py`):
-  Bash rules from settings (exact, `prefix:*`, wildcard), the injection battery, output
-  redirection checks, acceptEdits mode, and read-only auto-allow. A command nothing
-  resolves returns 'passthrough'; the runtime gate (`has_permissions_to_use_tool`) turns
-  that into 'ask', and a headless context (`should_avoid_permission_prompts`) into 'deny'.
-- `isReadOnly` is upstream's `checkReadOnlyConstraints` (`tools/bash_tool/read_only_validation.py`), and
-  `isConcurrencySafe` is `isReadOnly`.
-- Timeouts follow `src/utils/timeouts.ts`: default 120000 ms, overridable through
-  `BASH_DEFAULT_TIMEOUT_MS`; `timeout || default` exactly as `BashTool` computes it.
-
-The working directory for path checks is the workspace's `root` when it has one (the
-local workspace); otherwise the process working directory, upstream's `getCwd()`.
-
-The sandbox (`app/utils/sandbox/`): `dangerouslyDisableSandbox` is in the schema (`BashTool.tsx`), each call
-runs sandboxed when `shouldUseSandbox` says so (`should_use_sandbox.py`), its output is annotated with the
-sandbox's violations (`annotateStderrWithSandboxFailures`), and the prompt carries upstream's "Command
-sandbox" section (`prompt.ts` -> `getSimpleSandboxSection`) for the run's sandbox, computed when the run's
-tools are built (upstream computes it per request).
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -76,66 +49,45 @@ from app.utils.tool_result_storage import (
 
 PROMPT_PATH = Path(__file__).with_name("prompt.md")
 
-#: `BashTool.tsx` -> `maxResultSizeChars`. Lower than the global clamp, so it is the one
-#: that bites: shell output is the most likely thing to flood a context window.
 BASH_MAX_RESULT_SIZE_CHARS = 30_000
 
-#: `src/utils/timeouts.ts` -> `DEFAULT_TIMEOUT_MS` / `MAX_TIMEOUT_MS`.
 DEFAULT_TIMEOUT_MS = 120_000
 MAX_TIMEOUT_MS = 600_000
 
-#: `BashTool.tsx` -> `PROGRESS_THRESHOLD_MS`: a command still running after this is registered as a
-#: foreground task, so a later timeout can background it in place.
 PROGRESS_THRESHOLD_MS = 2000
-#: `DISALLOWED_AUTO_BACKGROUND_COMMANDS`.
 DISALLOWED_AUTO_BACKGROUND_COMMANDS = ("sleep",)
-#: How often the foreground wait looks at the run's cancel token (it has no listeners).
 CANCEL_POLL_SECONDS = 0.05
-#: `BashTool.tsx` -> the persisted copy of a large output is truncated to this.
 MAX_PERSISTED_SIZE = 64 * 1024 * 1024
-#: `prompt.ts` -> `getBackgroundUsageNote`.
 BACKGROUND_USAGE_NOTE = (
     "You can use the `run_in_background` parameter to run the command in the background. Only use this if you "
     "don't need the result immediately and are OK being notified when the command completes later. You do not "
     "need to check the output right away - you'll be notified when it finishes. You do not need to use '&' at "
     "the end of the command when using this parameter."
 )
-#: `BashTool.tsx` -> the `dangerouslyDisableSandbox` field's description.
 DANGEROUSLY_DISABLE_SANDBOX_DESCRIPTION = (
     "Set this to true to dangerously override sandbox mode and run commands without sandboxing.")
-#: `BashTool.tsx` -> the `run_in_background` field's description.
 RUN_IN_BACKGROUND_DESCRIPTION = (
     "Set to true to run this command in the background. Use Read to read the output later."
 )
-#: `toolErrors.ts` -> `INTERRUPT_MESSAGE_FOR_TOOL_USE` is not used here: an aborted command says so
-#: in the result (`mapToolResultToToolResultBlockParam`).
 ABORTED_COMMAND_ERROR = "<error>Command was aborted before completion</error>"
 
 
-#: `BashTool.tsx` -> `BASH_SEARCH_COMMANDS`: search commands, collapsed in the REPL.
 BASH_SEARCH_COMMANDS = frozenset({"find", "grep", "rg", "ag", "ack", "locate", "which", "whereis"})
-#: `BASH_READ_COMMANDS`: read/view, analysis and data-processing commands.
 BASH_READ_COMMANDS = frozenset({
     "cat", "head", "tail", "less", "more",
     "wc", "stat", "file", "strings",
     "jq", "awk", "cut", "sort", "uniq", "tr",
 })
-#: `BASH_LIST_COMMANDS`: directory listings, summarized as "Listed N directories".
 BASH_LIST_COMMANDS = frozenset({"ls", "tree", "du"})
-#: `BASH_SEMANTIC_NEUTRAL_COMMANDS`: output/status commands that never change what a pipeline is.
 BASH_SEMANTIC_NEUTRAL_COMMANDS = frozenset({"echo", "printf", "true", "false", ":"})
 
 _NOT_SEARCH_OR_READ = SearchOrRead(is_search=False, is_read=False, is_list=False)
 
 
 def is_search_or_read_bash_command(command: str) -> SearchOrRead:
-    """
-    `isSearchOrReadBashCommand`: a command whose every non-neutral part is a search, read or
-    listing command (redirect targets and operators skipped) collapses; anything else does not.
-    """
     try:
         parts = split_command_with_operators(command)
-    except Exception:  # noqa: BLE001 - upstream: unparseable syntax is not a search/read command
+    except Exception:
         return _NOT_SEARCH_OR_READ
     if not parts:
         return _NOT_SEARCH_OR_READ
@@ -166,7 +118,6 @@ def is_search_or_read_bash_command(command: str) -> SearchOrRead:
 
 
 def bash_search_or_read(input: dict[str, Any]) -> SearchOrRead:
-    """`BashTool.isSearchOrReadCommand`: an input without a string command is not one."""
     command = input.get("command")
     if not isinstance(command, str):
         return _NOT_SEARCH_OR_READ
@@ -174,7 +125,6 @@ def bash_search_or_read(input: dict[str, Any]) -> SearchOrRead:
 
 
 def _positive_int(value: str | None) -> int | None:
-    """`parseInt(v, 10)` accepted only when it is a number greater than zero."""
     match = re.match(r"\s*([+-]?[0-9]+)", value or "")
     if match is None:
         return None
@@ -183,13 +133,11 @@ def _positive_int(value: str | None) -> int | None:
 
 
 def get_default_bash_timeout_ms(env: Mapping[str, str] | None = None) -> int:
-    """`getDefaultBashTimeoutMs`: `BASH_DEFAULT_TIMEOUT_MS` when a positive integer."""
     source = os.environ if env is None else env
     return _positive_int(source.get("BASH_DEFAULT_TIMEOUT_MS")) or DEFAULT_TIMEOUT_MS
 
 
 def get_max_bash_timeout_ms(env: Mapping[str, str] | None = None) -> int:
-    """`getMaxBashTimeoutMs`: never below the default."""
     source = os.environ if env is None else env
     default = get_default_bash_timeout_ms(source)
     override = _positive_int(source.get("BASH_MAX_TIMEOUT_MS"))
@@ -199,14 +147,12 @@ def get_max_bash_timeout_ms(env: Mapping[str, str] | None = None) -> int:
 
 
 def _dedup(items: list[str] | None) -> list[str] | None:
-    """`dedup`: first occurrences, in order; an empty or missing list as it is."""
     if not items:
         return items
     return list(dict.fromkeys(items))
 
 
 def _prepend_bullets(items: list[str | list[str]]) -> list[str]:
-    """`prependBullets`: ` - item`, a nested list as `  - item`."""
     lines: list[str] = []
     for item in items:
         if isinstance(item, list):
@@ -217,13 +163,11 @@ def _prepend_bullets(items: list[str | list[str]]) -> list[str]:
 
 
 def _json(value: Any) -> str:
-    """`jsonStringify`: compact JSON, as `JSON.stringify` writes it."""
     import json
 
     return json.dumps(value, separators=(",", ":"), ensure_ascii=False)
 
 
-#: `getSimpleSandboxSection`'s override items, when unsandboxed commands are allowed.
 SANDBOX_OVERRIDE_ALLOWED: list[str | list[str]] = [
     ("You should always default to running commands within the sandbox. Do NOT attempt to set "
      "`dangerouslyDisableSandbox: true` unless:"),
@@ -252,7 +196,6 @@ SANDBOX_OVERRIDE_ALLOWED: list[str | list[str]] = [
     ("Do not suggest adding sensitive paths like ~/.bashrc, ~/.zshrc, ~/.ssh/*, or credential files to the sandbox "
      "allowlist."),
 ]
-#: ... and when the policy forbids them.
 SANDBOX_OVERRIDE_FORBIDDEN: list[str | list[str]] = [
     "All commands MUST run in sandbox mode - the `dangerouslyDisableSandbox` parameter is disabled by policy.",
     "Commands cannot run outside the sandbox under any circumstances.",
@@ -264,11 +207,6 @@ SANDBOX_TMPDIR_ITEM = (
 
 
 def get_simple_sandbox_section(sandbox: Any) -> str:
-    """
-    `prompt.ts` -> `getSimpleSandboxSection`: nothing without an enabled sandbox; otherwise the
-    "Command sandbox" section with its filesystem and network restrictions as JSON (the per-user temp
-    directory shown as `$TMPDIR`), the ignored violations, and the override rules.
-    """
     if sandbox is None or not sandbox.is_sandboxing_enabled():
         return ""
     read = sandbox.get_fs_read_config()
@@ -311,11 +249,6 @@ def get_simple_sandbox_section(sandbox: Any) -> str:
 
 
 def get_bash_prompt(sandbox: Any = None) -> str:
-    """
-    `BashTool/prompt.ts` -> `getSimplePrompt` (external build): `prompt.md`, with the timeouts
-    filled in from `src/utils/timeouts.ts`, as upstream interpolates them, and the run's sandbox
-    section (`get_simple_sandbox_section`; its own line, empty without a sandbox).
-    """
     text = parse_markdown_frontmatter(PROMPT_PATH.read_text(encoding="utf-8"))[1]
     note = get_background_usage_note()
     if note is None:
@@ -331,21 +264,18 @@ def get_bash_prompt(sandbox: Any = None) -> str:
 
 
 def is_background_tasks_disabled() -> bool:
-    """`isBackgroundTasksDisabled` (`TDDAGENTS_DISABLE_BACKGROUND_TASKS`, the Agent tool's flag)."""
     from app.tools.agent_tool.agent_tool import is_background_tasks_disabled as disabled
 
     return disabled()
 
 
 def get_background_usage_note() -> str | None:
-    """`getBackgroundUsageNote`: the `run_in_background` note, unless background tasks are off."""
     if is_background_tasks_disabled():
         return None
     return BACKGROUND_USAGE_NOTE
 
 
 def is_autobackgrounding_allowed(command: str) -> bool:
-    """`isAutobackgroundingAllowed`: a timeout may background anything but `sleep`."""
     parts = split_command(command)
     if not parts:
         return True
@@ -354,11 +284,6 @@ def is_autobackgrounding_allowed(command: str) -> bool:
 
 
 def validate_bash_input(args: dict[str, Any], context: ToolContext) -> ValidationResult:
-    """
-    The schema half of upstream's input validation (zod): `command` is a string,
-    `timeout` a number, `description` a string. `BashTool.validateInput` itself only
-    carries the feature-gated sleep detector, which this build does not enable.
-    """
     if not isinstance(args.get("command"), str):
         return ValidationResult(valid=False, message="command must be a string.")
     timeout = args.get("timeout")
@@ -377,11 +302,6 @@ def validate_bash_input(args: dict[str, Any], context: ToolContext) -> Validatio
 
 
 def bash_permission_inputs(context: ToolContext) -> tuple[ToolPermissionContext, str]:
-    """
-    What `bashToolHasPermission` resolves against: the tracked working directory (`getCwd()`),
-    with the original one kept among the working directories, as upstream's
-    `allWorkingDirectories` always includes `getOriginalCwd()`.
-    """
     permission_context = extract_permission_context(context)
     cwd, original = get_cwd(context), permission_cwd(context)
     if cwd != original and original not in permission_context.additional_working_directories:
@@ -391,7 +311,6 @@ def bash_permission_inputs(context: ToolContext) -> tuple[ToolPermissionContext,
 
 
 async def check_bash_permissions(args: dict[str, Any], context: ToolContext) -> PermissionResult:
-    """`BashTool.checkPermissions` -> `bashToolHasPermission`, with the run's sandbox."""
     permission_context, cwd = bash_permission_inputs(context)
     return bash_tool_has_permission_in_sandbox(args, permission_context, cwd,
                                                sandbox=getattr(context, "sandbox_manager", None),
@@ -399,19 +318,10 @@ async def check_bash_permissions(args: dict[str, Any], context: ToolContext) -> 
 
 
 def bash_permission_matcher(args: Mapping[str, Any]) -> Callable[[str], bool]:
-    """
-    `BashTool.preparePermissionMatcher`, as the external build runs it: it calls
-    `parseForSecurity`, which is `parse-unavailable` without `feature('TREE_SITTER_BASH')`
-    ("ant-only until pentest", `utils/bash/parser.ts`), and on anything but a simple parse the
-    matcher fails safe — every content condition matches, so the hook always runs. Hook `if`
-    filtering is "no match -> skip the hook", so matching everything can only run a hook
-    more often, never skip one; a hook's allow is still re-checked by the TDD phase tier.
-    """
     return lambda pattern: True
 
 
 def background_info(task_id: str | None, context: ToolContext) -> str:
-    """`mapToolResultToToolResultBlockParam`'s line for a backgrounded command."""
     if task_id is None:
         return ""
     output = get_task_output_path(context, task_id)
@@ -421,22 +331,16 @@ def background_info(task_id: str | None, context: ToolContext) -> str:
 async def _wait_for_result(
     shell: Any, context: ToolContext, backgrounded: asyncio.Event, register: Callable[[], None]
 ) -> ExecResult | None:
-    """
-    The foreground wait: the result, or `None` once the command went to the background. After
-    `PROGRESS_THRESHOLD_MS` the command is registered as a foreground task; a cancelled run
-    kills it (upstream's abort signal), unless the cancel is a submit-interrupt.
-    """
     loop = asyncio.get_running_loop()
     registered = False
     started = loop.time()
     while True:
         if shell.result.done():
-            return shell.result.result()  # type: ignore[no-any-return]
+            finished: ExecResult | None = shell.result.result()
+            return finished
         if backgrounded.is_set():
             return None
         cancel = getattr(context, "cancel", None)
-        # `ShellCommand#abortHandler`: on 'interrupt' (the user submitted a new message) the
-        # command is not killed; it runs on and its output reaches the model.
         if cancel is not None and cancel.cancelled and cancel.reason != "interrupt":
             shell.kill()
         if not registered and (loop.time() - started) * 1000 >= PROGRESS_THRESHOLD_MS:
@@ -447,7 +351,6 @@ async def _wait_for_result(
 
 def bash_output(stdout: str, stderr: str, interrupted: bool, background_task_id: str | None,
                 dangerously_disable_sandbox: bool | None = None) -> dict[str, Any]:
-    """Upstream's Bash `Out`: what the result rendering and the SDK's `tool_use_result` read."""
     data: dict[str, Any] = {"stdout": stdout, "stderr": stderr, "interrupted": interrupted}
     if background_task_id:
         data["backgroundTaskId"] = background_task_id
@@ -457,15 +360,10 @@ def bash_output(stdout: str, stderr: str, interrupted: bool, background_task_id:
 
 
 def strip_leading_blank_lines(text: str) -> str:
-    """`mapToolResultToToolResultBlockParam`: leading blank lines removed, the end trimmed."""
     return re.sub(r"^(\s*\n)+", "", text).rstrip()
 
 
 def persist_large_output(result: ExecResult, context: ToolContext) -> tuple[str, int] | None:
-    """
-    `BashTool.call`: an output larger than what `get_stdout` read is kept, whole, in the run's
-    tool-results directory (hard-linked, else copied; truncated past `MAX_PERSISTED_SIZE`).
-    """
     if not result.output_file_path or not result.output_task_id:
         return None
     try:
@@ -484,7 +382,6 @@ def persist_large_output(result: ExecResult, context: ToolContext) -> tuple[str,
 
 
 def bash_result_content(stdout: str, stderr: str, interrupted: bool, background_info: str) -> str:
-    """`mapToolResultToToolResultBlockParam`: `[stdout, error, background info]`, non-empty, by line."""
     error = stderr.strip()
     if interrupted:
         error = f"{error}\n{ABORTED_COMMAND_ERROR}" if stderr else ABORTED_COMMAND_ERROR
@@ -492,15 +389,7 @@ def bash_result_content(stdout: str, stderr: str, interrupted: bool, background_
 
 
 def build_bash_tool(sandbox: Any = None) -> BuiltTool:
-    """The Bash tool; `sandbox` (the run's, when it has one) only shapes the prompt's sandbox section."""
-
     async def call_bash(input_args: dict[str, Any], context: ToolContext) -> ToolResult:
-        """
-        `BashTool.call` / `runShellCommand`: start the command (`exec_shell`), then either hand it
-        to the background at once (`run_in_background`), or wait for it — registering it as a
-        foreground task after `PROGRESS_THRESHOLD_MS`, so a timeout backgrounds it in place
-        instead of killing it (unless it is `sleep`). The run's cancel token (Esc) kills it.
-        """
         command = str(input_args.get("command") or "")
         if getattr(context, "workspace", None) is None:
             return ToolResult(content="No workspace available", is_error=True)
@@ -519,7 +408,6 @@ def build_bash_tool(sandbox: Any = None) -> BuiltTool:
         backgrounded = asyncio.Event()
 
         def start_backgrounding(_background: Callable[[str], bool] | None = None) -> None:
-            """`startBackgrounding`."""
             foreground = state["foreground"]
             if foreground is not None:
                 if background_existing_foreground_task(context, foreground, shell, description, tool_use_id):
@@ -555,7 +443,6 @@ def build_bash_tool(sandbox: Any = None) -> BuiltTool:
         stderr = result.stderr
         if reset_cwd_if_outside_project(context):
             stderr = std_err_append_shell_reset_message(stderr, context)
-        # `annotateStderrWithSandboxFailures` (stderr is merged into the output file).
         output = result.stdout
         if run_sandbox is not None:
             output = run_sandbox.annotate_stderr_with_sandbox_failures(command, output)
@@ -564,10 +451,7 @@ def build_bash_tool(sandbox: Any = None) -> BuiltTool:
         if persisted is not None:
             preview, has_more = generate_preview(stdout)
             stdout = build_large_tool_result_message(persisted[1], persisted[0], preview, has_more)
-        # An interrupted command is never a `ShellError` here (upstream's `isInterrupt` is the
-        # submit-interrupt subset of this).
         if result.code != 0 and not result.interrupted:
-            # `ShellError` through `formatError`: `Exit code N`, then stderr, then the output.
             content = "\n".join(part for part in (f"Exit code {result.code}", stderr.strip(), stdout) if part)
             return ToolResult(content=content, exit_code=result.code, is_error=True,
                               metadata=bash_output(stdout, stderr, result.interrupted, None, override))

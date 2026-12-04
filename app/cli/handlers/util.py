@@ -1,20 +1,3 @@
-"""
-`python -m app.main doctor`: the `/doctor` screen without a session.
-
-Ported from `reference/claude-code/src/main.tsx` (the `doctor` command: its description, no options) and
-`src/cli/handlers/util.tsx` -> `doctorHandler` / `DoctorWithPlugins`: the `Doctor` screen
-(`app/screens/doctor.py`) over a fresh app state, inside an MCP connection manager and with the plugins
-loaded (`useManagePlugins`), then exit 0 once it is dismissed.
-
-What the screen reads here, as upstream's providers give it: the process settings of the directory the
-command runs in (`getOriginalCwd()`, `app/main.py` -> `plugin_cli_locations`); the MCP tools of every
-configured server, the project's `.mcp.json` servers connected without the approval prompt (the
-description's warning: "the workspace trust dialog is skipped and stdio servers from .mcp.json are
-spawned"); the agents of that directory; the plugin loader's errors; and the empty permission context of
-a fresh app state (`getEmptyToolPermissionContext`). The terminal is plain lines: the screen is printed,
-and any line (or end of input) dismisses it.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -23,15 +6,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, TextIO
 
-#: `main.tsx`'s description of the command, with the product substitution.
 DOCTOR_DESCRIPTION = (
     "Check the health of your TDDAgents auto-updater. Note: The workspace trust dialog is skipped and stdio "
     "servers from .mcp.json are spawned for health checks. Only use this command in directories you trust.")
 
 
 class LineDialog:
-    """The `DialogIO` of a plain terminal: text goes to `out`, each answer is one line of `inp`."""
-
     def __init__(self, inp: TextIO | None = None, out: TextIO | None = None) -> None:
         self._in = inp
         self._out = out
@@ -52,7 +32,6 @@ class LineDialog:
 
 
 async def doctor_context(locations: Any, project: Path) -> tuple[Any, Any]:
-    """The screen's context for `project`, and the MCP connection manager to close afterwards."""
     from app.cli.print import connect_mcp_servers
     from app.screens.doctor import DoctorContext
     from app.tools.agent_tool.load_agents_dir import get_agent_definitions_with_overrides, get_failed_agent_files
@@ -73,7 +52,6 @@ async def doctor_context(locations: Any, project: Path) -> tuple[Any, Any]:
 
 
 async def doctor_handler(locations: Any, project: Path, io: Any | None = None) -> int:
-    """`doctorHandler`: the screen until dismissed, the MCP connections closed, then exit code 0."""
     from app.commands.doctor.doctor import call
 
     context, manager = await doctor_context(locations, project)

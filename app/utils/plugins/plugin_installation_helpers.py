@@ -1,18 +1,3 @@
-"""
-Shared helpers for installing plugins: path containment, cache-and-register, the install core.
-
-Ported from `reference/claude-code/src/utils/plugins/pluginInstallationHelpers.ts` ->
-`PluginInstallationInfo`, `getCurrentTimestamp`, `validatePathWithinBase`, `cacheAndRegisterPlugin`,
-`registerPluginInstallation`, `parsePluginId`, `InstallCoreResult`, `formatResolutionError`,
-`installResolvedPlugin`, `InstallPluginResult`, `InstallPluginParams`, `installPluginFromMarketplace`.
-
-`locations` names the run's settings sources; upstream's `getCwd()` (the project path recorded
-for project/local installs) is `locations.project_root`.
-
-Divergences: the `tengu_plugin_installed` analytics event (and `buildPluginTelemetryFields`) is
-not ported.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -72,20 +57,16 @@ logger = logging.getLogger("TDDOrchestrator.Plugins")
 
 @dataclass(frozen=True)
 class PluginInstallationInfo:
-    """`PluginInstallationInfo`."""
-
     plugin_id: str
     install_path: str
     version: str | None = None
 
 
 def get_current_timestamp() -> str:
-    """`getCurrentTimestamp`: ISO 8601 with milliseconds, as `Date.toISOString`."""
     return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def validate_path_within_base(base_path: str, relative_path: str) -> str:
-    """`validatePathWithinBase`: the resolved path, or raise if it escapes `base_path`."""
     resolved = os.path.abspath(os.path.join(base_path, relative_path))
     base = os.path.abspath(base_path)
     if not resolved.startswith(base + os.sep) and resolved != base:
@@ -100,10 +81,6 @@ async def cache_and_register_plugin(
     project_path: str | None = None,
     local_source_path: str | None = None,
 ) -> str:
-    """
-    `cacheAndRegisterPlugin`: cache the plugin, compute its version, move it to
-    `cache/<marketplace>/<plugin>/<version>/` and record it in installed_plugins.json.
-    """
     source: Any = local_source_path if isinstance(entry["source"], str) and local_source_path else entry["source"]
     cached = await cache_plugin(source, manifest=entry)
     path_for_git_sha = local_source_path or cached.path
@@ -124,7 +101,6 @@ async def cache_and_register_plugin(
         shutil.rmtree(versioned_path, ignore_errors=True)
         normalized = cached.path if cached.path.endswith(os.sep) else cached.path + os.sep
         if versioned_path.startswith(normalized):
-            # Marketplace name equals plugin name: the target is inside the cached directory.
             temp_path = os.path.join(
                 os.path.dirname(cached.path),
                 f"{PLUGIN_PACKAGE_DIR}-temp-{int(time.time() * 1000)}-{secrets.token_hex(4)}",
@@ -156,7 +132,6 @@ def register_plugin_installation(
     scope: PluginScope = "user",
     project_path: str | None = None,
 ) -> None:
-    """`registerPluginInstallation`: record a plugin already on disk, without caching."""
     now = get_current_timestamp()
     add_installed_plugin(
         info.plugin_id,
@@ -173,14 +148,11 @@ def register_plugin_installation(
 
 @dataclass(frozen=True)
 class ParsedPluginId:
-    """`parsePluginId`'s result."""
-
     name: str
     marketplace: str
 
 
 def parse_plugin_id(plugin_id: str) -> ParsedPluginId | None:
-    """`parsePluginId`: exactly `name@marketplace`, both non-empty."""
     parts = plugin_id.split("@")
     if len(parts) != 2 or not parts[0] or not parts[1]:
         return None
@@ -189,13 +161,6 @@ def parse_plugin_id(plugin_id: str) -> ParsedPluginId | None:
 
 @dataclass(frozen=True)
 class InstallCoreResult:
-    """
-    `InstallCoreResult`: `ok` with `closure` and `dep_note`, or a failure `reason`
-    (`local-source-no-location`, `settings-write-failed` with `message`, `resolution-failed`
-    with `resolution`, `blocked-by-policy`, `dependency-blocked-by-policy` with
-    `blocked_dependency`), each naming `plugin_name` where upstream does.
-    """
-
     ok: bool
     closure: tuple[str, ...] = ()
     dep_note: str = ""
@@ -216,7 +181,6 @@ class InstallCoreResult:
 
 
 def format_resolution_error(r: ResolutionResult) -> str:
-    """`formatResolutionError`: a failed resolution as a user-facing message."""
     if r.reason == "cycle":
         return f"Dependency cycle: {' → '.join(r.chain)}"
     if r.reason == "cross-marketplace":
@@ -255,10 +219,6 @@ async def install_resolved_plugin(
     locations: SettingsLocations,
     marketplace_install_location: str | None = None,
 ) -> InstallCoreResult:
-    """
-    `installResolvedPlugin`: the policy guard, the dependency closure, one settings write
-    enabling the closure, the cache of each member, then the caches cleared.
-    """
     setting_source = scope_to_setting_source(scope)
     if is_plugin_blocked_by_policy(plugin_id, locations):
         return InstallCoreResult(ok=False, reason="blocked-by-policy", plugin_name=entry["name"])
@@ -338,8 +298,6 @@ async def install_resolved_plugin(
 
 @dataclass(frozen=True)
 class InstallPluginResult:
-    """`InstallPluginResult`: `success` with `message`, or `error`."""
-
     success: bool
     message: str | None = None
     error: str | None = None
@@ -347,8 +305,6 @@ class InstallPluginResult:
 
 @dataclass(frozen=True)
 class InstallPluginParams:
-    """`InstallPluginParams`."""
-
     plugin_id: str
     entry: PluginMarketplaceEntry
     marketplace_name: str
@@ -359,7 +315,6 @@ class InstallPluginParams:
 async def install_plugin_from_marketplace(
     params: InstallPluginParams, *, locations: SettingsLocations
 ) -> InstallPluginResult:
-    """`installPluginFromMarketplace`: the interactive wrapper around `install_resolved_plugin`."""
     entry = params.entry
     try:
         info = await get_plugin_by_id(params.plugin_id)
@@ -399,7 +354,7 @@ async def install_plugin_from_marketplace(
             success=True,
             message=f"✓ Installed {entry['name']}{result.dep_note}. Run /reload-plugins to activate.",
         )
-    except Exception as exc:  # noqa: BLE001 - upstream reports any failure as a result, not a raise
+    except Exception as exc:
         logger.error("Failed to install %s: %s", params.plugin_id, exc)
         return InstallPluginResult(success=False, error=f"Failed to install: {exc}")
 

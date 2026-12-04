@@ -1,33 +1,3 @@
-"""
-Running one prompt hook: a single model call that answers `{"ok": bool, "reason"?: str}`.
-
-Ported from:
-- `reference/claude-code/src/utils/hooks/execPromptHook.ts` -> `execPromptHook`
-- `reference/claude-code/src/utils/hooks/hookHelpers.ts` -> `hookResponseSchema`,
-  `addArgumentsToPrompt`
-- `reference/claude-code/src/utils/argumentSubstitution.ts` -> `substituteArguments`,
-  `parseArguments`
-- `reference/claude-code/src/utils/model/model.ts` -> `getSmallFastModel`
-
-Outcomes, as upstream:
-
-* the reply is not JSON -> `non_blocking_error` ("JSON validation failed");
-* the reply fails the `{ok, reason?}` schema -> `non_blocking_error` ("Schema validation
-  failed: ...");
-* `ok: false` -> `blocking`, **and** `prevent_continuation` with the reason as `stop_reason`
-  (a prompt hook that says no stops the run; an agent hook only blocks);
-* `ok: true` -> `success` with an empty `hook_success` attachment;
-* aborted or timed out (the hook's `timeout` seconds, else 30 s) -> `cancelled`;
-* any other error -> `non_blocking_error` ("Error executing prompt hook: ...").
-
-The model is called through `PromptModelCaller`, so tests drive it with a fake.
-
-*Divergences:* upstream sends the session's tools with the request (they share the prompt
-cache with the main loop; the model is not expected to call them, and nothing runs them). This
-loop has no shared request cache, so the request carries none. Thinking is not configurable
-through the LangChain seam, so upstream's `thinkingConfig: disabled` has no equivalent.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -50,10 +20,8 @@ from app.utils.shell_command import ABORT_POLL_SECONDS, is_aborted
 
 logger = logging.getLogger("TDDOrchestrator.Hooks")
 
-#: `execPromptHook`: `hook.timeout ? hook.timeout * 1000 : 30000`.
 DEFAULT_PROMPT_HOOK_TIMEOUT_MS = 30000
 
-#: `getSmallFastModel`'s override variable, renamed (`ANTHROPIC_SMALL_FAST_MODEL`).
 SMALL_FAST_MODEL_ENV = "TDDAGENTS_SMALL_FAST_MODEL"
 
 PROMPT_HOOK_SYSTEM_PROMPT = """You are evaluating a hook in TDDAgents.
@@ -62,7 +30,6 @@ Your response must be a JSON object matching one of the following schemas:
 1. If the condition is met, return: {"ok": true}
 2. If the condition is not met, return: {"ok": false, "reason": "Reason for why it is not met"}"""
 
-#: The `outputFormat` JSON schema upstream sends with the request.
 HOOK_RESPONSE_JSON_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {"ok": {"type": "boolean"}, "reason": {"type": "string"}},
@@ -72,26 +39,16 @@ HOOK_RESPONSE_JSON_SCHEMA: dict[str, Any] = {
 
 
 class PromptModelCaller(Protocol):
-    """One non-streaming model call; returns the reply's text content."""
-
     def __call__(
         self, messages: Sequence[Message], system_prompt: str, model: str, output_schema: Mapping[str, Any]
     ) -> Awaitable[str]: ...
 
 
 class HookCancelled(Exception):
-    """The hook's combined signal (parent abort or timeout) fired."""
+    ...
 
 
 def get_small_fast_model(default: str | None = None) -> str:
-    """
-    `getSmallFastModel` (`src/utils/model/model.ts`): upstream reads
-    `ANTHROPIC_SMALL_FAST_MODEL`, else the default Haiku model. Here the variable is renamed
-    `TDDAGENTS_SMALL_FAST_MODEL`. The run's model is `default` (the dispatcher passes
-    `RunConfig.model`), or `Config.MODEL` when none is given: a Claude run falls back to
-    upstream's default Haiku, and any other run to its own model, so a run on another
-    provider never reaches Anthropic.
-    """
     override = os.environ.get(SMALL_FAST_MODEL_ENV)
     if override:
         return override
@@ -105,7 +62,6 @@ def get_small_fast_model(default: str | None = None) -> str:
 
 
 def parse_arguments(args: str) -> list[str]:
-    """`parseArguments`: shell-style split, falling back to whitespace on a parse error."""
     if not args or not args.strip():
         return []
     try:
@@ -115,10 +71,6 @@ def parse_arguments(args: str) -> list[str]:
 
 
 def substitute_arguments(content: str, args: str | None, append_if_no_placeholder: bool = True) -> str:
-    """
-    `substituteArguments` without named arguments (hooks have none): `$ARGUMENTS[n]`, `$n`,
-    then `$ARGUMENTS`; with no placeholder at all, `ARGUMENTS: <args>` is appended.
-    """
     if args is None:
         return content
     parsed = parse_arguments(args)
@@ -137,12 +89,10 @@ def substitute_arguments(content: str, args: str | None, append_if_no_placeholde
 
 
 def add_arguments_to_prompt(prompt: str, json_input: str) -> str:
-    """`addArgumentsToPrompt`."""
     return substitute_arguments(prompt, json_input)
 
 
 def parse_hook_response(data: Any) -> tuple[dict[str, Any] | None, str | None]:
-    """`hookResponseSchema().safeParse`: `(value, None)` or `(None, error message)`."""
     if not isinstance(data, Mapping):
         return None, "Expected object, received " + type(data).__name__
     if not isinstance(data.get("ok"), bool):
@@ -159,10 +109,6 @@ def parse_hook_response(data: Any) -> tuple[dict[str, Any] | None, str | None]:
 async def run_with_signal(
     operation: Callable[[], Awaitable[Any]], signal: Any, timeout_ms: int
 ) -> Any:
-    """
-    `createCombinedAbortSignal(signal, {timeoutMs})` for a coroutine: run it, and raise
-    `HookCancelled` (cancelling it) when the parent signal fires or the timeout passes.
-    """
     if is_aborted(signal):
         raise HookCancelled()
     loop = asyncio.get_running_loop()
@@ -182,7 +128,6 @@ async def run_with_signal(
 
 
 def _js_falsy(value: Any) -> bool:
-    """`!json` after `safeParseJSON`: a parse failure, or a falsy JSON scalar."""
     if value is None or value is False or value == "":
         return True
     return isinstance(value, (int, float)) and not isinstance(value, bool) and value == 0
@@ -219,7 +164,6 @@ async def exec_prompt_hook(
     model_caller: PromptModelCaller,
     default_model: str | None = None,
 ) -> HookResult:
-    """`execPromptHook`."""
     effective_id = tool_use_id or f"hook-{uuid.uuid4()}"
     try:
         processed = add_arguments_to_prompt(hook.prompt, json_input)
@@ -274,12 +218,11 @@ async def exec_prompt_hook(
                 content="",
             ),
         )
-    except Exception as exc:  # noqa: BLE001 - upstream reports every error as non-blocking
+    except Exception as exc:
         return _non_blocking(hook, hook_name, effective_id, hook_event, f"Error executing prompt hook: {exc}", "")
 
 
 def _text_of(content: Any) -> str:
-    """`extractTextContent`: a string, or the text blocks of a block list joined."""
     if isinstance(content, str):
         return content
     parts: list[str] = []
@@ -292,16 +235,9 @@ def _text_of(content: Any) -> str:
 
 
 def build_prompt_model_caller(provider: str | None = None) -> PromptModelCaller:
-    """
-    The production caller: `queryModelWithoutStreaming` on this repo's model seam.
-
-    **Exempt from unit/mutation testing like the seam it wraps**
-    (`app/utils/chat_model_factory.py`): every line below talks to a live provider.
-    """
-
     async def call(
         messages: Sequence[Message], system_prompt: str, model: str, output_schema: Mapping[str, Any]
-    ) -> str:  # pragma: no cover - live provider
+    ) -> str:
         from app.config.config import Config
         from app.utils.chat_model_factory import get_chat_model
 

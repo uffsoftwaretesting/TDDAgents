@@ -1,28 +1,3 @@
-"""
-Plugin installation metadata in `installed_plugins.json`: which plugins are on disk, at which
-scope, version and path. Enabled/disabled state stays in the settings files.
-
-Ported from `reference/claude-code/src/utils/plugins/installedPluginsManager.ts` ->
-`getInstalledPluginsFilePath`, `getInstalledPluginsV2FilePath`, `clearInstalledPluginsCache`,
-`migrateToSinglePluginFile`, `cleanupLegacyCache`, `resetMigrationState`,
-`readInstalledPluginsFileRaw`, `migrateV1ToV2`, `loadInstalledPluginsV2`, `saveInstalledPluginsV2`,
-`addPluginInstallation`, `removePluginInstallation`, `getInMemoryInstalledPlugins`,
-`loadInstalledPluginsFromDisk`, `updateInstallationPathOnDisk`, `hasPendingUpdates`,
-`getPendingUpdateCount`, `getPendingUpdatesDetails`, `resetInMemoryState`,
-`initializeVersionedPlugins`, `removeAllPluginsForMarketplace`,
-`isInstallationRelevantToCurrentProject`, `isPluginInstalled`, `isPluginGloballyInstalled`,
-`addInstalledPlugin`, `removeInstalledPlugin`, `deletePluginCache`, `getGitCommitSha`,
-`getPluginVersionFromManifest`, `migrateFromEnabledPlugins`.
-
-The file is user-global (`<plugins dir>/installed_plugins.json`, V2: plugin id -> one entry per
-scope). Two module-level states mirror upstream's: a read cache, and the session snapshot
-(`get_in_memory_installed_plugins`) that background updates never touch.
-
-`locations` names the run's settings sources where upstream reads its process-wide settings;
-upstream's `getCwd()` / `getOriginalCwd()` (the project) is `locations.project_root`. Optional
-fields absent upstream (`undefined`, dropped by `JSON.stringify`) are omitted from the dicts.
-"""
-
 from __future__ import annotations
 
 import json
@@ -66,7 +41,6 @@ from app.utils.settings.settings import (
 
 logger = logging.getLogger("TDDOrchestrator.Plugins")
 
-#: `PersistableScope`: every schema scope.
 PersistableScope = PluginScope
 
 INSTALLED_PLUGINS_FILENAME = "installed_plugins.json"
@@ -80,7 +54,6 @@ _UNSAFE_NAME = re.compile(r"[^a-zA-Z0-9-_]")
 
 
 def _now() -> str:
-    """`new Date().toISOString()`."""
     return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
@@ -96,17 +69,14 @@ def _write_json(path: str, data: Any) -> None:
 
 
 def get_installed_plugins_file_path() -> str:
-    """`getInstalledPluginsFilePath`."""
     return os.path.join(get_plugins_directory(), INSTALLED_PLUGINS_FILENAME)
 
 
 def get_installed_plugins_v2_file_path() -> str:
-    """`getInstalledPluginsV2FilePath`: the legacy file, read only by the migration."""
     return os.path.join(get_plugins_directory(), INSTALLED_PLUGINS_V2_FILENAME)
 
 
 def clear_installed_plugins_cache() -> None:
-    """`clearInstalledPluginsCache`: the read cache and the session snapshot."""
     global _installed_plugins_cache_v2, _in_memory_installed_plugins
     _installed_plugins_cache_v2 = None
     _in_memory_installed_plugins = None
@@ -114,16 +84,11 @@ def clear_installed_plugins_cache() -> None:
 
 
 def reset_migration_state() -> None:
-    """`resetMigrationState` (tests)."""
     global _migration_completed
     _migration_completed = False
 
 
 def migrate_to_single_plugin_file() -> None:
-    """
-    `migrateToSinglePluginFile`, once per session: rename `installed_plugins_v2.json` over the
-    main file, or convert a V1 main file to V2 in place; then clean the legacy cache.
-    """
     global _migration_completed
     if _migration_completed:
         return
@@ -156,13 +121,12 @@ def migrate_to_single_plugin_file() -> None:
             )
             _cleanup_legacy_cache(v2_data)
         _migration_completed = True
-    except Exception as exc:  # noqa: BLE001 - upstream catches everything and marks the migration done
+    except Exception as exc:
         logger.error("Failed to migrate plugin files: %s", exc)
         _migration_completed = True
 
 
 def _cleanup_legacy_cache(v2_data: InstalledPluginsFileV2) -> None:
-    """`cleanupLegacyCache`: remove unreferenced flat `<cache>/<plugin>/` directories."""
     cache_path = get_plugin_cache_path()
     try:
         referenced = {e["installPath"] for entries in v2_data["plugins"].values() for e in entries}
@@ -195,7 +159,6 @@ class _RawFile:
 
 
 def _read_installed_plugins_file_raw() -> _RawFile | None:
-    """`readInstalledPluginsFileRaw`: `None` when absent; a parse error raises."""
     try:
         with open(get_installed_plugins_file_path(), encoding="utf-8", errors="replace") as handle:
             content = handle.read()
@@ -233,7 +196,6 @@ def _entry(
 
 
 def _migrate_v1_to_v2(v1_data: InstalledPluginsFileV1) -> InstalledPluginsFileV2:
-    """`migrateV1ToV2`: every V1 plugin at user scope, at its versioned cache path."""
     plugins: dict[str, list[PluginInstallationEntry]] = {}
     for plugin_id, plugin in v1_data["plugins"].items():
         plugins[plugin_id] = [
@@ -256,7 +218,6 @@ def _parse_raw(raw: _RawFile) -> InstalledPluginsFileV2:
 
 
 def load_installed_plugins_v2() -> InstalledPluginsFileV2:
-    """`loadInstalledPluginsV2`: cached; V1 converted in memory; any failure is an empty state."""
     global _installed_plugins_cache_v2
     if _installed_plugins_cache_v2 is not None:
         return _installed_plugins_cache_v2
@@ -269,14 +230,13 @@ def load_installed_plugins_v2() -> InstalledPluginsFileV2:
             logger.debug("Loaded %d installed plugins from %s", len(data["plugins"]), path)
             return data
         logger.debug("installed_plugins.json doesn't exist, returning empty V2 object")
-    except Exception as exc:  # noqa: BLE001 - upstream starts with an empty state on any failure
+    except Exception as exc:
         logger.error("Failed to load installed_plugins.json: %s. Starting with empty state.", exc)
     _installed_plugins_cache_v2 = _empty()
     return _installed_plugins_cache_v2
 
 
 def _save_installed_plugins_v2(data: InstalledPluginsFileV2) -> None:
-    """`saveInstalledPluginsV2`: write the file and refresh the read cache; failures raise."""
     global _installed_plugins_cache_v2
     os.makedirs(get_plugins_directory(), exist_ok=True)
     _write_json(get_installed_plugins_file_path(), data)
@@ -298,7 +258,6 @@ def add_plugin_installation(
     metadata: dict[str, Any],
     project_path: str | None = None,
 ) -> None:
-    """`addPluginInstallation`: add or replace the entry for this scope and project."""
     data = load_installed_plugins_from_disk()
     installations = data["plugins"].get(plugin_id) or []
     new_entry = _entry(
@@ -322,7 +281,6 @@ def add_plugin_installation(
 
 
 def remove_plugin_installation(plugin_id: str, scope: PersistableScope, project_path: str | None = None) -> None:
-    """`removePluginInstallation`: drop the scope's entry; the plugin goes when none remain."""
     data = load_installed_plugins_from_disk()
     installations = data["plugins"].get(plugin_id)
     if installations is None:
@@ -337,7 +295,6 @@ def remove_plugin_installation(plugin_id: str, scope: PersistableScope, project_
 
 
 def get_in_memory_installed_plugins() -> InstalledPluginsFileV2:
-    """`getInMemoryInstalledPlugins`: the session snapshot, loaded once."""
     global _in_memory_installed_plugins
     if _in_memory_installed_plugins is None:
         _in_memory_installed_plugins = load_installed_plugins_v2()
@@ -345,13 +302,12 @@ def get_in_memory_installed_plugins() -> InstalledPluginsFileV2:
 
 
 def load_installed_plugins_from_disk() -> InstalledPluginsFileV2:
-    """`loadInstalledPluginsFromDisk`: fresh from disk, bypassing every cache; failures are empty."""
     try:
         raw = _read_installed_plugins_file_raw()
         if raw is not None:
             return _parse_raw(raw)
         return _empty()
-    except Exception as exc:  # noqa: BLE001 - upstream returns an empty state on any failure
+    except Exception as exc:
         logger.error("Failed to load installed plugins from disk: %s", exc)
         return _empty()
 
@@ -364,7 +320,6 @@ def update_installation_path_on_disk(
     new_version: str,
     git_commit_sha: str | None = None,
 ) -> None:
-    """`updateInstallationPathOnDisk`: record a new version on disk only; the session snapshot is kept."""
     global _installed_plugins_cache_v2
     disk = load_installed_plugins_from_disk()
     installations = disk["plugins"].get(plugin_id)
@@ -388,8 +343,6 @@ def update_installation_path_on_disk(
 
 @dataclass(frozen=True)
 class PendingUpdate:
-    """One `getPendingUpdatesDetails` item."""
-
     plugin_id: str
     scope: str
     old_version: str
@@ -397,7 +350,6 @@ class PendingUpdate:
 
 
 def get_pending_updates_details() -> list[PendingUpdate]:
-    """`getPendingUpdatesDetails`: installations whose disk path differs from the session's."""
     memory = get_in_memory_installed_plugins()
     disk = load_installed_plugins_from_disk()
     updates: list[PendingUpdate] = []
@@ -421,27 +373,23 @@ def get_pending_updates_details() -> list[PendingUpdate]:
 
 
 def has_pending_updates() -> bool:
-    """`hasPendingUpdates`."""
     return bool(get_pending_updates_details())
 
 
 def get_pending_update_count() -> int:
-    """`getPendingUpdateCount`."""
     return len(get_pending_updates_details())
 
 
 def reset_in_memory_state() -> None:
-    """`resetInMemoryState`."""
     global _in_memory_installed_plugins
     _in_memory_installed_plugins = None
 
 
 async def initialize_versioned_plugins(locations: SettingsLocations) -> None:
-    """`initializeVersionedPlugins`: migrate, sync from `enabledPlugins`, take the session snapshot."""
     migrate_to_single_plugin_file()
     try:
         await migrate_from_enabled_plugins(locations)
-    except Exception as exc:  # noqa: BLE001 - upstream logs and carries on
+    except Exception as exc:
         logger.error("Failed to sync installed plugins from settings: %s", exc)
     data = get_in_memory_installed_plugins()
     logger.debug("Initialized versioned plugins system with %d plugins", len(data["plugins"]))
@@ -449,14 +397,11 @@ async def initialize_versioned_plugins(locations: SettingsLocations) -> None:
 
 @dataclass(frozen=True)
 class RemovedPlugins:
-    """`removeAllPluginsForMarketplace`'s result."""
-
     orphaned_paths: list[str]
     removed_plugin_ids: list[str]
 
 
 def remove_all_plugins_for_marketplace(name: str) -> RemovedPlugins:
-    """`removeAllPluginsForMarketplace`: drop every `*@<name>` entry, saving once."""
     if not name:
         return RemovedPlugins(orphaned_paths=[], removed_plugin_ids=[])
     data = load_installed_plugins_from_disk()
@@ -480,7 +425,6 @@ def remove_all_plugins_for_marketplace(name: str) -> RemovedPlugins:
 def is_installation_relevant_to_current_project(
     installation: PluginInstallationEntry, locations: SettingsLocations
 ) -> bool:
-    """`isInstallationRelevantToCurrentProject`: user/managed always; project/local for this project only."""
     return (
         installation["scope"] in ("user", "managed")
         or installation.get("projectPath") == str(locations.project_root)
@@ -493,7 +437,6 @@ def _enabled_plugins(locations: SettingsLocations) -> dict[str, Any]:
 
 
 def is_plugin_installed(plugin_id: str, locations: SettingsLocations) -> bool:
-    """`isPluginInstalled`: installed in a way relevant here, and still listed in `enabledPlugins`."""
     installations = load_installed_plugins_v2()["plugins"].get(plugin_id)
     if not installations:
         return False
@@ -503,7 +446,6 @@ def is_plugin_installed(plugin_id: str, locations: SettingsLocations) -> bool:
 
 
 def is_plugin_globally_installed(plugin_id: str, locations: SettingsLocations) -> bool:
-    """`isPluginGloballyInstalled`: a user or managed installation, still listed in `enabledPlugins`."""
     installations = load_installed_plugins_v2()["plugins"].get(plugin_id)
     if not installations:
         return False
@@ -518,7 +460,6 @@ def add_installed_plugin(
     scope: PersistableScope = "user",
     project_path: str | None = None,
 ) -> None:
-    """`addInstalledPlugin`: add or replace this scope's entry, keeping the other scopes'."""
     data = load_installed_plugins_from_disk()
     new_entry = _entry(
         scope,
@@ -541,7 +482,6 @@ def add_installed_plugin(
 
 
 def remove_installed_plugin(plugin_id: str) -> InstalledPlugin | None:
-    """`removeInstalledPlugin`: drop every installation; returns V1-style metadata of the first."""
     data = load_installed_plugins_from_disk()
     installations = data["plugins"].get(plugin_id)
     if not installations:
@@ -563,7 +503,6 @@ def remove_installed_plugin(plugin_id: str) -> InstalledPlugin | None:
 
 
 def delete_plugin_cache(install_path: str) -> None:
-    """`deletePluginCache`: remove the directory, then its plugin directory if left empty."""
     try:
         rm(install_path, recursive=True, force=True)
     except OSError as exc:
@@ -582,12 +521,10 @@ def delete_plugin_cache(install_path: str) -> None:
 
 
 async def get_git_commit_sha(dir_path: str) -> str | None:
-    """`getGitCommitSha` (this module's): the HEAD SHA, or `None`."""
     return await get_head_for_dir(dir_path)
 
 
 def _get_plugin_version_from_manifest(plugin_cache_path: str, plugin_id: str) -> str:
-    """`getPluginVersionFromManifest`: `<PLUGIN_PACKAGE_DIR>/plugin.json`'s `version`, else `unknown`."""
     try:
         manifest_path = os.path.join(plugin_cache_path, PLUGIN_PACKAGE_DIR, "plugin.json")
         with open(manifest_path, encoding="utf-8", errors="replace") as handle:
@@ -600,11 +537,6 @@ def _get_plugin_version_from_manifest(plugin_cache_path: str, plugin_id: str) ->
 
 
 async def migrate_from_enabled_plugins(locations: SettingsLocations) -> None:
-    """
-    `migrateFromEnabledPlugins`: make installed_plugins.json cover every `plugin@marketplace` in
-    the settings' `enabledPlugins`. The settings files are the truth for scope (the most specific
-    wins); a plugin missing from the file is looked up in its marketplace.
-    """
     enabled = _enabled_plugins(locations)
     if not enabled:
         return
@@ -699,7 +631,7 @@ async def migrate_from_enabled_plugins(locations: SettingsLocations) -> None:
             ]
             added += 1
             logger.debug("Added %s with scope %s", plugin_id, scope)
-        except Exception as exc:  # noqa: BLE001 - upstream skips a plugin it cannot look up
+        except Exception as exc:
             logger.debug("Failed to add plugin %s: %s", plugin_id, exc)
     if not file_exists or updated > 0 or added > 0:
         _save_installed_plugins_v2(cast(InstalledPluginsFileV2, {"version": 2, "plugins": v2_plugins}))

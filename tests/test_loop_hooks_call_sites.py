@@ -195,7 +195,7 @@ def test_serial_and_concurrent_batches_emit_extras_after_each_result():
         state = initial_loop_state((HumanMessage(content="t"),), context)
 
         async def collect() -> list[Any]:
-            return [m async for m in run_tools(_calls("a", "b"), (AIMessage(content=""),), state, CONFIG)]  # noqa: B023
+            return [m async for m in run_tools(_calls("a", "b"), (AIMessage(content=""),), state, CONFIG)]
 
         _assert_each_result_is_followed_by_its_note(asyncio.run(collect()), ("a", "b"))
 

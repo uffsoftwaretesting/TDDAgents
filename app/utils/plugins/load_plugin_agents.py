@@ -1,27 +1,3 @@
-"""
-The enabled plugins' agents (`agents/` and the manifest's agent paths), as agent definitions.
-
-Ported from `reference/claude-code/src/utils/plugins/loadPluginAgents.ts` -> `VALID_MEMORY_SCOPES`,
-`loadAgentsFromDirectory`, `loadAgentFromFile`, `loadPluginAgents`, `clearPluginAgentCache`.
-
-A plugin agent is named `<plugin>:<namespace…>:<name>` (the frontmatter `name`, else the file
-name), its `description` is the frontmatter `description`, else `when-to-use`, else `Agent from
-<plugin> plugin`, and its prompt has `${CLAUDE_PLUGIN_ROOT}` / `${CLAUDE_PLUGIN_DATA}` and the
-plugin's non-sensitive `${user_config.X}` substituted. As upstream, `permissionMode`, `hooks` and
-`mcpServers` are ignored for plugin agents (logged): they would escalate what the agent can do
-beyond what the user approved at install time.
-
-`load_plugin_agents(locations)` reads `load_all_plugins_cache_only(locations)` and is memoized
-per `locations` until `clear_plugin_agent_cache` (called by `clear_all_plugin_caches`). The
-caller joins them to the other agents (`get_agent_definitions_with_overrides(plugin_agents=…)`).
-
-TDDAgents' `phase` field is read as for every agent (`parse_agent_phase`), and an invalid one
-fails the load loudly (`AgentFrontmatterError`, never swallowed): dropping it silently would
-disable the TDD invariant. The memory scopes are this build's (`run`, `session`, `none` besides
-upstream's three). Not ported (no subsystem here): `color`, `effort`, `isolation`, and the
-memory prompt `getSystemPrompt` appends (this build appends agent memory when the worker runs).
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -55,17 +31,13 @@ from app.utils.settings.settings import SettingsLocations
 
 logger = logging.getLogger("TDDOrchestrator.Plugins")
 
-#: `VALID_MEMORY_SCOPES`, with TDDAgents' run-scoped memories (`load_agents_dir.py`).
 VALID_MEMORY_SCOPES = ("user", "project", "local", "run", "session", "none")
-#: The fields a plugin agent may not set (`loadAgentFromFile`).
 IGNORED_PLUGIN_AGENT_FIELDS = ("permissionMode", "hooks", "mcpServers")
-#: `FILE_WRITE_TOOL_NAME`, `FILE_EDIT_TOOL_NAME`, `FILE_READ_TOOL_NAME`.
 _MEMORY_FILE_TOOLS = ("WriteFile", "Edit", "ReadFile")
 _LEADING_INT = re.compile(r"^\s*[+-]?\d+")
 
 
 def _positive_int(value: Any) -> int | None:
-    """`parsePositiveIntFromFrontmatter`."""
     if value is None or isinstance(value, bool):
         return None
     if isinstance(value, int):
@@ -82,7 +54,6 @@ def load_agent_from_file(
     locations: SettingsLocations,
     loaded_paths: set[str],
 ) -> AgentDefinition | None:
-    """`loadAgentFromFile`: the agent, or `None` (a duplicate path, or a file that failed to load)."""
     if is_duplicate_path(file_path, loaded_paths):
         return None
     try:
@@ -147,7 +118,7 @@ def load_agent_from_file(
         )
     except AgentFrontmatterError:
         raise
-    except Exception as exc:  # noqa: BLE001 - upstream logs an agent file it cannot load and skips it
+    except Exception as exc:
         logger.error("Failed to load agent from %s: %s", file_path, exc)
         return None
 
@@ -155,7 +126,6 @@ def load_agent_from_file(
 async def load_agents_from_directory(
     agents_path: str, plugin: LoadedPlugin, locations: SettingsLocations, loaded_paths: set[str]
 ) -> list[AgentDefinition]:
-    """`loadAgentsFromDirectory`: every `.md` under `agents_path`, namespaced by subdirectory."""
     agents: list[AgentDefinition] = []
     invalid: list[AgentFrontmatterError] = []
 
@@ -163,7 +133,6 @@ async def load_agents_from_directory(
         try:
             agent = load_agent_from_file(full_path, plugin, namespace, locations, loaded_paths)
         except AgentFrontmatterError as error:
-            # Kept from the walker's per-directory catch, so the load fails loudly afterwards.
             invalid.append(error)
             return
         if agent is not None:
@@ -197,7 +166,6 @@ _cache: dict[SettingsLocations, list[AgentDefinition]] = {}
 
 
 async def load_plugin_agents(locations: SettingsLocations) -> list[AgentDefinition]:
-    """`loadPluginAgents` (memoized per run's `locations`): the enabled plugins' agents."""
     cached = _cache.get(locations)
     if cached is not None:
         return list(cached)
@@ -212,7 +180,6 @@ async def load_plugin_agents(locations: SettingsLocations) -> list[AgentDefiniti
 
 
 def clear_plugin_agent_cache() -> None:
-    """`clearPluginAgentCache`."""
     _cache.clear()
 
 

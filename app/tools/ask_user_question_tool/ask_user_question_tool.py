@@ -1,23 +1,3 @@
-"""
-`AskUserQuestion`: the model asks the user multiple-choice questions and goes on with the answers.
-
-Ported from `reference/claude-code/src/tools/AskUserQuestionTool/AskUserQuestionTool.tsx`
-(`AskUserQuestionTool`, its schemas, `UNIQUENESS_REFINE`, `mapToolResultToToolResultBlockParam`)
-and `prompt.ts` (`ASK_USER_QUESTION_TOOL_PROMPT`, `DESCRIPTION`). The answers are collected by
-the permission prompt, as upstream's `AskUserQuestionPermissionRequest` does: `checkPermissions`
-always asks and `requiresUserInteraction` keeps that ask under every mode, so the REPL's
-`canUseTool` shows the questions and allows the call with the user's `answers` in its input.
-A run with nobody to ask (headless, a worker) denies it, as upstream's `-p` does; the TDD stop
-hook then lets that turn end (`awaiting_user_answer`), as upstream's `-p` ends once the model
-stops, and the user's answer is the resumed session's next prompt.
-
-Divergences: no `preview` guidance in the prompt (upstream adds it only for an SDK caller that
-set a preview format, which this build has none of), so the HTML preview check is not ported;
-the prompt's "Plan mode note" becomes a TDD plan note (user decision: no "Should I proceed?" between
-sub-requirements, as upstream's note forbids it before a plan's approval); the uniqueness check runs in
-`validate_input`, since the schema is JSON Schema, not zod.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
@@ -110,7 +90,6 @@ ASK_USER_QUESTION_INPUT_SCHEMA: dict[str, Any] = {
 
 
 def questions_are_unique(questions: Sequence[Mapping[str, Any]]) -> bool:
-    """`UNIQUENESS_REFINE.check`: distinct question texts, and distinct labels within each question."""
     texts = [q.get("question") for q in questions]
     if len(texts) != len(set(texts)):
         return False
@@ -122,7 +101,6 @@ def questions_are_unique(questions: Sequence[Mapping[str, Any]]) -> bool:
 
 
 def answers_text(answers: Mapping[str, str], annotations: Mapping[str, Mapping[str, str]] | None) -> str:
-    """`mapToolResultToToolResultBlockParam`: what the model is told the user answered."""
     parts = []
     for question, answer in answers.items():
         annotation = (annotations or {}).get(question) or {}
@@ -167,12 +145,6 @@ def build_ask_user_question_tool() -> BuiltTool:
 
 
 def awaiting_user_answer(messages: Sequence[BaseMessage]) -> tuple[dict[str, Any], ...] | None:
-    """
-    The questions the model asked since the user last spoke that nobody could answer (an
-    `AskUserQuestion` call the gate denied), or `None`. A run with nobody to ask stops there and
-    waits, as upstream's `-p` ends when the model stops after the denial. A call refused for
-    its input is not a question asked, and a user's rejection is an answer.
-    """
     asked: dict[str, tuple[dict[str, Any], ...]] = {}
     unanswered: tuple[dict[str, Any], ...] | None = None
     for message in messages:
@@ -190,7 +162,6 @@ def awaiting_user_answer(messages: Sequence[BaseMessage]) -> tuple[dict[str, Any
 
 
 def render_questions(questions: Sequence[Mapping[str, Any]]) -> str:
-    """The questions as text, for a report of a session that waits for the user."""
     lines = []
     for question in questions:
         lines.append(f"[{question.get('header', '')}] {question.get('question', '')}")

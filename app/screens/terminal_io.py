@@ -1,23 +1,3 @@
-"""
-The terminal under the REPL: `prompt_toolkit`'s input line, kept live while output streams
-above it (Phase 11).
-
-**Exempt from the CLAUDE.md quality gate's unit- and mutation-testing requirement.** This
-module is the boundary to the terminal: every line resolves to `prompt_toolkit` reading a real
-TTY, and there is no seam beneath it to fake. It is verified by a static surface check
-(`tests/test_terminal_io_surface.py`) and by running the REPL end to end. Everything above it
-(`app/screens/repl.py`) talks to it through `ReplIO` and is tested against a fake.
-
-Esc interrupts the agents (upstream `chat:cancel`); Ctrl-C does too while they work, and is
-otherwise ignored with a hint; Ctrl-D leaves. ↑ walks the prompt history (`app/history.py`, kept
-across sessions per project) through a prompt_toolkit `History` over it.
-
-**The status line** (`set_status`, the REPL's `status_line`) is drawn above the input line, as part of
-the prompt, and looked at once every `STATUS_REFRESH_SECONDS`: the prompt is redrawn only when the line
-changed (user decision 2026-11-14). A recorded session showed that every redraw hides the cursor, erases
-the prompt and paints it again, so an animated line would make the input line blink.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -37,13 +17,10 @@ from app.history import PromptHistory
 from app.ink.components.app import process_keys_in_batch
 from app.utils.debug import route_terminal_logs
 
-#: How often the status line is looked at (a redraw follows only when it changed).
 STATUS_REFRESH_SECONDS = 1.0
 
 
 class PromptToolkitHistory(History):
-    """prompt_toolkit's `History` over `PromptHistory`: loaded newest first, appended on submit."""
-
     def __init__(self, history: PromptHistory) -> None:
         super().__init__()
         self._history = history
@@ -56,9 +33,6 @@ class PromptToolkitHistory(History):
 
 
 class TerminalIO:
-    """`ReplIO` on a real terminal."""
-
-    #: The REPL may write ANSI styles (the title panel): `patch_stdout(raw=True)` passes them through.
     supports_color = True
 
     def __init__(self, on_interrupt: Callable[[], None], history: PromptHistory | None = None, *,
@@ -81,11 +55,6 @@ class TerminalIO:
         self._ticker: asyncio.Task[None] | None = None
 
     def _count_keystrokes(self) -> None:
-        """
-        `App.tsx` `processKeysInBatch`: prompt_toolkit's input reader hands every batch of keys to the key
-        processor's `feed_multiple` (Ink's one stdin handler), so each batch marks the interaction clock first;
-        typing without Enter defers a notification as upstream's per-keystroke clock does.
-        """
         processor = self._session.app.key_processor
         feed = processor.feed_multiple
 
@@ -93,10 +62,9 @@ class TerminalIO:
             process_keys_in_batch(key_presses)
             feed(key_presses, first=first)
 
-        processor.feed_multiple = feed_multiple  # type: ignore[method-assign]
+        vars(processor)["feed_multiple"] = feed_multiple
 
     def set_status(self, status: Callable[[], str | None]) -> None:
-        """The line to show above the input while the agents work; `None` shows none."""
         self._status = status
 
     def _message(self, prompt: str) -> Callable[[], str]:
@@ -109,7 +77,6 @@ class TerminalIO:
         shown = self._status()
         while True:
             await asyncio.sleep(STATUS_REFRESH_SECONDS)
-            # `ink.tsx`: the clock is stamped once per frame, before the render.
             flush_interaction_time()
             current = self._status()
             if current != shown:
@@ -119,7 +86,6 @@ class TerminalIO:
 
     def __enter__(self) -> Self:
         self._patch.__enter__()
-        # The log records that still reach the terminal go above the input line, as print() does.
         self._restore_logs = route_terminal_logs(sys.stderr)
         return self
 
@@ -149,6 +115,5 @@ class TerminalIO:
         print(text, flush=True)
 
     def write_raw(self, data: str) -> None:
-        """Ink's `writeRaw`: escape sequences (the notifier's bell and OSC) straight to the terminal."""
         sys.stdout.write(data)
         sys.stdout.flush()

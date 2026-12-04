@@ -1,18 +1,3 @@
-"""
-MCP configuration and connection types (Phase 8).
-
-Ported from `reference/claude-code/src/services/mcp/types.ts`: `McpServerConfigSchema` (the
-union of stdio, sse, sse-ide, ws-ide, http, ws, sdk and claudeai-proxy), `ScopedMcpServerConfig`,
-`ConfigScope`, and the connection states `ConnectedMCPServer` / `FailedMCPServer` /
-`DisabledMCPServer`. zod's union is replaced by `adheres_to_server_schema`, which accepts and
-rejects the same shapes: a stdio entry has a non-empty `command` (its `type` is optional, for
-backwards compatibility), `args` defaults to `[]`, and every map is string-valued.
-
-`McpOAuthConfigSchema` (the `oauth` object of an sse/http entry: `clientId`, a positive integer
-`callbackPort`, an https `authServerMetadataUrl`, the XAA flag `xaa`) is `McpOAuthConfig`, and
-`NeedsAuthMCPServer` is the `needs-auth` connection state.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
@@ -21,14 +6,11 @@ from typing import Any, Literal
 
 ConfigScope = Literal["local", "user", "project", "dynamic", "enterprise", "claudeai", "managed"]
 
-#: `TransportSchema` plus the two IDE transports and the claude.ai proxy the union accepts.
 SERVER_TYPES = frozenset({"stdio", "sse", "sse-ide", "ws-ide", "http", "ws", "sdk", "claudeai-proxy"})
 
 
 @dataclass(frozen=True)
 class McpOAuthConfig:
-    """`McpOAuthConfigSchema`."""
-
     client_id: str | None = None
     callback_port: int | None = None
     auth_server_metadata_url: str | None = None
@@ -37,8 +19,6 @@ class McpOAuthConfig:
 
 @dataclass(frozen=True)
 class McpServerConfig:
-    """`ScopedMcpServerConfig`: one server entry and the scope it was read from."""
-
     type: str | None
     scope: str
     command: str | None = None
@@ -48,19 +28,15 @@ class McpServerConfig:
     headers: Mapping[str, str] | None = None
     headers_helper: str | None = None
     oauth: McpOAuthConfig | None = None
-    #: `ScopedMcpServerConfig.pluginSource`: the plugin id a plugin's server comes from.
     plugin_source: str | None = None
 
     @property
     def transport(self) -> str:
-        """The effective transport: an entry without `type` is stdio."""
         return self.type or "stdio"
 
 
 @dataclass(frozen=True)
 class ValidationError:
-    """`ValidationError` with its `mcpErrorMetadata` flattened."""
-
     path: str
     message: str
     scope: str
@@ -79,7 +55,6 @@ def _is_int(value: Any) -> bool:
 
 
 def adheres_to_oauth_schema(raw: Any) -> bool:
-    """`McpOAuthConfigSchema().safeParse(raw).success` (unknown keys are allowed and dropped)."""
     if not isinstance(raw, dict):
         return False
     url = raw.get("authServerMetadataUrl")
@@ -93,10 +68,6 @@ def adheres_to_oauth_schema(raw: Any) -> bool:
 
 
 def adheres_to_server_schema(raw: Any) -> bool:
-    """
-    Whether `raw` adheres to upstream's server union (`McpServerConfigSchema().safeParse`).
-    Only the verdict matters: a failure is always reported as `SCHEMA_ERROR`, as upstream's is.
-    """
     if not isinstance(raw, dict):
         return False
     kind = raw.get("type")
@@ -123,7 +94,6 @@ def adheres_to_server_schema(raw: Any) -> bool:
 
 
 def server_config_from_raw(raw: Mapping[str, Any], scope: str) -> McpServerConfig:
-    """A validated raw entry as a `McpServerConfig`."""
     env = raw.get("env")
     headers = raw.get("headers")
     oauth = raw.get("oauth") if raw.get("type") in ("sse", "http") else None
@@ -147,8 +117,6 @@ def server_config_from_raw(raw: Mapping[str, Any], scope: str) -> McpServerConfi
 
 @dataclass(frozen=True)
 class ServerResource:
-    """`ServerResource`: an MCP resource tagged with the server it came from."""
-
     uri: str
     name: str
     server: str
@@ -167,8 +135,6 @@ class ServerResource:
 
 @dataclass
 class ConnectedMCPServer:
-    """`ConnectedMCPServer`: `session` is the SDK `ClientSession`, `cleanup` closes it."""
-
     name: str
     config: McpServerConfig
     session: Any
@@ -181,8 +147,6 @@ class ConnectedMCPServer:
 
 @dataclass
 class FailedMCPServer:
-    """`FailedMCPServer`."""
-
     name: str
     config: McpServerConfig
     error: str | None = None
@@ -191,8 +155,6 @@ class FailedMCPServer:
 
 @dataclass
 class DisabledMCPServer:
-    """`DisabledMCPServer`."""
-
     name: str
     config: McpServerConfig
     type: Literal["disabled"] = "disabled"
@@ -200,8 +162,6 @@ class DisabledMCPServer:
 
 @dataclass
 class NeedsAuthMCPServer:
-    """`NeedsAuthMCPServer`: an sse/http server that answered 401 and holds no usable token."""
-
     name: str
     config: McpServerConfig
     type: Literal["needs-auth"] = "needs-auth"

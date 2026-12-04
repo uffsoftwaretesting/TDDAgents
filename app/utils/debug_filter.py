@@ -1,14 +1,3 @@
-"""
-The `--debug [filter]` category filter.
-
-Ported from `reference/claude-code/src/utils/debugFilter.ts` -> `DebugFilter`, `parseDebugFilter`,
-`extractDebugCategories`, `shouldShowDebugCategories`, `shouldShowDebugMessage`.
-
-A filter is a comma-separated list of categories: `api,hooks` shows only those, `!1p,!file` hides
-those. Mixing both kinds is upstream's error case, which shows everything. A message's categories
-come from its own text (`hooks: …`, `[HOOKS] …`, `MCP server "name": …`), lowercased.
-"""
-
 from __future__ import annotations
 
 import re
@@ -18,21 +7,17 @@ _MCP_SERVER = re.compile(r"""^MCP server ["']([^"']+)["']""")
 _PREFIX = re.compile(r"^([^:\[]+):")
 _BRACKET = re.compile(r"^\[([^\]]+)]")
 _SECONDARY = re.compile(r":\s*([^:]+?)(?:\s+(?:type|mode|status|event))?:")
-#: `extractDebugCategories`' cap on a secondary category's length.
 MAX_SECONDARY_CATEGORY_LENGTH = 30
 
 
 @dataclass(frozen=True, slots=True)
 class DebugFilter:
-    """`DebugFilter`."""
-
     include: tuple[str, ...]
     exclude: tuple[str, ...]
     is_exclusive: bool
 
 
 def parse_debug_filter(filter_string: str | None) -> DebugFilter | None:
-    """`parseDebugFilter`: `None` for no filter, an empty one, or one mixing `x` and `!x`."""
     if not filter_string or filter_string.strip() == "":
         return None
     filters = [f.strip() for f in filter_string.split(",") if f.strip()]
@@ -51,7 +36,6 @@ def parse_debug_filter(filter_string: str | None) -> DebugFilter | None:
 
 
 def extract_debug_categories(message: str) -> list[str]:
-    """`extractDebugCategories`: the message's categories, lowercased, without duplicates."""
     categories: list[str] = []
     mcp = _MCP_SERVER.match(message)
     if mcp and mcp.group(1):
@@ -75,7 +59,6 @@ def extract_debug_categories(message: str) -> list[str]:
 
 
 def should_show_debug_categories(categories: list[str], debug_filter: DebugFilter | None) -> bool:
-    """`shouldShowDebugCategories`: an uncategorized message passes no filter."""
     if debug_filter is None:
         return True
     if not categories:
@@ -86,7 +69,6 @@ def should_show_debug_categories(categories: list[str], debug_filter: DebugFilte
 
 
 def should_show_debug_message(message: str, debug_filter: DebugFilter | None) -> bool:
-    """`shouldShowDebugMessage`."""
     if debug_filter is None:
         return True
     return should_show_debug_categories(extract_debug_categories(message), debug_filter)

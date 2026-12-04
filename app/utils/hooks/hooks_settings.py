@@ -1,24 +1,3 @@
-"""
-The configured hooks as `/hooks` lists them: each hook with its event, matcher and source.
-
-Ported from `reference/claude-code/src/utils/hooks/hooksSettings.ts` -> `HookSource`,
-`IndividualHookConfig`, `getHookDisplayText` (here `hook_display_text`, `app/utils/hooks/hooks.py`),
-`getAllHooks`, `getHooksForEvent`, `hookSourceDescriptionDisplayString`,
-`hookSourceHeaderDisplayString`, `hookSourceInlineDisplayString`, `sortMatchersByPriority`, and
-`src/utils/settings/constants.ts` -> `SOURCES` (the editable sources in display order).
-
-`get_all_hooks` reads the three editable settings files (user, project, local; a file two sources
-resolve to is read once) as the settings readers do, from disk on every call, so the list is the
-files' current content; policy and flag settings are not listed (upstream lists neither). With
-policy's `allowManagedHooksOnly` no settings hook is listed. The session's hooks follow: the run's
-session-scoped matchers (`HookDispatcher.session_matchers`, upstream's `AppState.sessionHooks` for
-the session id), without the function hooks (`getSessionHooks` -> `convertToHookMatchers` leaves
-them out).
-
-The display strings carry the product substitutions: `~/.tddagents/`, `.tddagents/`, and "TDDAgents"
-for "Claude Code".
-"""
-
 from __future__ import annotations
 
 import functools
@@ -35,12 +14,10 @@ from app.utils.settings.settings import (
     settings_file_path_for_source,
 )
 
-#: `HookSource`'s values: the editable settings sources, policy, then the non-settings sources.
 PLUGIN_HOOK = "pluginHook"
 SESSION_HOOK = "sessionHook"
 BUILTIN_HOOK = "builtinHook"
 
-#: `SOURCES`: the editable settings sources in display order (lower index = higher priority).
 SOURCES: tuple[str, ...] = (
     PermissionRuleSource.LOCAL_SETTINGS.value,
     PermissionRuleSource.PROJECT_SETTINGS.value,
@@ -50,8 +27,6 @@ SOURCES: tuple[str, ...] = (
 
 @dataclass(frozen=True, slots=True)
 class IndividualHookConfig:
-    """`IndividualHookConfig`: one hook, the event and matcher it is configured under, and its source."""
-
     event: str
     config: HookCommand
     source: str
@@ -60,14 +35,12 @@ class IndividualHookConfig:
 
 
 def _listed(hook: HookCommand) -> bool:
-    """A hook the settings format can hold (`convertToHookMatchers` drops function hooks; callbacks are code)."""
     return not isinstance(hook, (FunctionHook, CallbackHook))
 
 
 def get_all_hooks(
     locations: SettingsLocations, session_matchers: Mapping[str, Sequence[HookMatcher]] | None = None,
 ) -> list[IndividualHookConfig]:
-    """`getAllHooks`: the editable settings files' hooks, then the session's."""
     hooks: list[IndividualHookConfig] = []
     policy = get_settings_for_source(PermissionRuleSource.POLICY_SETTINGS, locations)
     restricted_to_managed_only = (policy or {}).get("allowManagedHooksOnly") is True
@@ -98,12 +71,10 @@ def get_all_hooks(
 def get_hooks_for_event(
     locations: SettingsLocations, event: str, session_matchers: Mapping[str, Sequence[HookMatcher]] | None = None,
 ) -> list[IndividualHookConfig]:
-    """`getHooksForEvent`."""
     return [hook for hook in get_all_hooks(locations, session_matchers) if hook.event == event]
 
 
 def hook_source_description_display_string(source: str) -> str:
-    """`hookSourceDescriptionDisplayString`."""
     return {
         PermissionRuleSource.USER_SETTINGS.value: "User settings (~/.tddagents/settings.json)",
         PermissionRuleSource.PROJECT_SETTINGS.value: "Project settings (.tddagents/settings.json)",
@@ -115,7 +86,6 @@ def hook_source_description_display_string(source: str) -> str:
 
 
 def hook_source_header_display_string(source: str) -> str:
-    """`hookSourceHeaderDisplayString`."""
     return {
         PermissionRuleSource.USER_SETTINGS.value: "User Settings",
         PermissionRuleSource.PROJECT_SETTINGS.value: "Project Settings",
@@ -127,7 +97,6 @@ def hook_source_header_display_string(source: str) -> str:
 
 
 def hook_source_inline_display_string(source: str) -> str:
-    """`hookSourceInlineDisplayString`."""
     return {
         PermissionRuleSource.USER_SETTINGS.value: "User",
         PermissionRuleSource.PROJECT_SETTINGS.value: "Project",
@@ -138,8 +107,6 @@ def hook_source_inline_display_string(source: str) -> str:
     }.get(source, source)
 
 
-#: The priority of a source without one in `SOURCES` (`sourcePriority[source]` is `undefined`, so
-#: `Math.min` gives `NaN`, and a comparator returning `NaN` keeps the pair's order).
 _NO_PRIORITY = math.nan
 
 
@@ -152,12 +119,11 @@ def _source_priority(source: str) -> float:
 def _highest_priority(hooks: Sequence[IndividualHookConfig]) -> float:
     priorities = [_source_priority(source) for source in dict.fromkeys(h.source for h in hooks)]
     if not priorities:
-        return math.inf  # `Math.min()` of nothing
+        return math.inf
     return math.nan if any(math.isnan(p) for p in priorities) else min(priorities)
 
 
 def _locale_key(text: str) -> tuple[str, str]:
-    """`String.prototype.localeCompare`'s root order, near enough: case-insensitive, lower case first."""
     return text.casefold(), text.swapcase()
 
 
@@ -165,7 +131,6 @@ def sort_matchers_by_priority(
     matchers: Sequence[str], hooks_by_event_and_matcher: Mapping[str, Mapping[str, Sequence[IndividualHookConfig]]],
     selected_event: str,
 ) -> list[str]:
-    """`sortMatchersByPriority`: by the matcher's highest-priority source, then by name."""
     by_matcher = hooks_by_event_and_matcher.get(selected_event) or {}
 
     def compare(a: str, b: str) -> int:

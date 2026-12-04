@@ -1,23 +1,3 @@
-"""
-Tool call execution and history repair invariant (Parts B4 and B7).
-
-Ported from:
-- `reference/claude-code/src/services/tools/toolExecution.ts` -> `runToolUse`,
-  `checkPermissionsAndCallTool`
-- `reference/claude-code/src/utils/messages.ts` -> `ensureToolResultPairing`, `SYNTHETIC_TOOL_RESULT_PLACEHOLDER`
-
-The pipeline order is upstream's and is load-bearing at two points. **Schema validation is
-first**, before semantic validation, hooks and permissions. **Result governance runs before
-PostToolUse**, because upstream commits a non-MCP result before the hooks see it — the tool
-has already run, so its output is the record of what happened and a hook may annotate it but
-never rewrite it.
-
-There is exactly **one TDD phase check**, inside the permission gate
-(`tdd/phase_permissions.py::check_tdd_phase_permission`). The duplicate PreToolUse and PostToolUse
-phase checks that used to live here were deleted in Phase 2: two enforcement points meant two
-places to get RED wrong, and the gate is the one a hook cannot talk its way past.
-"""
-
 from __future__ import annotations
 
 import json
@@ -64,13 +44,6 @@ CANCEL_MESSAGE = (
 def _persist_if_oversized(
     result: ToolResult, tool: Tool, tool_name: str, call_id: str, context: ToolContext
 ) -> ToolResult:
-    """
-    Replace an oversized result with a preview plus the path to the whole thing.
-
-    A tool declaring `math.inf` opts out entirely, which is how `ReadFile` avoids the
-    ReadFile -> file -> ReadFile loop upstream names. Governance never fails a call: if the
-    file cannot be written the original content is returned untouched.
-    """
     content = str(result.content)
     declared = getattr(tool, "max_result_size_chars", MAX_TOOL_RESULT_BYTES)
     run_id = str(getattr(context, "run_id", "") or "run")
@@ -90,13 +63,8 @@ def _persist_if_oversized(
 
 @dataclass(frozen=True, slots=True)
 class ToolExecutionOutcome:
-    """
-    The outcome of executing a single tool call: its emitted message and optional context modifier.
-    """
-
     message: ToolMessage
     context_modifier: ContextModifier | None = None
-    #: Hook messages (upstream's attachments) to emit right after the tool result.
     extra_messages: tuple[Message, ...] = ()
 
 
@@ -106,16 +74,9 @@ async def run_tool_use(
     context: ToolContext,
     tools: Sequence[Tool],
 ) -> ToolExecutionOutcome:
-    """
-    Execute a single tool call (Part B4): resolve -> validate -> check permissions -> call -> map result.
-    """
     try:
         return await _run_tool_use(tool_call, assistant_message, context, tools)
-    except Exception as exc:  # noqa: BLE001 - deliberate catch-all (fail-closed / upstream catch)
-        # `runToolUse`'s outer `catch`: anything thrown outside the tool's own call —
-        # validation, hooks, the permission gate (an auto-mode `AbortError`) — becomes the
-        # call's error result. The turn goes on.
-        # Upstream names the tool, which always resolved: an unknown tool returns earlier.
+    except Exception as exc:
         detailed = f"Error calling tool ({tool_call.get('name')}): {exc}"
         msg = ToolMessage(
             content=f"<tool_use_error>{detailed}</tool_use_error>",
@@ -132,7 +93,6 @@ async def _run_tool_use(
     context: ToolContext,
     tools: Sequence[Tool],
 ) -> ToolExecutionOutcome:
-    """`streamedCheckPermissionsAndCallTool` and the unknown-tool/cancel checks before it."""
     call_id = str(tool_call.get("id") or "")
     tool_name = str(tool_call.get("name") or "")
     tool_args = tool_call.get("args") or {}
@@ -156,12 +116,6 @@ async def _run_tool_use(
         )
         return ToolExecutionOutcome(message=msg)
 
-    # 1. Schema validation. Upstream opens `checkPermissionsAndCallTool` with this, before
-    #    `validateInput`, before hooks and before permissions: "surprisingly, the model is
-    #    not great at generating valid input". The model sees the humanized message; the
-    #    raw one goes to the transcript. An MCP tool's schema is `z.object({}).passthrough()`
-    #    (`MCPTool.ts`): its server's JSON schema reaches the model, its server validates. So is
-    #    `StructuredOutput`'s (`SyntheticOutputTool.ts`), whose `call` validates the caller's schema.
     from app.tools.synthetic_output_tool.synthetic_output_tool import SYNTHETIC_OUTPUT_TOOL_NAME
 
     passthrough = getattr(tool, "is_mcp", False) or tool_name == SYNTHETIC_OUTPUT_TOOL_NAME
@@ -176,9 +130,6 @@ async def _run_tool_use(
         )
         return ToolExecutionOutcome(message=msg)
 
-    # 2. Tool-specific semantic validation. `error_code` is recorded but never shown: it is
-    #    analytics-only upstream, read at exactly one place, and its values are per-tool
-    #    opaque integers with no shared meaning.
     validation = tool.validate_input(tool_args, context)
     if not validation.valid:
         error_msg = validation.message or f"Input validation failed for tool {tool_name}"
@@ -190,21 +141,12 @@ async def _run_tool_use(
         )
         return ToolExecutionOutcome(message=msg)
 
-    # 2b. `backfillObservableInput`: hooks, permissions and the call see the filled-in input
-    #     (a file tool's path resolved against the tracked working directory). Upstream hands
-    #     the call the model's original input and re-expands inside it; here the call gets the
-    #     backfilled copy, which resolves the same path.
     backfill = getattr(tool, "backfill_observable_input", None)
     if callable(backfill) and isinstance(tool_args, dict):
         tool_args = dict(tool_args)
         backfill(tool_args, context)
 
-    # 3. PreToolUse hooks. They may rewrite the input, and they may state a permission
-    #    opinion — which the gate then still gets to overrule. Their messages are
-    #    collected and emitted after the tool result, upstream's order once attachments
-    #    are reordered past tool results for the API.
     hook_args = tool_args if isinstance(tool_args, dict) else {}
-    # `tool.getToolUseSummary?.(processedInput)`: who asks, for a hook's prompt dialog.
     pre = await run_pre_tool_use_hooks(context, tool_name, hook_args, call_id,
                                        tool.get_tool_use_summary(hook_args, context))
     hook_messages: list[Message] = list(messages_for(pre.attachments))
@@ -218,19 +160,11 @@ async def _run_tool_use(
         return ToolExecutionOutcome(message=msg, extra_messages=tuple(hook_messages))
     hook_verdict = pre.verdict
     if pre.updated_input is not None:
-        # A rewrite with no permission opinion: upstream's `hookUpdatedInput` passthrough,
-        # after which the ordinary permission flow continues.
         tool_args = pre.updated_input
 
-    # 4. Permission. The single phase-enforcement point lives inside this gate
-    #    (`check_tdd_phase_permission`), which is why the duplicate pre-tool phase check
-    #    that used to sit here is gone: two checks meant two places to get it wrong, and
-    #    the gate is the one a hook cannot talk its way past.
     resolved = await resolve_hook_permission_decision(hook_verdict, tool, tool_args, context, call_id)
     permission = resolved.decision
     if permission.behavior == "ask" and context.can_use_tool is not None:
-        # An interactive session asks the user (`canUseTool`); the TDD tier never asks, so a
-        # phase-forbidden call cannot reach this question.
         permission = await context.can_use_tool(tool, resolved.input, permission, context, call_id)
     if permission.behavior != "allow":
         if context.record_permission_denial is not None:
@@ -246,8 +180,6 @@ async def _run_tool_use(
         )
         reason = permission.decision_reason or {}
         if reason.get("type") == "classifier" and reason.get("classifier") == "auto-mode":
-            # Upstream: an auto-mode denial gives PermissionDenied hooks the chance to say
-            # the call is now approved, which the model hears as a meta message.
             retry = await run_permission_denied_hooks(
                 context, tool_name, resolved.input, call_id, str(reason.get("reason") or "Permission denied")
             )
@@ -259,14 +191,10 @@ async def _run_tool_use(
 
     effective_args = permission.updated_input if permission.updated_input is not None else resolved.input
 
-    # Execute tool call. A tool that raises takes upstream's failure path: PostToolUseFailure
-    # hooks, no governance and no PostToolUse.
     try:
-        # `tool.call(input, { ...toolUseContext, toolUseId }, canUseTool, assistantMessage)`: the call
-        # sees its own id and the assistant message that made it (`parentMessage`).
         call_context = replace(context, tool_use_id=call_id, parent_message=assistant_message)
         result = await tool.call(effective_args, call_context)
-    except Exception as exc:  # noqa: BLE001 - deliberate catch-all (fail-closed / upstream catch)
+    except Exception as exc:
         content = f"<tool_use_error>Error calling tool ({tool.name}): {exc}</tool_use_error>"
         failure = await run_post_tool_use_failure_hooks(
             context, tool_name, effective_args if isinstance(effective_args, dict) else {}, str(exc), call_id,
@@ -282,21 +210,14 @@ async def _run_tool_use(
             message=msg, extra_messages=(*hook_messages, *messages_for(failure.attachments))
         )
 
-    # 5. Result governance, before any hook sees the output. Upstream persists and commits a
-    #    non-MCP result *before* PostToolUse precisely so a hook cannot rewrite it: the tool
-    #    already ran, and its output is the ground truth of what happened.
     result = _persist_if_oversized(result, tool, tool_name, call_id, context)
 
-    # 6. PostToolUse hooks. Additive only — they cannot un-run the tool. What they add
-    #    (blocking errors, additional context, a stop) follows the result as messages.
     post = await run_post_tool_use_hooks(
         context, tool_name, effective_args if isinstance(effective_args, dict) else {}, str(result.content),
         call_id, bool(getattr(tool, "is_mcp", False)),
     )
     hook_messages.extend(messages_for(post.attachments))
     if post.updated_mcp_tool_output is not None:
-        # MCP tools only (`run_post_tool_use_hooks` drops it otherwise): upstream commits an
-        # MCP result *after* PostToolUse, so a hook's `updatedMCPToolOutput` replaces it.
         replaced = post.updated_mcp_tool_output
         result = replace(result, content=replaced if isinstance(replaced, str) else json.dumps(replaced))
     hook_messages.extend(result.new_messages)
@@ -313,7 +234,6 @@ async def _run_tool_use(
         if stopped is not None:
             hook_messages.append(stopped)
 
-    # Map to ToolMessage
     message = tool.map_result(result, call_id)
 
     modifier: ContextModifier | None = None
@@ -330,12 +250,6 @@ def yield_missing_tool_results(
     cancelled: bool = False,
     message: str | None = None,
 ) -> Iterator[ToolMessage]:
-    """
-    Yield synthetic error results for any tool call missing a result (Part B7).
-
-    The history-repair invariant: every emitted tool_use must receive a tool_result on
-    every abnormal exit, or the next API request is malformed.
-    """
     default_msg = CANCEL_MESSAGE if cancelled else SYNTHETIC_TOOL_RESULT_PLACEHOLDER
     content = message if message is not None else default_msg
 

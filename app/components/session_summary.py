@@ -1,18 +1,3 @@
-"""
-How the end of a session looks on a terminal that shows colour (user decision 2026-11-17).
-
-TDDAgents' own (upstream has no plan to finish nor a session report): drawn in the title's style
-(`app/components/logo_v2/logo_v2.py`, TDDAgents' green rounded box, `app/components/design_system/theme.py`).
-
-* `plan_done_box`: when the last sub-requirement is done, the plan's items, each `✔`, then how to go on;
-* `session_report_box`: after `/exit`, one box with the plan's progress, the final run, the tokens, the
-  project and reports folders and the thread id; its title, colour and mark follow the outcome
-  (completed, development stopped, no approved plan).
-
-The plain text written to a non-terminal (and headless) stays as it was: `turn_end_text` and
-`app/main.py`'s `report` lines.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -27,15 +12,13 @@ from rich.text import Text
 from app.components.design_system import theme
 from app.components.design_system.rich_render import to_ansi
 
-#: The line under the finished plan (`turn_end_text`'s).
 PLAN_DONE_HINT = "Add more with /plan add, or /exit."
 
 
 def plan_done_box(items: Sequence[tuple[str, str]], width: int) -> str:
-    """The finished plan: `(id, text)` per item, each ticked, then `PLAN_DONE_HINT`."""
     grid = Table.grid(padding=(0, 1))
     grid.add_column(no_wrap=True)
-    grid.add_column(overflow="fold")  # a long item wraps under its own text, not under the tick
+    grid.add_column(overflow="fold")
     for item_id, text in items:
         grid.add_row(Text.assemble(("✔ ", theme.SUCCESS), (f"{item_id}.", f"bold {theme.TEXT}")),
                      Text(text, style=theme.TEXT))
@@ -47,27 +30,19 @@ def plan_done_box(items: Sequence[tuple[str, str]], width: int) -> str:
 
 @dataclass(frozen=True)
 class SessionReport:
-    """What the end-of-session box says."""
-
-    #: `completed`, `stopped` or `unplanned`.
     outcome: str
     thread_id: str
     project: str
     reports: str
     done: int = 0
     total: int = 0
-    #: The final run's one-line summary; `None` when there was none (no approved plan).
     final_run: str | None = None
-    #: Total and cached tokens; `None` when unknown.
     tokens: tuple[int, int] | None = None
-    #: The terminal the session stopped on, and its current item, when development stopped.
     stopped_on: str | None = None
     current: str | None = None
-    #: The plan file of a session that ended in plan mode.
     plan_file: str | None = None
 
 
-#: Each outcome's title and colour.
 OUTCOMES: dict[str, tuple[str, str]] = {
     "completed": ("✅ TDDAgents · session complete", theme.BRAND),
     "stopped": ("⚠ TDDAgents · development stopped", theme.WARNING),
@@ -76,7 +51,6 @@ OUTCOMES: dict[str, tuple[str, str]] = {
 
 
 def session_report_box(report: SessionReport, width: int) -> str:
-    """The end-of-session box (see the module docstring)."""
     title, colour = OUTCOMES[report.outcome]
     rows = Table.grid(padding=(0, 2))
     rows.add_column(style=f"bold {theme.TEXT}", no_wrap=True)

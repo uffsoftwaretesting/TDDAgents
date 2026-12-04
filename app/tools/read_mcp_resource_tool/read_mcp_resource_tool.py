@@ -1,9 +1,3 @@
-"""
-ReadMcpResourceTool: one resource from one of the run's MCP servers.
-
-Ported from `reference/claude-code/src/tools/ReadMcpResourceTool/ReadMcpResourceTool.ts`.
-"""
-
 from __future__ import annotations
 
 import json
@@ -33,8 +27,6 @@ READ_MCP_RESOURCE_TOOL_NAME = "ReadMcpResourceTool"
 
 
 def build_read_mcp_resource_tool() -> McpBuiltTool:
-    """`ReadMcpResourceTool`."""
-
     async def call(input: dict[str, Any], context: Any) -> ToolResult:
         clients = mcp_clients_of(context)
         server_name = str(input["server"])

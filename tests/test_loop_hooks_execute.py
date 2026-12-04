@@ -251,7 +251,7 @@ def test_updated_input_rides_with_allow_and_ask_but_not_deny():
     cases: tuple[tuple[Any, Any], ...] = (("allow", {"a": 1}), ("ask", {"a": 1}), ("deny", None))
     for behavior, expected in cases:
         items = run_prompts({"p": lambda h: HookResult(
-            hook=h, outcome="success", permission_behavior=behavior, updated_input={"a": 1})})  # noqa: B023
+            hook=h, outcome="success", permission_behavior=behavior, updated_input={"a": 1})})
         assert items == [AggregatedHookResult(permission_behavior=behavior, hook_source="settings",
                                               updated_input=expected)]
 
@@ -962,7 +962,7 @@ def test_pre_compact_merges_successful_outputs_and_describes_all():
     result = asyncio.run(execute_pre_compact_hooks(d, "auto", "custom", "sig", 7))
     assert result == PreCompactHookResult(
         new_custom_instructions="keep tests\n\nand ledger",
-        user_display_message="\n".join([  # noqa: FLY002 - one line per display line
+        user_display_message="\n".join([
             "PreCompact [a] completed successfully: keep tests",
             "PreCompact [b] completed successfully",
             "PreCompact [c] failed: broke",

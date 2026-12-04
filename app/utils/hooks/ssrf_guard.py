@@ -1,40 +1,15 @@
-"""
-SSRF guard for HTTP hooks.
-
-Ported from `reference/claude-code/src/utils/hooks/ssrfGuard.ts` -> `isBlockedAddress`,
-`isBlockedV4`, `isBlockedV6`, `expandIPv6Groups`, `extractMappedIPv4`,
-`ssrfGuardedLookup`, `ssrfError`.
-
-Blocks private, link-local and other non-routable ranges so a project-configured HTTP hook
-cannot reach a cloud metadata endpoint (169.254.169.254) or internal infrastructure.
-Loopback (127.0.0.0/8, ::1) is deliberately **allowed**: a local policy server is a primary
-HTTP-hook use case.
-
-Blocked IPv4: 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10 (CGNAT, e.g. Alibaba's metadata at
-100.100.100.200), 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16. Blocked IPv6: `::`,
-fc00::/7, fe80::/10, and an IPv4-mapped address (`::ffff:X`, any representation) whose IPv4
-is blocked.
-
-`ssrf_guarded_lookup` returns the validated addresses the socket must connect to, so there
-is no rebinding window between validation and connection (upstream passes it to axios as
-`lookup` for the same reason). The resolver is injectable so tests never touch DNS.
-"""
-
 from __future__ import annotations
 
 import ipaddress
 import socket
 from collections.abc import Callable
 
-#: `(address, family)` pairs, family 4 or 6 — the shape of `dns.lookup(..., {all: true})`.
 Resolver = Callable[[str], list[tuple[str, int]]]
 
 SSRF_ERROR_CODE = "ERR_HTTP_HOOK_BLOCKED_ADDRESS"
 
 
 class SsrfBlockedError(OSError):
-    """`ssrfError`: the hostname resolved to a blocked address."""
-
     def __init__(self, hostname: str, address: str) -> None:
         super().__init__(
             f"HTTP hook blocked: {hostname} resolves to {address} (private/link-local address). "
@@ -46,7 +21,6 @@ class SsrfBlockedError(OSError):
 
 
 def is_ip(address: str) -> int:
-    """Node's `net.isIP`: 4, 6, or 0 for anything that is not an IP literal."""
     try:
         parsed = ipaddress.ip_address(address)
     except ValueError:
@@ -55,7 +29,6 @@ def is_ip(address: str) -> int:
 
 
 def is_blocked_address(address: str) -> bool:
-    """`isBlockedAddress`: is this IP literal one HTTP hooks must not reach?"""
     version = is_ip(address)
     if version == 4:
         return _is_blocked_v4(address)
@@ -65,8 +38,6 @@ def is_blocked_address(address: str) -> bool:
 
 
 def _is_blocked_v4(address: str) -> bool:
-    # Only ever called with a validated dotted quad (`is_ip`, or `extract_mapped_ipv4`'s
-    # own formatting), so the octets always parse.
     parts = address.split(".")
     a, b = int(parts[0]), int(parts[1])
     if a == 127:
@@ -98,7 +69,6 @@ def _is_blocked_v6(address: str) -> bool:
 
 
 def expand_ipv6_groups(addr: str) -> list[int] | None:
-    """`expandIPv6Groups`: exactly eight 16-bit groups, or `None` when malformed."""
     tail_hextets: list[int] = []
     if "." in addr:
         last_colon = addr.rfind(":")
@@ -135,7 +105,6 @@ def expand_ipv6_groups(addr: str) -> list[int] | None:
 
 
 def extract_mapped_ipv4(addr: str) -> str | None:
-    """`extractMappedIPv4`: the IPv4 inside `0:0:0:0:0:ffff:X:Y`, in any representation."""
     groups = expand_ipv6_groups(addr)
     if groups is None:
         return None
@@ -146,7 +115,6 @@ def extract_mapped_ipv4(addr: str) -> str | None:
 
 
 def default_resolver(hostname: str) -> list[tuple[str, int]]:
-    """`dns.lookup(hostname, {all: true})` via `getaddrinfo`, deduplicated in order."""
     seen: list[tuple[str, int]] = []
     for family, _, _, _, sockaddr in socket.getaddrinfo(hostname, None, proto=socket.IPPROTO_TCP):
         entry = (str(sockaddr[0]), 6 if family == socket.AF_INET6 else 4)
@@ -156,11 +124,6 @@ def default_resolver(hostname: str) -> list[tuple[str, int]]:
 
 
 def ssrf_guarded_lookup(hostname: str, resolver: Resolver | None = None) -> list[tuple[str, int]]:
-    """
-    `ssrfGuardedLookup` (the `all: true` shape): every resolved address, in order, once none
-    of them is blocked. An IP literal is checked directly without DNS. Raises
-    `SsrfBlockedError` on a blocked address and `OSError` (`ENOTFOUND`) on an empty answer.
-    """
     version = is_ip(hostname)
     if version != 0:
         if is_blocked_address(hostname):

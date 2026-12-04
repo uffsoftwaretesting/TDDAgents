@@ -1,14 +1,3 @@
-"""
-A shell command's output file and what is read back from it.
-
-Ported from `reference/claude-code/src/utils/task/TaskOutput.ts` in file mode (Bash): the child
-writes stdout and stderr straight to `<task dir>/<task id>.output`; `get_stdout` reads the first
-`get_max_output_length()` bytes, and records whether that was everything
-(`output_file_redundant`, so a small file can be deleted) and how large the file is. stderr
-is part of the same file, so `get_stderr` is empty. Not ported: the shared progress poller and
-pipe mode (hooks keep `app/utils/shell_command.py::CapturedProcess`).
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -19,8 +8,6 @@ from app.utils.shell.output_limits import get_max_output_length
 
 
 class TaskOutput:
-    """The output file of one shell command (`TaskOutput`, file mode)."""
-
     def __init__(self, task_id: str, path: Path) -> None:
         self.task_id = task_id
         self.path = path
@@ -29,7 +16,6 @@ class TaskOutput:
 
     @property
     def output_file_redundant(self) -> bool:
-        """The whole file fit in what `get_stdout` returned."""
         return self._output_file_redundant
 
     @property
@@ -37,7 +23,6 @@ class TaskOutput:
         return self._output_file_size
 
     def get_stdout(self) -> str:
-        """`#readStdoutFromFile`: the head of the file, `<bash output unavailable: …>` on error."""
         limit = get_max_output_length()
         try:
             with self.path.open("rb") as handle:
@@ -50,7 +35,6 @@ class TaskOutput:
         return data.decode("utf-8", errors="replace")
 
     def get_stderr(self) -> str:
-        """File mode: stderr went to the same file as stdout."""
         return ""
 
     def delete_output_file(self) -> None:

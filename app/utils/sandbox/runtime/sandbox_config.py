@@ -1,21 +1,9 @@
-"""
-The configuration the sandbox runtime is initialized with.
-
-Ported from `@anthropic-ai/sandbox-runtime` 0.0.46 `src/sandbox/sandbox-config.ts` ->
-`SandboxRuntimeConfigSchema` and its parts (`NetworkConfigSchema`, `FilesystemConfigSchema`,
-`IgnoreViolationsConfigSchema`, `RipgrepConfigSchema`, `SeccompConfigSchema`, `MitmProxyConfigSchema`,
-the `domainPatternSchema` refinement). The zod schema becomes frozen dataclasses (snake_cased fields)
-and `parse_sandbox_runtime_config`, which validates the camelCase document as the schema does and
-raises `SandboxConfigError` with the schema's messages.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-#: `domainPatternSchema`'s message.
 INVALID_DOMAIN_PATTERN_MESSAGE = (
     'Invalid domain pattern. Must be a valid domain (e.g., "example.com") or wildcard (e.g., "*.example.com"). '
     'Overly broad patterns like "*.com" or "*" are not allowed for security reasons.'
@@ -23,18 +11,16 @@ INVALID_DOMAIN_PATTERN_MESSAGE = (
 
 
 class SandboxConfigError(ValueError):
-    """The document does not satisfy `SandboxRuntimeConfigSchema` (the issues, one per line)."""
+    ...
 
 
 def is_valid_domain_pattern(val: str) -> bool:
-    """`domainPatternSchema`'s refinement: a domain or `*.domain`, never a protocol, path, port or bare `*`."""
     if "://" in val or "/" in val or ":" in val:
         return False
     if val == "localhost":
         return True
     if val.startswith("*."):
         domain = val[2:]
-        # After the *. there must be a valid domain with at least one more dot (*.com is too broad).
         if "." not in domain or domain.startswith(".") or domain.endswith("."):
             return False
         parts = domain.split(".")
@@ -46,16 +32,12 @@ def is_valid_domain_pattern(val: str) -> bool:
 
 @dataclass(frozen=True)
 class MitmProxyConfig:
-    """`MitmProxyConfigSchema`: matching domains are routed through an upstream proxy's Unix socket."""
-
     socket_path: str
     domains: list[str]
 
 
 @dataclass(frozen=True)
 class NetworkConfig:
-    """`NetworkConfigSchema`."""
-
     allowed_domains: list[str]
     denied_domains: list[str]
     allow_unix_sockets: list[str] | None = None
@@ -68,8 +50,6 @@ class NetworkConfig:
 
 @dataclass(frozen=True)
 class FilesystemConfig:
-    """`FilesystemConfigSchema`."""
-
     deny_read: list[str]
     allow_write: list[str]
     deny_write: list[str]
@@ -79,8 +59,6 @@ class FilesystemConfig:
 
 @dataclass(frozen=True)
 class RipgrepConfig:
-    """`RipgrepConfigSchema`: the ripgrep command, arguments before ripgrep's own, and an `argv0` override."""
-
     command: str
     args: list[str] | None = None
     argv0: str | None = None
@@ -88,16 +66,12 @@ class RipgrepConfig:
 
 @dataclass(frozen=True)
 class SeccompConfig:
-    """`SeccompConfigSchema` (Linux only): explicit paths to the BPF filter and `apply-seccomp`."""
-
     bpf_path: str | None = None
     apply_path: str | None = None
 
 
 @dataclass(frozen=True)
 class SandboxRuntimeConfig:
-    """`SandboxRuntimeConfigSchema`."""
-
     network: NetworkConfig
     filesystem: FilesystemConfig
     ignore_violations: dict[str, list[str]] | None = None
@@ -218,7 +192,6 @@ def _filesystem(raw: Mapping[str, Any], issues: _Issues) -> FilesystemConfig:
 
 
 def parse_sandbox_runtime_config(raw: Any) -> SandboxRuntimeConfig:
-    """`SandboxRuntimeConfigSchema.parse`: the camelCase document as a `SandboxRuntimeConfig`, or raise."""
     issues = _Issues()
     document = _object(raw, "(root)", issues)
     if document is None:

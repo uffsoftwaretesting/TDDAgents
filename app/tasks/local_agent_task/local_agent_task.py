@@ -1,29 +1,3 @@
-"""
-Background agents (Phase 8).
-
-Ported from `reference/claude-code/src/tasks/LocalAgentTask/LocalAgentTask.tsx` ->
-`LocalAgentTaskState`, `registerAsyncAgent`, `queuePendingMessage`, `drainPendingMessages`,
-`enqueueAgentNotification`, `killAsyncAgent`, `completeAgentTask`, `failAgentTask`, and
-`ToolActivity`, `AgentProgress`, `MAX_RECENT_ACTIVITIES`, `ProgressTracker`, `createProgressTracker`,
-`getTokenCountFromTracker`, `updateProgressFromMessage`, `getProgressUpdate`,
-`createActivityDescriptionResolver`, `updateAgentProgress`, and
-`tools/AgentTool/agentToolUtils.ts` -> `runAsyncAgentLifecycle` (progress updated per message),
-`extractPartialResult`.
-
-A background agent is a worker the Agent tool did not wait for. Its task record lives in
-`AppState.tasks` under the agent's own id (upstream registers the task with the `agentId`), is
-written only through the root setter, and ends in exactly one `<task-notification>` enqueued at
-`later` priority on the run's command queue — the runner delivers it as a turn of its own.
-
-**TDD.** Only agents without a `phase` may run here (`tools/agent_tool/agent_tool.py` refuses the rest): an
-async worker's app-state writes are discarded upstream (`shareSetAppState: !isAsync`), so a
-background tester's `RunTests` could never end RED.
-
-Not ported: the periodic background summaries (`updateAgentSummary`), the SDK `task_progress`
-event, the panel/retain/eviction fields, the transcript-viewer message mirror, and
-`classifyHandoffIfNeeded`.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -45,7 +19,6 @@ from app.utils.task.framework import SetAppState, register_task, update_task_sta
 
 logger = logging.getLogger(__name__)
 
-#: `constants/xml.ts`.
 TASK_NOTIFICATION_TAG = "task-notification"
 TASK_ID_TAG = "task-id"
 TOOL_USE_ID_TAG = "tool-use-id"
@@ -56,25 +29,19 @@ SUMMARY_TAG = "summary"
 
 @dataclass(frozen=True, slots=True)
 class ToolActivity:
-    """`ToolActivity`: one tool use, classified when it was recorded."""
-
     tool_name: str
     input: dict[str, Any]
-    #: `getActivityDescription` of the tool ("Reading src/foo.ts").
     activity_description: str | None = None
     is_search: bool | None = None
     is_read: bool | None = None
 
     def as_dict(self) -> dict[str, Any]:
-        """The camel-cased shape `summarize_recent_activities` reads."""
         return {"toolName": self.tool_name, "input": self.input, "activityDescription": self.activity_description,
                 "isSearch": self.is_search, "isRead": self.is_read}
 
 
 @dataclass(frozen=True, slots=True)
 class AgentProgress:
-    """`AgentProgress`."""
-
     tool_use_count: int
     token_count: int
     last_activity: ToolActivity | None = None
@@ -82,17 +49,11 @@ class AgentProgress:
     summary: str | None = None
 
 
-#: `MAX_RECENT_ACTIVITIES`.
 MAX_RECENT_ACTIVITIES = 5
 
 
 @dataclass
 class ProgressTracker:
-    """
-    `ProgressTracker`: input tokens are cumulative per turn in the API, so the latest is kept;
-    output tokens are per turn, so they are summed.
-    """
-
     tool_use_count: int = 0
     latest_input_tokens: int = 0
     cumulative_output_tokens: int = 0
@@ -100,12 +61,10 @@ class ProgressTracker:
 
 
 def create_progress_tracker() -> ProgressTracker:
-    """`createProgressTracker`."""
     return ProgressTracker()
 
 
 def get_token_count_from_tracker(tracker: ProgressTracker) -> int:
-    """`getTokenCountFromTracker`."""
     return tracker.latest_input_tokens + tracker.cumulative_output_tokens
 
 
@@ -113,7 +72,6 @@ ActivityDescriptionResolver = Callable[[str, dict[str, Any]], str | None]
 
 
 def create_activity_description_resolver(tools: Sequence[Any], context: Any = None) -> ActivityDescriptionResolver:
-    """`createActivityDescriptionResolver`: the tool's `getActivityDescription`, by name."""
     from app.tool import find_tool_by_name
 
     def resolve(tool_name: str, tool_input: dict[str, Any]) -> str | None:
@@ -127,7 +85,6 @@ def update_progress_from_message(
     tracker: ProgressTracker, message: Any, resolve_activity_description: ActivityDescriptionResolver | None = None,
     tools: Sequence[Any] | None = None, context: Any = None,
 ) -> None:
-    """`updateProgressFromMessage`: an assistant message's usage and its tool uses."""
     if not isinstance(message, AIMessage):
         return
     usage: dict[str, Any] = dict(message.usage_metadata or {})
@@ -154,15 +111,12 @@ def update_progress_from_message(
 
 
 def get_progress_update(tracker: ProgressTracker) -> AgentProgress:
-    """`getProgressUpdate`."""
     activities = tuple(tracker.recent_activities)
     return AgentProgress(tool_use_count=tracker.tool_use_count, token_count=get_token_count_from_tracker(tracker),
                          last_activity=activities[-1] if activities else None, recent_activities=activities)
 
 
 def update_agent_progress(task_id: str, progress: AgentProgress, set_app_state: SetAppState) -> None:
-    """`updateAgentProgress`: a running task's progress, keeping a summary it already has."""
-
     def update(task: LocalAgentTaskState) -> LocalAgentTaskState:
         if task.status != "running":
             return task
@@ -174,20 +128,15 @@ def update_agent_progress(task_id: str, progress: AgentProgress, set_app_state: 
 
 @dataclass(frozen=True)
 class LocalAgentTaskState(TaskStateBase):
-    """`LocalAgentTaskState`, the fields a headless run uses."""
-
     agent_id: str = ""
     prompt: str = ""
     agent_type: str = ""
     cancel: CancelToken = field(default_factory=CancelToken)
     error: str | None = None
-    #: The worker's final text (upstream keeps the whole `AgentToolResult`).
     result: str | None = None
     retrieved: bool = False
     is_backgrounded: bool = True
-    #: Messages queued mid-turn by `SendMessage`, drained at the worker's tool-round boundaries.
     pending_messages: tuple[str, ...] = ()
-    #: `progress`: tool uses, tokens and the recent activities, while it runs.
     progress: AgentProgress | None = None
 
 
@@ -202,10 +151,6 @@ def register_async_agent(
     tool_use_id: str | None = None,
     now: float | None = None,
 ) -> LocalAgentTaskState:
-    """
-    `registerAsyncAgent`: a running, backgrounded task with its own cancel token — not linked to
-    the parent's, so a background agent survives the main thread being cancelled.
-    """
     task = LocalAgentTaskState(
         id=agent_id,
         type="local_agent",
@@ -223,14 +168,12 @@ def register_async_agent(
 
 
 def queue_pending_message(task_id: str, message: str, set_app_state: SetAppState) -> None:
-    """`queuePendingMessage`."""
     update_task_state(task_id, set_app_state, lambda t: replace(t, pending_messages=(*t.pending_messages, message)))
 
 
 def drain_pending_messages(
     task_id: str, get_app_state: Callable[[], AppState], set_app_state: SetAppState
 ) -> list[str]:
-    """`drainPendingMessages`: the queued messages, removed."""
     task = get_app_state().tasks.get(task_id)
     if not isinstance(task, LocalAgentTaskState) or not task.pending_messages:
         return []
@@ -247,8 +190,6 @@ def _finish(task_id: str, set_app_state: SetAppState, now: float | None, **chang
 
 
 def kill_async_agent(task_id: str, set_app_state: SetAppState, now: float | None = None) -> None:
-    """`killAsyncAgent`: abort and mark killed; a no-op for a task that is not running."""
-
     def kill(state: AppState) -> AppState:
         task = state.tasks.get(task_id)
         if task is None or task.status != "running":
@@ -261,12 +202,10 @@ def kill_async_agent(task_id: str, set_app_state: SetAppState, now: float | None
 
 
 def complete_agent_task(task_id: str, result: str, set_app_state: SetAppState, now: float | None = None) -> None:
-    """`completeAgentTask`."""
     _finish(task_id, set_app_state, now, status="completed", result=result)
 
 
 def fail_agent_task(task_id: str, error: str, set_app_state: SetAppState, now: float | None = None) -> None:
-    """`failAgentTask`."""
     _finish(task_id, set_app_state, now, status="failed", error=error)
 
 
@@ -283,11 +222,6 @@ def enqueue_agent_notification(
     usage: tuple[int, int, int] | None = None,
     tool_use_id: str | None = None,
 ) -> None:
-    """
-    `enqueueAgentNotification`: claim the task's `notified` flag, then enqueue upstream's XML.
-    A task already notified (or unknown) enqueues nothing. `usage` is
-    `(total_tokens, tool_uses, duration_ms)`.
-    """
     claimed = {"ok": False}
 
     def claim(task: Any) -> Any:
@@ -333,7 +267,6 @@ def _text_of(message: AIMessage) -> str:
 
 
 def extract_partial_result(messages: Sequence[Message]) -> str | None:
-    """`extractPartialResult`: the latest assistant message with text."""
     for message in reversed(messages):
         if isinstance(message, AIMessage):
             text = _text_of(message)
@@ -358,11 +291,6 @@ async def run_async_agent_lifecycle(
     tools: Sequence[Any] = (),
     context: Any = None,
 ) -> None:
-    """
-    `runAsyncAgentLifecycle`: drive the worker, then complete, kill or fail its task and enqueue
-    its one notification. A cancelled worker is reported `killed` with its partial result (our
-    loop ends on cancellation instead of raising upstream's `AbortError`).
-    """
     from app.tools.agent_tool.agent_tool import finalize_agent_tool
 
     messages: list[Message] = []
@@ -380,7 +308,6 @@ async def run_async_agent_lifecycle(
             update_agent_progress(task_id, progress, root_set_app_state)
             last_tool = _last_tool_use_name(message)
             if last_tool is not None and context is not None:
-                # `runAsyncAgentLifecycle` -> `emitTaskProgress`, after each message that calls a tool.
                 from app.utils.sdk_event_queue import emit_task_progress
 
                 activity = progress.last_activity.activity_description if progress.last_activity else None
@@ -399,25 +326,21 @@ async def run_async_agent_lifecycle(
             status="completed", final_message=final_message,
             usage=(result.total_tokens, result.total_tool_use_count, result.total_duration_ms),
         )
-    except Exception as exc:  # noqa: BLE001 - upstream's catch: any failure fails the task
+    except Exception as exc:
         logger.warning("Background agent %s failed: %s", task_id, exc)
         fail_agent_task(task_id, str(exc), root_set_app_state, now())
         notify(status="failed", error=str(exc))
 
 
 def _last_tool_use_name(message: Any) -> str | None:
-    """`getLastToolUseName`: the last tool an assistant message calls."""
     calls = getattr(message, "tool_calls", None) if isinstance(message, AIMessage) else None
     return str(calls[-1].get("name")) if calls else None
 
 
-#: Running background lifecycles, held so the event loop does not drop them mid-run (upstream's
-#: `void runAsyncAgentLifecycle(...)` is kept alive by the JS runtime itself).
 _BACKGROUND_RUNS: set[asyncio.Task[None]] = set()
 
 
 def start_background_lifecycle(lifecycle: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
-    """Start a lifecycle without awaiting it, as upstream's `void` call does."""
     run = asyncio.ensure_future(lifecycle)
     _BACKGROUND_RUNS.add(run)
     run.add_done_callback(_BACKGROUND_RUNS.discard)

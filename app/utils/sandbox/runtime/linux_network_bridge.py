@@ -1,20 +1,3 @@
-"""
-The host side of the network bridge into bubblewrap's empty network namespace.
-
-Ported from `@anthropic-ai/sandbox-runtime` 0.0.46 `src/sandbox/linux-sandbox-utils.ts` ->
-`LinuxNetworkBridgeContext`, `initializeLinuxNetworkBridge`, and the bridge half of
-`sandbox-manager.ts` -> `reset` (SIGTERM, a 5 s wait, then SIGKILL; the sockets removed). Two socat
-processes listen on Unix sockets in the temp directory (`tddagents-http-<id>.sock`,
-`tddagents-socks-<id>.sock`; upstream `claude-*`) and forward to the host's HTTP and SOCKS proxies; the
-sandbox binds those sockets in and runs its own socat listeners on 3128 and 1080 (`buildSandboxCommand`).
-Both sockets must appear within five attempts (sleeping 0, 100, 200, 300 ms), else both processes are
-stopped and the start fails.
-
-**Mutation-exempt seam** (`[tool.mutmut] do_not_mutate`): the socat processes. Surface: `subprocess.Popen`
-(`stdin`/`stdout`/`stderr` to `DEVNULL`), `terminate`, `wait(timeout=)`, `kill`. Verified end to end by
-`tests/test_sandbox_manager.py` with a fake `socat` on `PATH` that creates the socket path it is given.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -28,20 +11,16 @@ from dataclasses import dataclass
 
 logger = logging.getLogger("TDDOrchestrator.Sandbox")
 
-#: `initializeLinuxNetworkBridge`'s `maxAttempts`.
 BRIDGE_MAX_ATTEMPTS = 5
-#: `reset`'s wait for a bridge process before SIGKILL, in seconds.
 BRIDGE_EXIT_TIMEOUT_SECONDS = 5
 
 
 class BridgeError(RuntimeError):
-    """The bridge could not start (upstream's thrown `Error`s, same messages)."""
+    ...
 
 
 @dataclass
 class LinuxNetworkBridgeContext:
-    """`LinuxNetworkBridgeContext`."""
-
     http_socket_path: str
     socks_socket_path: str
     http_bridge_process: subprocess.Popen[bytes]
@@ -68,7 +47,6 @@ def _terminate(process: subprocess.Popen[bytes]) -> None:
 
 def initialize_linux_network_bridge(http_proxy_port: int, socks_proxy_port: int,
                                     tmpdir: str | None = None) -> LinuxNetworkBridgeContext:
-    """`initializeLinuxNetworkBridge`: both socat bridges started and their sockets present."""
     socket_id = secrets.token_hex(8)
     base = tmpdir if tmpdir is not None else tempfile.gettempdir()
     http_socket_path = os.path.join(base, f"tddagents-http-{socket_id}.sock")
@@ -113,7 +91,6 @@ def _stop(process: subprocess.Popen[bytes]) -> None:
 
 
 def shutdown_linux_network_bridge(bridge: LinuxNetworkBridgeContext) -> None:
-    """`reset`'s bridge half: both processes stopped, both sockets removed."""
     _stop(bridge.http_bridge_process)
     _stop(bridge.socks_bridge_process)
     for path in (bridge.http_socket_path, bridge.socks_socket_path):

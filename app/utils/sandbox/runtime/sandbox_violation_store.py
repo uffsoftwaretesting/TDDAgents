@@ -1,12 +1,3 @@
-"""
-The in-memory tail of sandbox violations.
-
-Ported from `@anthropic-ai/sandbox-runtime` 0.0.46 `src/sandbox/sandbox-violation-store.ts` ->
-`SandboxViolationStore`, and `macos-sandbox-utils.ts` -> `SandboxViolationEvent` (the type only).
-Only macOS's log monitor adds violations upstream; on Linux the store stays empty, so
-`annotateStderrWithSandboxFailures` changes nothing there.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -15,14 +6,11 @@ from datetime import datetime
 
 from app.utils.sandbox.runtime.sandbox_utils import encode_sandboxed_command
 
-#: `maxSize`: how many violations the tail keeps.
 MAX_VIOLATIONS = 100
 
 
 @dataclass(frozen=True)
 class SandboxViolationEvent:
-    """`SandboxViolationEvent`."""
-
     line: str
     timestamp: datetime
     command: str | None = None
@@ -33,8 +21,6 @@ ViolationListener = Callable[[list[SandboxViolationEvent]], None]
 
 
 class SandboxViolationStore:
-    """`SandboxViolationStore`: the last `MAX_VIOLATIONS` violations, the running total, and listeners."""
-
     def __init__(self) -> None:
         self._violations: list[SandboxViolationEvent] = []
         self._total_count = 0
@@ -63,12 +49,10 @@ class SandboxViolationStore:
         return [v for v in self._violations if v.encoded_command == encoded]
 
     def clear(self) -> None:
-        """Empties the tail; the running total is kept."""
         self._violations = []
         self._notify_listeners()
 
     def subscribe(self, listener: ViolationListener) -> Callable[[], None]:
-        """Adds `listener`, calls it at once with the current tail, and returns its removal."""
         self._listeners.append(listener)
         listener(self.get_violations())
 

@@ -1,19 +1,3 @@
-"""
-MCP output limits and storage (Phase 8).
-
-Ported from `reference/claude-code/src/utils/mcpValidation.ts` -> `getMaxMcpOutputTokens`,
-`getContentSizeEstimate`, `mcpContentNeedsTruncation`, `truncateMcpContent`,
-`truncateMcpContentIfNeeded`; and `utils/mcpOutputStorage.ts` -> `getFormatDescription`,
-`getLargeOutputInstructions`, `extensionForMimeType`, `persistBinaryContent`,
-`getBinaryBlobSavedMessage`. Files land in the run's tool-results directory
-(`utils/tool_result_storage.py`), which `ReadFile` may read.
-
-Divergences: `mcpContentNeedsTruncation` asks the API for an exact token count once the rough
-estimate passes half the limit; this port has no counting endpoint for every provider, so the
-rough estimate itself is compared with the limit. Image blocks are never compressed (no image
-library); a truncation that cannot fit an image drops it.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -31,19 +15,16 @@ from app.utils.tool_result_storage import (
 
 logger = logging.getLogger(__name__)
 
-#: `mcpValidation.ts` constants.
 MCP_TOKEN_COUNT_THRESHOLD_FACTOR = 0.5
 IMAGE_TOKEN_ESTIMATE = 1600
 DEFAULT_MAX_MCP_OUTPUT_TOKENS = 25000
 MAX_MCP_OUTPUT_TOKENS_ENV = "TDDAGENTS_MAX_MCP_OUTPUT_TOKENS"
 
-#: `MCPToolResult`: a string, content blocks, or nothing.
 MCPToolResult = str | list[dict[str, Any]] | None
 MCPResultType = Literal["toolResult", "structuredContent", "contentArray"]
 
 
 def get_max_mcp_output_tokens() -> int:
-    """`getMaxMcpOutputTokens` (no GrowthBook override here)."""
     raw = os.environ.get(MAX_MCP_OUTPUT_TOKENS_ENV)
     if raw:
         try:
@@ -56,7 +37,6 @@ def get_max_mcp_output_tokens() -> int:
 
 
 def get_content_size_estimate(content: MCPToolResult) -> int:
-    """`getContentSizeEstimate`: rough tokens of text blocks plus a flat estimate per image."""
     if not content:
         return 0
     if isinstance(content, str):
@@ -71,7 +51,6 @@ def get_content_size_estimate(content: MCPToolResult) -> int:
 
 
 def mcp_content_needs_truncation(content: MCPToolResult) -> bool:
-    """`mcpContentNeedsTruncation`, with the estimate standing in for the API count."""
     if not content:
         return False
     estimate = get_content_size_estimate(content)
@@ -91,7 +70,6 @@ def _truncation_message() -> str:
 
 
 def _truncate_blocks(blocks: Sequence[dict[str, Any]], max_chars: int) -> list[dict[str, Any]]:
-    """`truncateContentBlocks` (an image that does not fit is dropped, not compressed)."""
     out: list[dict[str, Any]] = []
     used = 0
     for block in blocks:
@@ -117,7 +95,6 @@ def _truncate_blocks(blocks: Sequence[dict[str, Any]], max_chars: int) -> list[d
 
 
 def truncate_mcp_content(content: MCPToolResult) -> MCPToolResult:
-    """`truncateMcpContent`: the head that fits `max tokens × 4` characters, plus the notice."""
     if not content:
         return content
     max_chars = get_max_mcp_output_tokens() * 4
@@ -127,12 +104,10 @@ def truncate_mcp_content(content: MCPToolResult) -> MCPToolResult:
 
 
 def truncate_mcp_content_if_needed(content: MCPToolResult) -> MCPToolResult:
-    """`truncateMcpContentIfNeeded`."""
     return truncate_mcp_content(content) if mcp_content_needs_truncation(content) else content
 
 
 def get_format_description(result_type: MCPResultType, schema: str | None = None) -> str:
-    """`getFormatDescription`."""
     if result_type == "toolResult":
         return "Plain text"
     if result_type == "structuredContent":
@@ -141,7 +116,6 @@ def get_format_description(result_type: MCPResultType, schema: str | None = None
 
 
 def get_large_output_instructions(raw_output_path: str, content_length: int, format_description: str) -> str:
-    """`getLargeOutputInstructions` (no `maxReadLength`: the Bash limit variant is not used here)."""
     return (
         f"Error: result ({content_length:,} characters) exceeds maximum allowed tokens. "
         f"Output has been saved to {raw_output_path}.\n"
@@ -185,7 +159,6 @@ _EXTENSIONS = {
 
 
 def extension_for_mime_type(mime_type: str | None) -> str:
-    """`extensionForMimeType`."""
     if not mime_type:
         return "bin"
     return _EXTENSIONS.get(mime_type.split(";")[0].strip().lower(), "bin")
@@ -194,7 +167,6 @@ def extension_for_mime_type(mime_type: str | None) -> str:
 def persist_binary_content(
     data: bytes, mime_type: str | None, persist_id: str, *, run_id: str, cwd: str | Path
 ) -> tuple[Path, int]:
-    """`persistBinaryContent`: write the bytes beside the run's tool results; raises `OSError`."""
     directory = tool_results_dir(run_id, cwd)
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"{safe_file_stem(persist_id)}.{extension_for_mime_type(mime_type)}"
@@ -203,7 +175,6 @@ def persist_binary_content(
 
 
 def get_binary_blob_saved_message(filepath: str, mime_type: str | None, size: int, source_description: str) -> str:
-    """`getBinaryBlobSavedMessage`."""
     return (
         f"{source_description}Binary content ({mime_type or 'unknown type'}, {format_file_size(size)}) "
         f"saved to {filepath}"

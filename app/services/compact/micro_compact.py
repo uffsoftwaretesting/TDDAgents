@@ -1,26 +1,3 @@
-"""
-Microcompaction: clearing old tool results before a request (time-based path).
-
-Ported from:
-- `reference/claude-code/src/services/compact/microCompact.ts` -> `microcompactMessages`,
-  `evaluateTimeBasedTrigger`, `maybeTimeBasedMicrocompact`, `collectCompactableToolIds`,
-  `calculateToolResultTokens`, `COMPACTABLE_TOOLS`, `TIME_BASED_MC_CLEARED_MESSAGE`
-- `reference/claude-code/src/services/compact/timeBasedMCConfig.ts` -> `TimeBasedMCConfig`,
-  `TIME_BASED_MC_CONFIG_DEFAULTS`, `getTimeBasedMCConfig`
-
-When the last main-thread assistant message is older than the gap threshold, the
-provider's prompt cache has expired, so the old compactable tool results are cleared before
-the request rather than re-sent. Upstream reads the config from GrowthBook
-(`tengu_slate_heron`); without GrowthBook the defaults stand, and they are **disabled**, so
-in this build microcompaction is a no-op unless a caller passes an enabled config.
-
-The trigger needs the last assistant message's time, read from
-`additional_kwargs["timestamp"]` (ISO 8601); a message without one never triggers.
-
-Not ported: the cached-microcompact path (`feature('CACHED_MICROCOMPACT')`, API cache
-edits), and the compact-warning suppression and cache-break notifications (UI/telemetry).
-"""
-
 from __future__ import annotations
 
 import logging
@@ -36,11 +13,8 @@ from app.utils.tokens import MEDIA_BLOCK_TOKENS, rough_token_count_estimation
 
 logger = logging.getLogger(__name__)
 
-#: `TIME_BASED_MC_CLEARED_MESSAGE`.
 TIME_BASED_MC_CLEARED_MESSAGE = "[Old tool result content cleared]"
 
-#: `COMPACTABLE_TOOLS`, under this build's tool names (`Read` is `ReadFile`, `Write` is
-#: `WriteFile`; `SHELL_TOOL_NAMES` is `Bash` and `PowerShell`).
 COMPACTABLE_TOOLS: frozenset[str] = frozenset(
     {"ReadFile", "Bash", "PowerShell", "Grep", "Glob", "WebSearch", "WebFetch", "Edit", "WriteFile"}
 )
@@ -48,32 +22,25 @@ COMPACTABLE_TOOLS: frozenset[str] = frozenset(
 
 @dataclass(frozen=True, slots=True)
 class TimeBasedMCConfig:
-    """`TimeBasedMCConfig`."""
-
     enabled: bool
     gap_threshold_minutes: float
     keep_recent: int
 
 
-#: `TIME_BASED_MC_CONFIG_DEFAULTS`.
 TIME_BASED_MC_CONFIG_DEFAULTS = TimeBasedMCConfig(enabled=False, gap_threshold_minutes=60, keep_recent=5)
 
 
 def get_time_based_mc_config() -> TimeBasedMCConfig:
-    """`getTimeBasedMCConfig`: GrowthBook's `tengu_slate_heron`, whose default is the build's."""
     return TIME_BASED_MC_CONFIG_DEFAULTS
 
 
 @dataclass(frozen=True, slots=True)
 class MicrocompactResult:
-    """`MicrocompactResult` (minus `compactionInfo`, which only the cached path fills)."""
-
     messages: Sequence[Message]
     tokens_saved: int = 0
 
 
 def collect_compactable_tool_ids(messages: Sequence[Message]) -> list[str]:
-    """`collectCompactableToolIds`: compactable tool_use ids, in encounter order."""
     ids: list[str] = []
     for message in messages:
         if getattr(message, "type", None) != "ai":
@@ -102,7 +69,6 @@ def evaluate_time_based_trigger(
     now: float | None = None,
     config: TimeBasedMCConfig | None = None,
 ) -> tuple[float, TimeBasedMCConfig] | None:
-    """`evaluateTimeBasedTrigger` -> `(gap_minutes, config)`, or `None` when it does not fire."""
     config = config if config is not None else get_time_based_mc_config()
     if not config.enabled or not is_main_thread:
         return None
@@ -117,7 +83,6 @@ def evaluate_time_based_trigger(
 
 
 def calculate_tool_result_tokens(content: Any) -> int:
-    """`calculateToolResultTokens`: text by estimate, media at the fixed size."""
     if not content:
         return 0
     if isinstance(content, str):
@@ -136,7 +101,6 @@ def calculate_tool_result_tokens(content: Any) -> int:
 def _maybe_time_based_microcompact(
     messages: Sequence[Message], *, is_main_thread: bool, now: float | None, config: TimeBasedMCConfig | None
 ) -> MicrocompactResult | None:
-    """`maybeTimeBasedMicrocompact`."""
     trigger = evaluate_time_based_trigger(messages, is_main_thread=is_main_thread, now=now, config=config)
     if trigger is None:
         return None
@@ -175,7 +139,6 @@ def microcompact_messages(
     now: float | None = None,
     config: TimeBasedMCConfig | None = None,
 ) -> MicrocompactResult:
-    """`microcompactMessages`: the time-based path, else the messages unchanged."""
     result = _maybe_time_based_microcompact(messages, is_main_thread=is_main_thread, now=now, config=config)
     return result if result is not None else MicrocompactResult(messages=messages)
 

@@ -1,20 +1,3 @@
-"""
-What a hook said: parsing its output and turning it into a result.
-
-Ported from:
-- `reference/claude-code/src/types/hooks.ts` -> `syncHookResponseSchema`,
-  `hookJSONOutputSchema`, `isAsyncHookJSONOutput`, `HookResult`, `PermissionRequestResult`
-- `reference/claude-code/src/utils/hooks.ts` -> `validateHookJson`, `parseHookOutput`,
-  `parseHttpHookOutput`, `processHookJSONOutput`, `getPreToolHookBlockingMessage`,
-  `getStopHookMessage`, `getUserPromptSubmitHookBlockingMessage`
-
-The JSON contract is upstream's: `continue: false` (+ `stopReason`) stops the run; the legacy
-top-level `decision` (`approve`/`block`) maps to allow/deny; `hookSpecificOutput` carries the
-per-event fields (`permissionDecision`, `updatedInput`, `additionalContext`, the
-PermissionRequest `decision`, ...). A document that does not validate is a non-blocking error
-whose message carries the schema hint, exactly as upstream prints it.
-"""
-
 from __future__ import annotations
 
 import json
@@ -31,7 +14,6 @@ PermissionBehaviorName = Literal["allow", "deny", "ask", "passthrough"]
 
 _PERMISSION_BEHAVIORS = ("allow", "deny", "ask")
 
-#: `parseHookOutput`'s schema hint, printed after a validation failure.
 EXPECTED_SCHEMA_HINT: dict[str, Any] = {
     "continue": "boolean (optional)",
     "suppressOutput": "boolean (optional)",
@@ -58,7 +40,6 @@ EXPECTED_SCHEMA_HINT: dict[str, Any] = {
     },
 }
 
-#: `hookSpecificOutput` fields per `hookEventName`, with the type each must have.
 _SPECIFIC_FIELDS: dict[str, dict[str, str]] = {
     "PreToolUse": {
         "permissionDecision": "behavior",
@@ -96,7 +77,6 @@ _TOP_LEVEL: dict[str, str] = {
 
 
 def _type_error(kind: str, value: Any) -> str | None:
-    """Why `value` is not a `kind`, or `None` when it is."""
     if kind == "unknown":
         return None
     if kind == "string":
@@ -116,7 +96,7 @@ def _type_error(kind: str, value: Any) -> str | None:
         return None if value in ("accept", "decline", "cancel") else 'Expected "accept" | "decline" | "cancel"'
     if kind == "decision":
         return _permission_request_decision_error(value)
-    raise ValueError(kind)  # pragma: no cover - the tables above name only known kinds
+    raise ValueError(kind)
 
 
 def _permission_request_decision_error(value: Any) -> str | None:
@@ -139,12 +119,10 @@ def _permission_request_decision_error(value: Any) -> str | None:
 
 
 def is_async_hook_json_output(json_output: Mapping[str, Any]) -> bool:
-    """`isAsyncHookJSONOutput`."""
     return json_output.get("async") is True
 
 
 def _is_valid_async(parsed: Mapping[str, Any]) -> bool:
-    """`asyncHookResponseSchema`: `async: true` with an optional numeric `asyncTimeout`."""
     if parsed.get("async") is not True:
         return False
     timeout = parsed.get("asyncTimeout")
@@ -152,18 +130,10 @@ def _is_valid_async(parsed: Mapping[str, Any]) -> bool:
 
 
 def hook_json_errors(parsed: Any) -> list[str]:
-    """
-    `hookJSONOutputSchema().safeParse` issues, each as `path: message`. Empty when valid.
-
-    Upstream's schema is a union of the async response (`async: true`, optional numeric
-    `asyncTimeout`) and the sync response; an object that is neither fails.
-    """
     if not isinstance(parsed, Mapping):
         return [": Expected object"]
     if _is_valid_async(parsed):
         return []
-    # Not a valid async response: Zod's union then tries the sync schema, which strips the
-    # unknown `async`/`asyncTimeout` keys rather than rejecting them.
     errors: list[str] = []
     for key, kind in _TOP_LEVEL.items():
         if key in parsed and parsed[key] is not None:
@@ -193,8 +163,6 @@ def hook_json_errors(parsed: Any) -> list[str]:
 
 @dataclass(frozen=True, slots=True)
 class PromptOption:
-    """One choice of a `PromptRequest`."""
-
     key: str
     label: str
     description: str | None = None
@@ -202,11 +170,6 @@ class PromptOption:
 
 @dataclass(frozen=True, slots=True)
 class PromptRequest:
-    """
-    `promptRequestSchema` (`types/hooks.ts`): a command hook's question on stdout. The `prompt`
-    key discriminates it (as `{async: true}` does) and carries the request id.
-    """
-
     prompt: str
     message: str
     options: tuple[PromptOption, ...]
@@ -214,8 +177,6 @@ class PromptRequest:
 
 @dataclass(frozen=True, slots=True)
 class PromptResponse:
-    """`PromptResponse`: the choice written back to the hook's stdin."""
-
     prompt_response: str
     selected: str
 
@@ -224,7 +185,6 @@ class PromptResponse:
 
 
 def parse_prompt_request(value: Any) -> PromptRequest | None:
-    """`promptRequestSchema().safeParse`: the request, or `None` when `value` is not one."""
     if not isinstance(value, dict) or not isinstance(value.get("prompt"), str):
         return None
     if not isinstance(value.get("message"), str) or not isinstance(value.get("options"), list):
@@ -244,20 +204,16 @@ def parse_prompt_request(value: Any) -> PromptRequest | None:
 
 @dataclass(frozen=True, slots=True)
 class ParsedHookOutput:
-    """`parseHookOutput`'s `{json?, plainText?, validationError?}`."""
-
     json: Mapping[str, Any] | None = None
     plain_text: str | None = None
     validation_error: str | None = None
 
 
 def validate_hook_json(text: str) -> tuple[Mapping[str, Any] | None, str | None]:
-    """`validateHookJson`: `(json, None)` when valid, `(None, error)` when not. Raises on bad JSON."""
     parsed = json.loads(text)
     issues = hook_json_errors(parsed)
     if not issues:
         if not _is_valid_async(parsed) and "async" in parsed:
-            # Parsed by the sync branch of the union, which drops the async keys.
             parsed = {k: v for k, v in parsed.items() if k not in ("async", "asyncTimeout")}
         return parsed, None
     lines = "\n".join(f"  - {issue}" for issue in issues)
@@ -268,7 +224,6 @@ def validate_hook_json(text: str) -> tuple[Mapping[str, Any] | None, str | None]
 
 
 def parse_hook_output(stdout: str) -> ParsedHookOutput:
-    """`parseHookOutput`: plain text unless the trimmed output starts with `{`."""
     trimmed = stdout.strip()
     if not trimmed.startswith("{"):
         return ParsedHookOutput(plain_text=stdout)
@@ -283,7 +238,6 @@ def parse_hook_output(stdout: str) -> ParsedHookOutput:
 
 
 def parse_http_hook_output(body: str) -> ParsedHookOutput:
-    """`parseHttpHookOutput`: an HTTP hook must answer JSON; an empty body is `{}`."""
     trimmed = body.strip()
     if trimmed == "":
         return ParsedHookOutput(json={})
@@ -301,8 +255,6 @@ def parse_http_hook_output(body: str) -> ParsedHookOutput:
 
 @dataclass(frozen=True, slots=True)
 class HookResult:
-    """`HookResult`: one hook's outcome."""
-
     hook: HookCommand
     outcome: HookOutcomeKind
     attachment: HookAttachment | None = None
@@ -323,12 +275,6 @@ class HookResult:
 
 @dataclass(frozen=True, slots=True)
 class HookProgress:
-    """
-    `HookProgress` (`types/hooks.ts`): the `hook_progress` data `executeHooks` yields for each matched
-    hook before it runs: the event, the hook's name, its display text (`getHookDisplayText`), a prompt
-    hook's prompt and the hook's status message.
-    """
-
     hook_event: str
     hook_name: str
     command: str
@@ -338,12 +284,6 @@ class HookProgress:
 
 @dataclass(frozen=True, slots=True)
 class AggregatedHookResult:
-    """
-    `AggregatedHookResult`: one item of `executeHooks`' stream. Each item carries one kind
-    of news, the way upstream yields them; the consumer reads the fields it cares about.
-    `progress` is upstream's `message` of type `progress` (asked for with `with_progress`).
-    """
-
     progress: HookProgress | None = None
     attachment: HookAttachment | None = None
     blocking_error: HookBlockingError | None = None
@@ -363,8 +303,6 @@ class AggregatedHookResult:
 
 @dataclass(frozen=True, slots=True)
 class _Partial:
-    """The fields `processHookJSONOutput` fills, before the outcome is known."""
-
     prevent_continuation: bool = False
     stop_reason: str | None = None
     permission_behavior: PermissionBehaviorName | None = None
@@ -382,7 +320,7 @@ class _Partial:
 
 
 class HookOutputError(ValueError):
-    """A hook output that `processHookJSONOutput` throws on."""
+    ...
 
 
 def process_hook_json_output(
@@ -398,7 +336,6 @@ def process_hook_json_output(
     exit_code: int | None = None,
     duration_ms: int | None = None,
 ) -> tuple[_Partial, HookAttachment]:
-    """`processHookJSONOutput`: the fields the JSON sets, plus the attachment to report."""
     result = _Partial()
 
     def block(reason: str) -> HookBlockingError:
@@ -498,8 +435,6 @@ def process_hook_json_output(
             blocking_error=result.blocking_error,
         )
     else:
-        # Empty content: JSON hooks speak through `additionalContext`, never through this
-        # field, which suppresses upstream's trivial "X hook success: Success" reminder.
         attachment = HookAttachment(
             type="hook_success",
             hook_name=hook_name,
@@ -520,7 +455,6 @@ def hook_result_from_json(
     json_output: Mapping[str, Any],
     **kwargs: Any,
 ) -> HookResult:
-    """`{...processHookJSONOutput(...), outcome: 'success', hook}`."""
     partial, attachment = process_hook_json_output(json_output, **kwargs)
     return HookResult(
         hook=hook,
@@ -543,17 +477,14 @@ def hook_result_from_json(
 
 
 def get_pre_tool_hook_blocking_message(hook_name: str, blocking_error: HookBlockingError) -> str:
-    """`getPreToolHookBlockingMessage`."""
     return f"{hook_name} hook error: {blocking_error.blocking_error}"
 
 
 def get_stop_hook_message(blocking_error: HookBlockingError) -> str:
-    """`getStopHookMessage`."""
     return f"Stop hook feedback:\n{blocking_error.blocking_error}"
 
 
 def get_user_prompt_submit_hook_blocking_message(blocking_error: HookBlockingError) -> str:
-    """`getUserPromptSubmitHookBlockingMessage`."""
     return f"UserPromptSubmit operation blocked by hook:\n{blocking_error.blocking_error}"
 
 

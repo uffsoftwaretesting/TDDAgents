@@ -1,47 +1,3 @@
-"""
-Filesystem permissions: path rules, the working-directory boundary, dangerous paths, and
-the write check of `WriteFile` / `Edit`.
-
-Ported from claude-code v2.1.88:
-
-* `src/utils/permissions/filesystem.ts` -> `DANGEROUS_FILES`, `DANGEROUS_DIRECTORIES`,
-  `normalizeCaseForComparison`, `isDangerousFilePathToAutoEdit`,
-  `hasSuspiciousWindowsPathPattern`, `checkPathSafetyForAutoEdit`, `allWorkingDirectories`,
-  `pathInAllowedWorkingPath`, `pathInWorkingPath`, `relativePath`, `rootPathForSource`,
-  `patternWithRoot`, `getPatternsByRoot`, `matchingRuleForInput`,
-  `checkWritePermissionForTool`, `generateSuggestions` (Phase 11: what the permission prompt
-  offers as "allow during this session")
-  `getSettingsPaths`, `isClaudeSettingsPath` (`is_tddagents_settings_path`, for the Edit tool's settings
-  validation, `app/utils/settings/validate_edit_tool.py`)
-* `src/utils/permissions/pathValidation.ts` -> `isPathAllowed`
-* `src/utils/fsOperations.ts` -> `getPathsForPermissionCheck` (original + resolved path)
-
-**Path rules are gitignore patterns on the `Edit`/`Read` tool names**, matched with the
-pinned `pathspec` (upstream uses the `ignore` package; both implement gitignore). An
-`Edit(src/**)` rule governs every tool that edits files — `WriteFile`, `Edit`, and the
-redirect targets of `Bash` — exactly as upstream maps all of them onto `FILE_EDIT_TOOL_NAME`.
-Anchoring follows `patternWithRoot`: `//x` is filesystem-absolute, `~/x` is home, `/x` is
-the settings source's root, anything else floats under the working directory.
-
-**The working directory is the workspace root.** Upstream's `getOriginalCwd()` is where
-the agent works; here that is the session workspace, so project, local and policy patterns
-anchor there (`ToolPermissionContext.settings_roots` carries the exceptions, user and flag).
-
-**TDDAgents' config directory is protected too.** `.tddagents` and `.tddagents.json` join
-upstream's dangerous lists (the product rename of `.claude` / `.claude.json`, which stay,
-since a workspace may also be opened with Claude Code). Writing there could plant settings
-or memory the next run would load. As upstream skips `.claude/worktrees/`, `.tddagents/workspaces/`
-is skipped: the session workspaces live there, and a config directory inside one is still
-protected.
-
-Not ported, because no equivalent exists in this loop: the editable internal paths (plan
-files, scratchpad, step 1.5), the `.claude/**` session-allow carve-out (step 1.6, which
-serves an approval dialog), the sandbox write allowlist (step 3.7), the skill-scope
-suggestion of a safety ask, the Windows-only ADS check, and the full symlink-chain walk — the
-resolved path is checked, not each intermediate link. `getDirectoryForPath` is the parent
-directory: the workspace may not be on this host, so the path is never stat'ed.
-"""
-
 from __future__ import annotations
 
 import functools
@@ -77,7 +33,6 @@ FileOperationType = Literal["read", "write", "create"]
 ToolType = Literal["edit", "read"]
 RuleBehavior = Literal["allow", "deny", "ask"]
 
-#: `FILE_EDIT_TOOL_NAME` / `FILE_READ_TOOL_NAME`: the rule names path rules live under.
 FILE_EDIT_TOOL_NAME = "Edit"
 FILE_READ_TOOL_NAME = "Read"
 
@@ -95,8 +50,6 @@ DANGEROUS_FILES: tuple[str, ...] = (
     ".tddagents.json",
 )
 
-#: A dangerous directory followed by one of these is structure, not configuration: upstream's
-#: `.claude/worktrees/` and TDDAgents' session workspaces under `.tddagents/workspaces/` (Phase 13).
 STRUCTURAL_SUBDIRECTORIES: frozenset[tuple[str, str]] = frozenset({(".claude", "worktrees"),
                                                                    (".tddagents", "workspaces")})
 
@@ -117,19 +70,15 @@ _SHORT_NAME = re.compile(r"~\d")
 
 @dataclass(frozen=True, slots=True)
 class PathCheckResult:
-    """`PathCheckResult` of `isPathAllowed`."""
-
     allowed: bool
     decision_reason: dict[str, Any] | None = None
 
 
 def normalize_case_for_comparison(path: str) -> str:
-    """`normalizeCaseForComparison`: always lowercase, whatever the platform."""
     return path.lower()
 
 
 def expand_path(path: str, cwd: str) -> str:
-    """`expandPath`: `~` to home, relative to `cwd`, normalized."""
     if path == "~":
         path = os.path.expanduser("~")
     elif path.startswith("~/"):
@@ -138,7 +87,6 @@ def expand_path(path: str, cwd: str) -> str:
 
 
 def get_settings_paths(locations: SettingsLocations | None) -> list[str]:
-    """`getSettingsPaths`: every settings source's file (`getSettingsFilePathForSource`), as absolute paths."""
     from app.utils.settings.settings import SETTING_SOURCES, settings_file_path_for_source
 
     if locations is None:
@@ -148,10 +96,6 @@ def get_settings_paths(locations: SettingsLocations | None) -> list[str]:
 
 
 def is_tddagents_settings_path(file_path: str, cwd: str, locations: SettingsLocations | None) -> bool:
-    """
-    `isClaudeSettingsPath`: a `.tddagents/settings.json` or `.tddagents/settings.local.json` anywhere (any
-    project's), or one of this run's settings files; compared normalized and case-insensitively.
-    """
     normalized = normalize_case_for_comparison(expand_path(file_path, cwd))
     if normalized.endswith(("/.tddagents/settings.json", "/.tddagents/settings.local.json")):
         return True
@@ -159,11 +103,6 @@ def is_tddagents_settings_path(file_path: str, cwd: str, locations: SettingsLoca
 
 
 def get_paths_for_permission_check(path: str) -> tuple[str, ...]:
-    """
-    `getPathsForPermissionCheck`, reduced: the path and, when different, its resolved form
-    (symlinks followed, including in a missing file's ancestors). UNC paths are never
-    touched, so no lookup can reach the network.
-    """
     if path.startswith(("//", "\\\\")):
         return (path,)
     resolved = os.path.realpath(path)
@@ -171,7 +110,6 @@ def get_paths_for_permission_check(path: str) -> tuple[str, ...]:
 
 
 def is_dangerous_file_path_to_auto_edit(path: str) -> bool:
-    """`isDangerousFilePathToAutoEdit`: UNC paths, dangerous directories and files."""
     if path.startswith(("\\\\", "//")):
         return True
     segments = path.split("/")
@@ -179,8 +117,6 @@ def is_dangerous_file_path_to_auto_edit(path: str) -> bool:
         normalized = normalize_case_for_comparison(segment)
         if normalized not in DANGEROUS_DIRECTORIES:
             continue
-        # `.claude/worktrees/` is structural, not user configuration; so is `.tddagents/workspaces/`,
-        # where the session workspaces live (TDDAgents' equivalent of upstream's worktrees).
         following = normalize_case_for_comparison(segments[index + 1]) if index + 1 < len(segments) else None
         if (normalized, following) in STRUCTURAL_SUBDIRECTORIES:
             continue
@@ -190,12 +126,6 @@ def is_dangerous_file_path_to_auto_edit(path: str) -> bool:
 
 
 def has_suspicious_windows_path_pattern(path: str) -> bool:
-    """
-    `hasSuspiciousWindowsPathPattern`, without the ADS colon check (Windows/WSL only):
-    8.3 short names, long-path prefixes, trailing dots or spaces, DOS device names,
-    `...` components and UNC paths. Checked on every platform, as upstream does, because
-    NTFS can be mounted anywhere.
-    """
     if _SHORT_NAME.search(path):
         return True
     if path.startswith(("\\\\?\\", "\\\\.\\", "//?/", "//./")):
@@ -210,11 +140,6 @@ def has_suspicious_windows_path_pattern(path: str) -> bool:
 
 
 def check_path_safety_for_auto_edit(path: str, paths_to_check: Sequence[str]) -> tuple[bool, str, bool]:
-    """
-    `checkPathSafetyForAutoEdit`: `(safe, message, classifier_approvable)`, over the original
-    and resolved paths. A suspicious Windows path needs a human (`classifierApprovable:
-    false`); a sensitive file may be approved by the auto-mode classifier (`true`).
-    """
     for candidate in paths_to_check:
         if has_suspicious_windows_path_pattern(candidate):
             return False, (
@@ -227,10 +152,7 @@ def check_path_safety_for_auto_edit(path: str, paths_to_check: Sequence[str]) ->
     return True, "", False
 
 
-# ── working directories ──────────────────────────────────────────────────────
-
 def all_working_directories(context: ToolPermissionContext, cwd: str) -> tuple[str, ...]:
-    """`allWorkingDirectories`: the working directory, then the additional ones."""
     return (cwd, *context.additional_working_directories)
 
 
@@ -240,7 +162,6 @@ def _strip_private(path: str) -> str:
 
 
 def path_in_working_path(path: str, working_path: str) -> bool:
-    """`pathInWorkingPath`: case-insensitive containment, macOS `/private` folded."""
     absolute = normalize_case_for_comparison(_strip_private(posixpath.normpath(path)))
     working = normalize_case_for_comparison(_strip_private(posixpath.normpath(working_path)))
     relative = posixpath.relpath(absolute, working)
@@ -255,7 +176,6 @@ def path_in_allowed_working_path(
     cwd: str,
     paths_to_check: Sequence[str] | None = None,
 ) -> bool:
-    """`pathInAllowedWorkingPath`: *every* checked form of the path is inside some working dir."""
     candidates = paths_to_check if paths_to_check is not None else get_paths_for_permission_check(path)
     working_paths = [
         resolved
@@ -265,17 +185,13 @@ def path_in_allowed_working_path(
     return all(any(path_in_working_path(candidate, wp) for wp in working_paths) for candidate in candidates)
 
 
-# ── path rules ───────────────────────────────────────────────────────────────
-
 def root_path_for_source(source: PermissionRuleSource, context: ToolPermissionContext, cwd: str) -> str:
-    """`rootPathForSource`: the settings root for user/flag rules, else the working dir."""
     return context.settings_roots.get(source, cwd)
 
 
 def pattern_with_root(
     pattern: str, source: PermissionRuleSource, context: ToolPermissionContext, cwd: str
 ) -> tuple[str, str | None]:
-    """`patternWithRoot`: `(relative_pattern, root)`; a `None` root floats under the working dir."""
     if pattern.startswith("//"):
         return pattern[1:], "/"
     if pattern.startswith("~/"):
@@ -298,7 +214,6 @@ def _rules_for(context: ToolPermissionContext, behavior: RuleBehavior) -> tuple[
 def get_patterns_by_root(
     context: ToolPermissionContext, tool_type: ToolType, behavior: RuleBehavior, cwd: str
 ) -> dict[str | None, dict[str, PermissionRule]]:
-    """`getPatternsByRoot`: every content rule on the Edit (or Read) name, grouped by root."""
     tool_name = FILE_EDIT_TOOL_NAME if tool_type == "edit" else FILE_READ_TOOL_NAME
     by_root: dict[str | None, dict[str, PermissionRule]] = {}
     for rule in _rules_for(context, behavior):
@@ -310,7 +225,6 @@ def get_patterns_by_root(
 
 
 def _ignore_test(patterns: Sequence[str], relative: str) -> str | None:
-    """`ignore().add(patterns).test(path)`: the last matching pattern decides."""
     decided: str | None = None
     for pattern in patterns:
         compiled = _GitIgnorePattern(pattern)
@@ -327,10 +241,8 @@ def matching_rule_for_input(
     behavior: RuleBehavior,
     cwd: str,
 ) -> PermissionRule | None:
-    """`matchingRuleForInput`: the path rule of `behavior` that matches `path`, if any."""
     absolute = expand_path(path, cwd)
     for root, pattern_map in get_patterns_by_root(context, tool_type, behavior, cwd).items():
-        # The `ignore` package matches a path and everything under it, so `/**` is dropped.
         adjusted = [p.removesuffix("/**") for p in pattern_map]
         relative = posixpath.relpath(absolute, root if root is not None else cwd)
         if relative.startswith("../") or relative == "..":
@@ -343,8 +255,6 @@ def matching_rule_for_input(
     return None
 
 
-# ── decisions ────────────────────────────────────────────────────────────────
-
 def is_path_allowed(
     resolved_path: str,
     context: ToolPermissionContext,
@@ -352,12 +262,6 @@ def is_path_allowed(
     operation: FileOperationType,
     paths_to_check: Sequence[str] | None = None,
 ) -> PathCheckResult:
-    """
-    `isPathAllowed` (`pathValidation.ts`), used for the paths inside Bash commands.
-
-    Deny rules, then (for writes) the safety check, then the working directory — reads
-    anywhere inside it, writes only in `acceptEdits` — then allow rules.
-    """
     permission_type: ToolType = "read" if operation == "read" else "edit"
     deny_rule = matching_rule_for_input(resolved_path, context, permission_type, "deny", cwd)
     if deny_rule is not None:
@@ -391,19 +295,6 @@ def check_write_permission_for_tool(
     plan_file: bool = False,
     auto_memory: bool = False,
 ) -> PermissionResult:
-    """
-    `checkWritePermissionForTool`, the `checkPermissions` of `WriteFile` and `Edit`.
-
-    1. A deny rule on the path (or its resolved form) denies.
-    1.5. `checkEditableInternalPath`, reduced to the editable internal stores this loop has: the
-       session's plan file (`plan_file`, upstream's `isSessionPlanFile`) and this run's agent
-       memory (`agent_memory`, upstream's `isAgentMemoryPath`) allow.
-    2. The safety check asks — and the gate keeps that ask even in bypass mode.
-    3. An ask rule asks.
-    4. `acceptEdits` allows writes inside the working directories.
-    5. An allow rule allows.
-    6. Otherwise ask; headless runs turn that into a deny.
-    """
     absolute = expand_path(path, cwd)
     candidates = get_paths_for_permission_check(absolute)
     for candidate in candidates:
@@ -428,8 +319,6 @@ def check_write_permission_for_tool(
             decision_reason={"type": "other", "reason": "Agent memory files are allowed for writing"},
         )
     if auto_memory:
-        # `memdir`: the auto-memory directory is under the config home, a dangerous directory, so
-        # the carve-out comes before the safety check (upstream's `isAutoMemPath`).
         return PermissionResult(
             behavior=PermissionBehavior.ALLOW,
             updated_input=input_args,
@@ -483,7 +372,6 @@ def check_write_permission_for_tool(
 
 
 def get_directory_for_path(path: str) -> str:
-    """`getDirectoryForPath`, without the stat: the path's parent directory."""
     return posixpath.dirname(path.rstrip("/")) or "/"
 
 
@@ -494,15 +382,6 @@ def generate_suggestions(
     cwd: str,
     paths_to_check: Sequence[str] | None = None,
 ) -> tuple[Any, ...]:
-    """
-    `generateSuggestions`: what "allow during this session" grants for this path.
-
-    A read outside the working directories gets `Read(//dir/**)` session rules for the path's
-    directory (and its resolved form). A write or create gets `acceptEdits` for the session —
-    only from `default` or `plan`, where it is an upgrade — and, outside the working
-    directories, the directory as an additional working directory. A read inside them gets
-    the same `acceptEdits` suggestion.
-    """
     outside = not path_in_allowed_working_path(path, context, cwd, paths_to_check)
     accept_edits = (
         (PermissionUpdate("setMode", PermissionRuleSource.SESSION, mode=PermissionMode.ACCEPT_EDITS),)
@@ -520,10 +399,6 @@ def generate_suggestions(
 
 
 def is_project_dir_path(absolute_path: str, cwd: str) -> bool:
-    """
-    `isProjectDirPath`: inside `<config>/projects/<sanitized cwd>/`, where this project's
-    oversized tool results are filed (`app/utils/tool_result_storage.py`).
-    """
     from app.utils.tool_result_storage import config_home, sanitize_path
 
     project_dir = posixpath.normpath(str(config_home() / "projects" / sanitize_path(cwd)))
@@ -531,15 +406,10 @@ def is_project_dir_path(absolute_path: str, cwd: str) -> bool:
     return normalized.startswith(project_dir + "/")
 
 
-#: `CLAUDE_CODE_TMPDIR`: where TDDAgents' per-user temp directory lives, `/tmp` by default.
 TMPDIR_ENV = "TDDAGENTS_TMPDIR"
 
 
 def get_tddagents_temp_dir() -> str:
-    """
-    `getClaudeTempDir`: `<TDDAGENTS_TMPDIR or /tmp>/tddagents-<uid>/`, with the base's symlinks
-    resolved so the path matches the resolved paths permission checks see.
-    """
     base = os.environ.get(TMPDIR_ENV) or "/tmp"
     try:
         base = os.path.realpath(base)
@@ -551,12 +421,6 @@ def get_tddagents_temp_dir() -> str:
 
 @functools.cache
 def get_bundled_skills_root() -> str:
-    """
-    `getBundledSkillsRoot`: `<temp dir>/bundled-skills/<version>/<nonce>`. The per-process random
-    nonce is the defense: uid and version are public knowledge and squattable, so a path someone
-    else could have pre-created would let them plant files the read allowlist then trusts.
-    Memoized, so the extraction writes and the permission check agree for the life of the process.
-    """
     from app.constants.product import VERSION
 
     return os.path.join(get_tddagents_temp_dir(), "bundled-skills", VERSION, secrets.token_hex(16))
@@ -566,13 +430,6 @@ def check_readable_internal_path(
     absolute_path: str, input_args: dict[str, Any], cwd: str, *, agent_memory: bool = False,
     plan_file: bool = False, auto_memory: bool = False,
 ) -> PermissionResult:
-    """
-    `checkReadableInternalPath`, reduced to the internal stores this loop has: the project
-    directory, the session's plan file (`plan_file`, upstream's `isSessionPlanFile`), this run's
-    agent memory (`agent_memory`, upstream's `isAgentMemoryPath`) and the extracted bundled skill
-    files (`get_bundled_skills_root`). Session memory, scratchpad, temp, memdir, tasks and teams
-    have no equivalent here.
-    """
     if plan_file:
         return PermissionResult(
             behavior=PermissionBehavior.ALLOW,
@@ -597,9 +454,6 @@ def check_readable_internal_path(
             updated_input=input_args,
             decision_reason={"type": "other", "reason": "Project directory files are allowed for reading"},
         )
-    # Bundled skill reference files extracted on first invocation. The per-process nonce in
-    # `get_bundled_skills_root` is the load-bearing defense; content under it is written by
-    # TDDAgents before any read (`app/skills/bundled_skills.py`).
     if absolute_path.startswith(get_bundled_skills_root() + os.sep):
         return PermissionResult(
             behavior=PermissionBehavior.ALLOW,
@@ -619,15 +473,6 @@ def check_read_permission_for_tool(
     plan_file: bool = False,
     auto_memory: bool = False,
 ) -> PermissionResult:
-    """
-    `checkReadPermissionForTool`, the `check_permissions` of `ReadFile`, `Glob` and `Grep`.
-
-    1. A UNC path asks; 2. a suspicious Windows pattern asks (both reason 'other', so
-    bypass mode allows them); 3. a `Read` deny rule denies; 4. a `Read` ask rule asks;
-    5. edit access implies read access (only an 'allow' is used); 6. inside the working
-    directories it allows; 7. the readable internal paths allow; 8. a `Read` allow rule
-    (original path only) allows; otherwise ask with a 'workingDir' reason.
-    """
     absolute = expand_path(path, cwd)
     candidates = get_paths_for_permission_check(absolute)
     for candidate in candidates:
@@ -702,17 +547,10 @@ def check_read_permission_for_tool(
 
 
 def get_file_read_ignore_patterns(context: ToolPermissionContext, cwd: str) -> dict[str | None, list[str]]:
-    """`getFileReadIgnorePatterns`: every `Read` deny pattern, grouped by its root."""
     return {root: list(patterns) for root, patterns in get_patterns_by_root(context, "read", "deny", cwd).items()}
 
 
 def normalize_pattern_to_path(pattern_root: str, pattern: str, root_path: str) -> str | None:
-    """
-    `normalizePatternToPath`: a rooted pattern re-expressed against `root_path`, or `None`
-    when its root lies outside. Upstream's third branch (a root "inside the reference root
-    but not starting with it") cannot be reached: a root inside `root_path` always yields a
-    joined pattern that starts with it, so only its `None` outcome is kept.
-    """
     if pattern_root == root_path:
         return posixpath.join("/", pattern)
     full_pattern = posixpath.join(pattern_root, pattern.lstrip("/"))
@@ -722,7 +560,6 @@ def normalize_pattern_to_path(pattern_root: str, pattern: str, root_path: str) -
 
 
 def normalize_patterns_to_path(patterns_by_root: dict[str | None, list[str]], root: str) -> list[str]:
-    """`normalizePatternsToPath`: floating patterns as they are, rooted ones re-anchored at `root`."""
     result = list(dict.fromkeys(patterns_by_root.get(None, [])))
     for pattern_root, patterns in patterns_by_root.items():
         if pattern_root is None:
@@ -735,11 +572,6 @@ def normalize_patterns_to_path(patterns_by_root: dict[str | None, list[str]], ro
 
 
 def read_deny_ignore_globs(context: ToolPermissionContext, cwd: str, *, anchor_floating: bool) -> list[str]:
-    """
-    The `--glob !pattern` arguments that hide `Read`-denied files from a search, as `glob.ts`
-    (bare `!pattern`) and `GrepTool` (`!**/pattern` for a floating pattern) build them. Both
-    are anchored at the workspace root, which is where ripgrep runs.
-    """
     globs: list[str] = []
     for pattern in normalize_patterns_to_path(get_file_read_ignore_patterns(context, cwd), cwd):
         if anchor_floating and not pattern.startswith("/"):
@@ -750,20 +582,11 @@ def read_deny_ignore_globs(context: ToolPermissionContext, cwd: str, *, anchor_f
 
 
 def permission_cwd(context: ToolContext) -> str:
-    """The directory path checks resolve against: the workspace root, else `os.getcwd()`."""
     root = getattr(getattr(context, "workspace", None), "root", None)
     return str(root) if root is not None else os.getcwd()
 
 
 def workspace_absolute_path(raw_path: str, cwd: str) -> str:
-    """
-    A file tool's path as the permission check sees it: upstream's `expandPath`. An absolute path
-    is that host path (`~` expanded), a relative one is joined onto the working directory; `..`
-    is kept, so an escape stays visible as outside the working directory. The file tools read
-    paths the same way (`normalize_path`, 2026-10-28): until then a leading `/` meant the
-    workspace root here and there, so the two agreed on a model's absolute path only by both
-    nesting it inside the project.
-    """
     expanded = os.path.expanduser(raw_path).replace("\\", "/")
     if posixpath.isabs(expanded):
         return posixpath.normpath(expanded)
@@ -771,15 +594,10 @@ def workspace_absolute_path(raw_path: str, cwd: str) -> str:
 
 
 def path_from_tool_input(input_args: dict[str, Any]) -> str:
-    """A file tool's target: `file_path`, or the legacy `path`."""
     return str(input_args.get("file_path") or input_args.get("path") or "")
 
 
 def check_file_write_permissions() -> Any:
-    """
-    Build the `check_permissions` callable of a file-writing tool. Upstream passes the tool
-    for its `getPath`; here every file tool names its target `file_path`.
-    """
     from app.utils.permissions.permissions import extract_permission_context
 
     def check(input_args: dict[str, Any], context: ToolContext) -> PermissionResult:
@@ -803,11 +621,6 @@ def check_file_write_permissions() -> Any:
 
 
 def check_file_read_permissions(path_key: str) -> Any:
-    """
-    Build the `check_permissions` callable of a file-reading tool. `getPath` defaults to the
-    working directory when the tool's path argument is absent (`ReadFile`'s `file_path`,
-    `Glob`'s and `Grep`'s `path`).
-    """
     from app.utils.permissions.permissions import extract_permission_context
 
     def check(input_args: dict[str, Any], context: ToolContext) -> PermissionResult:

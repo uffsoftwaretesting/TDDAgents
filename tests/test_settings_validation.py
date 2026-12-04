@@ -356,7 +356,7 @@ def test_the_dialog_continues_or_exits() -> None:
     errors = [ValidationError(file="s.json", path="disableAllHooks", message="Expected boolean, but received string")]
     io = FakeDialog("2")
     assert asyncio.run(invalid_settings_dialog(io, errors)) is True
-    assert io.asked[0] == "\n".join([  # noqa: FLY002 - one part per line
+    assert io.asked[0] == "\n".join([
         "Settings Error", "", "s.json", " └ disableAllHooks: Expected boolean, but received string",
         "Files with errors are skipped entirely, not just the invalid settings.", "",
         "  1. Exit and fix manually", "  2. Continue without these settings", "Choose 1-2 · Esc to exit"])
@@ -429,7 +429,7 @@ def test_validate_settings_file_content() -> None:
     assert invalid_json.full_schema == schema
     result = validate_settings_file_content(json.dumps({
         "disableAllHooks": "no", "envv": {}, "modle": "x", "permissions": {"allow": ["bash"], "futureKey": 1}}))
-    assert result == SettingsFileContentValidation(False, "\n".join([  # noqa: FLY002 - one part per line
+    assert result == SettingsFileContentValidation(False, "\n".join([
         "Settings validation failed:",
         "- disableAllHooks: Expected boolean, but received string",
         '- permissions.allow.0: Tool names must start with uppercase. Use "Bash"',

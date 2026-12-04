@@ -1,43 +1,3 @@
-r"""
-The plugin, marketplace and installation schemas, and the reserved-name checks.
-
-Ported from `reference/claude-code/src/utils/plugins/schemas.ts` -> `ALLOWED_OFFICIAL_MARKETPLACE_NAMES`,
-`NO_AUTO_UPDATE_OFFICIAL_MARKETPLACES`, `isMarketplaceAutoUpdate`, `BLOCKED_OFFICIAL_NAME_PATTERN`,
-`isBlockedOfficialName`, `OFFICIAL_GITHUB_ORG`, `validateOfficialNameSource`, `PluginAuthorSchema`,
-`PluginManifestSchema` (and its parts), `PluginHooksSchema`, `CommandMetadataSchema`, `LspServerConfigSchema`,
-`MarketplaceSourceSchema`, `gitSha`, `PluginSourceSchema`, `isLocalPluginSource`, `isLocalMarketplaceSource`,
-`PluginMarketplaceEntrySchema`, `PluginMarketplaceSchema`, `PluginIdSchema`, `DependencyRefSchema`,
-`SettingsPluginEntrySchema`, `InstalledPluginSchema`, `InstalledPluginsFileSchemaV1/V2`, `PluginScopeSchema`,
-`PluginInstallationEntrySchema`, `InstalledPluginsFileSchema`, `KnownMarketplaceSchema`,
-`KnownMarketplacesFileSchema` and the inferred types; `src/utils/lazySchema.ts` -> `lazySchema`.
-
-Upstream's Zod schemas become pydantic `TypedDict` adapters: a parse returns a plain dict, as
-Zod returns a plain object, so every caller keeps upstream's shape (`entry["source"]`,
-`json.dumps(config)`, deep equality). Zod's behaviours are kept field for field: unknown keys
-are stripped (`extra="ignore"`) except in Zod's `.strict()` objects (`extra="forbid"`), no
-type coercion (`strict=True`), `.refine` messages verbatim, `.default()` values filled in, and
-the dependency transform normalizes to `"name"` / `"name@marketplace"`.
-
-`safe_parse` / `parse` stand in for `schema.safeParse` / `schema.parse`, each failure an issue
-with Zod's `path`, `message` and `code`. Zod's built-in messages are rendered in Zod 4's wording
-(`Invalid input: expected string, received number`); a pydantic error without a Zod twin keeps
-pydantic's message. The adapters are built on first use (the `_ADAPTERS` memo, upstream's
-`lazySchema`). JavaScript regex semantics are kept: `$` is `\Z` (no match before a final
-newline) and character classes are ASCII (`re.ASCII`); a JSON integer stays an `int`.
-
-Divergences: the embedded `HooksSchema` and `McpServerConfigSchema` reuse this repository's
-validators (`hooks_schema_errors`, `adheres_to_server_schema`) and keep the raw object instead of
-a stripped copy; Zod's `.url()` (WHATWG `new URL`) is approximated by `is_url`. The `.describe()`
-texts feed upstream's JSON-schema export only: the sources the settings schema embeds
-(`MarketplaceSourceSchema`, with `PluginSourceSchema`, `SettingsMarketplacePluginSchema` and
-`PluginAuthorSchema` for its inline arm) carry them in `marketplace_source_json_schema`, for the
-schema `update-config` prints (`app/utils/settings/schema_output.py`). Issue reporting differs from
-Zod in three known ways: a missing required field reads `expected value` where Zod names the
-field's type; chained refinements stop at the first failure where Zod 4 reports every failing
-check; and a plain union reports one `invalid_union` at its own path (Zod 4.x surfaces the lone
-non-aborted branch's issues; the bundled Zod version is not pinned in the reference snapshot).
-"""
-
 from __future__ import annotations
 
 import json
@@ -72,9 +32,7 @@ from app.services.mcp.types import adheres_to_server_schema
 
 T = TypeVar("T")
 
-# ── reserved names ────────────────────────────────────────────────────────────
 
-#: `ALLOWED_OFFICIAL_MARKETPLACE_NAMES`: reserved for official marketplaces only.
 ALLOWED_OFFICIAL_MARKETPLACE_NAMES: frozenset[str] = frozenset({
     "claude-code-marketplace",
     "claude-code-plugins",
@@ -86,25 +44,20 @@ ALLOWED_OFFICIAL_MARKETPLACE_NAMES: frozenset[str] = frozenset({
     "knowledge-work-plugins",
 })
 
-#: `NO_AUTO_UPDATE_OFFICIAL_MARKETPLACES`.
 NO_AUTO_UPDATE_OFFICIAL_MARKETPLACES: frozenset[str] = frozenset({"knowledge-work-plugins"})
 
-#: `BLOCKED_OFFICIAL_NAME_PATTERN` (case-insensitive).
 BLOCKED_OFFICIAL_NAME_PATTERN = re.compile(
     r"(?:official[^a-z0-9]*(anthropic|claude)|(?:anthropic|claude)[^a-z0-9]*official"
     r"|^(?:anthropic|claude)[^a-z0-9]*(marketplace|plugins|official))",
     re.IGNORECASE | re.ASCII,
 )
 
-#: `NON_ASCII_PATTERN`: anything outside printable ASCII (homograph attacks).
 NON_ASCII_PATTERN = re.compile(r"[^ -~]")
 
-#: `OFFICIAL_GITHUB_ORG`.
 OFFICIAL_GITHUB_ORG = "anthropics"
 
 
 def is_marketplace_auto_update(marketplace_name: str, entry: Mapping[str, Any]) -> bool:
-    """`isMarketplaceAutoUpdate`: the stored flag, else on for official marketplaces (minus the opt-outs)."""
     stored = entry.get("autoUpdate")
     if stored is not None:
         return bool(stored)
@@ -113,7 +66,6 @@ def is_marketplace_auto_update(marketplace_name: str, entry: Mapping[str, Any]) 
 
 
 def is_blocked_official_name(name: str) -> bool:
-    """`isBlockedOfficialName`: the name impersonates an official marketplace."""
     if name.lower() in ALLOWED_OFFICIAL_MARKETPLACE_NAMES:
         return False
     if NON_ASCII_PATTERN.search(name):
@@ -122,7 +74,6 @@ def is_blocked_official_name(name: str) -> bool:
 
 
 def validate_official_name_source(name: str, source: Mapping[str, Any]) -> str | None:
-    """`validateOfficialNameSource`: a reserved name must come from github.com/anthropics/."""
     if name.lower() not in ALLOWED_OFFICIAL_MARKETPLACE_NAMES:
         return None
     if source.get("source") == "github":
@@ -147,15 +98,11 @@ def validate_official_name_source(name: str, source: Mapping[str, Any]) -> str |
     )
 
 
-# ── Zod-style refinements ─────────────────────────────────────────────────────
-
 _URL_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.\-]*:")
-#: WHATWG "special" schemes, which need a host (`file:` may have an empty one).
 _SPECIAL_SCHEMES = frozenset({"http", "https", "ws", "wss", "ftp"})
 
 
 def is_url(value: str) -> bool:
-    """Zod's `.url()` (`new URL(value)` succeeds), approximated: a scheme, and a host where WHATWG wants one."""
     stripped = value.strip()
     match = _URL_SCHEME.match(stripped)
     if match is None:
@@ -196,23 +143,17 @@ def _ends_with(suffix: str) -> AfterValidator:
 
 
 def _regex(pattern: re.Pattern[str], message: str | None = None) -> AfterValidator:
-    # The JS source: `\Z` stands in for JS's `$` (which never matches before a final newline).
     text = message or f"Invalid string: must match pattern /{pattern.pattern.replace(chr(92) + 'Z', '$')}/"
     return _refine(lambda v: pattern.search(v) is not None, text, "invalid_format")
 
 
 _URL = _refine(is_url, "Invalid URL", "invalid_format")
 
-#: `z.number()`: an integer stays an int (pydantic would make `5` a float `5.0`).
 _JsNumber: TypeAlias = int | float
 
-#: `RelativePath`.
 RelativePath: TypeAlias = Annotated[str, _starts_with("./")]
-#: `RelativeJSONPath`.
 RelativeJSONPath: TypeAlias = Annotated[str, _starts_with("./"), _ends_with(".json")]
-#: `RelativeMarkdownPath`.
 RelativeMarkdownPath: TypeAlias = Annotated[str, _starts_with("./"), _ends_with(".md")]
-#: `RelativeCommandPath`: a markdown file or any relative path (a skill directory).
 RelativeCommandPath: TypeAlias = RelativePath
 
 
@@ -220,7 +161,6 @@ def _is_mcpb_file(value: str) -> bool:
     return value.endswith((".mcpb", ".dxt"))
 
 
-#: `McpbPath`: a relative `.mcpb`/`.dxt` path, or a URL to one.
 McpbPath: TypeAlias = (
     Annotated[str, _starts_with("./"), _refine(_is_mcpb_file, "MCPB file path must end with .mcpb or .dxt")]
     | Annotated[str, _URL, _refine(_is_mcpb_file, "MCPB URL must end with .mcpb or .dxt")]
@@ -231,7 +171,6 @@ def _no_path_separators(name: str) -> bool:
     return "/" not in name and "\\" not in name and ".." not in name and name != "."
 
 
-#: `MarketplaceNameSchema`: shared by marketplace.json and the settings source arm.
 MarketplaceName: TypeAlias = Annotated[
     str,
     _min_length(1, "Marketplace must have a name"),
@@ -246,7 +185,6 @@ MarketplaceName: TypeAlias = Annotated[
     _refine(lambda n: n.lower() != "builtin", 'Marketplace name "builtin" is reserved for built-in plugins'),
 ]
 
-#: The plugin-name field shared by the manifest and marketplace entries.
 PluginName: TypeAlias = Annotated[
     str,
     _min_length(1, "Plugin name cannot be empty"),
@@ -259,14 +197,10 @@ _STRICT_FORBID = ConfigDict(strict=True, extra="forbid")
 
 @with_config(_STRICT)
 class PluginAuthor(TypedDict):
-    """`PluginAuthorSchema`."""
-
     name: Annotated[str, _min_length(1, "Author name cannot be empty")]
     email: NotRequired[str]
     url: NotRequired[str]
 
-
-# ── embedded schemas from elsewhere ───────────────────────────────────────────
 
 def _hooks(value: dict[str, Any]) -> dict[str, Any]:
     errors = hooks_schema_errors(value)
@@ -281,16 +215,12 @@ def _mcp_server(value: dict[str, Any]) -> dict[str, Any]:
     return value
 
 
-#: `HooksSchema` (validated by `app/schemas/hooks.py`; the raw object is kept).
 HooksSettings: TypeAlias = Annotated[dict[str, Any], AfterValidator(_hooks)]
-#: `McpServerConfigSchema` (validated by `app/services/mcp/types.py`; the raw object is kept).
 McpServerConfigDict: TypeAlias = Annotated[dict[str, Any], AfterValidator(_mcp_server)]
 
 
 @with_config(_STRICT)
 class PluginHooks(TypedDict):
-    """`PluginHooksSchema`: a plugin's hooks.json."""
-
     description: NotRequired[str]
     hooks: HooksSettings
 
@@ -312,15 +242,12 @@ def _source_xor_content(data: _CommandMetadataFields) -> _CommandMetadataFields:
     return data
 
 
-#: `CommandMetadata` (`CommandMetadataSchema`): exactly one of `source` / `content`.
 CommandMetadata: TypeAlias = _CommandMetadataFields
 _CommandMetadataChecked: TypeAlias = Annotated[_CommandMetadataFields, AfterValidator(_source_xor_content)]
 
 
 @with_config(_STRICT_FORBID)
 class PluginUserConfigOption(TypedDict):
-    """`PluginUserConfigOptionSchema` (strict: unknown keys fail)."""
-
     type: Literal["string", "number", "boolean", "directory", "file"]
     title: str
     description: str
@@ -345,8 +272,6 @@ UserConfigKey: TypeAlias = Annotated[
 
 @with_config(_STRICT_FORBID)
 class PluginManifestChannel(TypedDict):
-    """One entry of `PluginManifestChannelsSchema` (strict)."""
-
     server: Annotated[str, _min_length(1)]
     displayName: NotRequired[str]
     userConfig: NotRequired[dict[str, PluginUserConfigOption]]
@@ -371,11 +296,9 @@ def _non_empty_mapping(value: dict[str, str]) -> dict[str, str]:
 
 
 def _whole_float_to_int(value: Any) -> Any:
-    """A JSON `1000.0` is the JS number 1000, which `.int()` accepts."""
     return int(value) if isinstance(value, float) and value.is_integer() else value
 
 
-#: `z.number().int()`.
 _JsInt: TypeAlias = Annotated[int, BeforeValidator(_whole_float_to_int)]
 
 
@@ -393,8 +316,6 @@ def _non_negative(value: int) -> int:
 
 @with_config(_STRICT_FORBID)
 class LspServerConfig(TypedDict):
-    """`LspServerConfigSchema` (strict). `transport` defaults to `"stdio"`."""
-
     command: Annotated[
         str,
         _min_length(1),
@@ -420,19 +341,13 @@ def _lsp_defaults(config: LspServerConfig) -> LspServerConfig:
 
 _LspServerConfigChecked: TypeAlias = Annotated[LspServerConfig, AfterValidator(_lsp_defaults)]
 
-# ── dependencies ──────────────────────────────────────────────────────────────
 
-#: `DEP_REF_REGEX`.
 DEP_REF_REGEX = re.compile(r"^[a-z0-9][-a-z0-9._]*(@[a-z0-9][-a-z0-9._]*)?(@\^[^@]*)?\Z", re.IGNORECASE | re.ASCII)
 _DEP_NAME = re.compile(r"^[a-z0-9][-a-z0-9._]*\Z", re.IGNORECASE | re.ASCII)
 _DEP_VERSION_SUFFIX = re.compile(r"@\^[^@]*\Z", re.ASCII)
 
 
 def normalize_dependency_ref(value: Any) -> Any:
-    """
-    `DependencyRefSchema`'s transform: `"plugin"`, `"plugin@mkt"`, `"plugin@mkt@^1.2"` (version
-    stripped) or `{name, marketplace?, ...}`, all to `"name"` / `"name@marketplace"`.
-    """
     if isinstance(value, str):
         if DEP_REF_REGEX.search(value) is None:
             raise PydanticCustomError(
@@ -452,10 +367,8 @@ def normalize_dependency_ref(value: Any) -> Any:
     raise PydanticCustomError("invalid_union", "Invalid input")
 
 
-#: `DependencyRefSchema` (always a string after the transform).
 DependencyRef: TypeAlias = Annotated[str, BeforeValidator(normalize_dependency_ref)]
 
-# ── the manifest ──────────────────────────────────────────────────────────────
 
 _HooksEntry: TypeAlias = RelativeJSONPath | HooksSettings
 _McpServersEntry: TypeAlias = RelativeJSONPath | McpbPath | dict[str, McpServerConfigDict]
@@ -464,8 +377,6 @@ _LspServersEntry: TypeAlias = RelativeJSONPath | dict[str, _LspServerConfigCheck
 
 @with_config(_STRICT)
 class _PluginManifestOptional(TypedDict):
-    """Every manifest field but `name`, optional (the parts' `.partial()` shapes)."""
-
     version: NotRequired[str]
     description: NotRequired[str]
     author: NotRequired[PluginAuthor]
@@ -488,12 +399,8 @@ class _PluginManifestOptional(TypedDict):
 
 @with_config(_STRICT)
 class PluginManifest(_PluginManifestOptional):
-    """`PluginManifestSchema`: plugin.json. Unknown top-level keys are stripped."""
-
     name: PluginName
 
-
-# ── sources ───────────────────────────────────────────────────────────────────
 
 _SCOPED_PACKAGE = re.compile(r"^@[a-z0-9][a-z0-9-._]*/[a-z0-9][a-z0-9-._]*\Z", re.ASCII)
 _REGULAR_PACKAGE = re.compile(r"^[a-z0-9][a-z0-9-._]*\Z", re.ASCII)
@@ -507,7 +414,6 @@ def _npm_name_format(name: str) -> bool:
     return _SCOPED_PACKAGE.search(name) is not None or _REGULAR_PACKAGE.search(name) is not None
 
 
-#: `NpmPackageNameSchema`.
 NpmPackageName: TypeAlias = Annotated[
     str,
     _refine(_npm_name_traversal_free, "Package name cannot contain path traversal patterns"),
@@ -515,7 +421,6 @@ NpmPackageName: TypeAlias = Annotated[
 ]
 
 _GIT_SHA = re.compile(r"^[a-f0-9]{40}\Z", re.ASCII)
-#: `gitSha`: a full 40-character lowercase commit SHA.
 GitSha: TypeAlias = Annotated[
     str,
     _refine(lambda s: len(s) >= 40, "Too small: expected string to have exactly 40 characters", "too_small"),
@@ -565,7 +470,6 @@ class GitSubdirPluginSource(TypedDict):
     sha: NotRequired[GitSha]
 
 
-#: `PluginSource` (`PluginSourceSchema`): a `./` path in the marketplace, or a remote source.
 PluginSource: TypeAlias = (
     RelativePath
     | NpmPluginSource
@@ -587,8 +491,6 @@ def _remote_source_only(entry: SettingsMarketplacePlugin) -> SettingsMarketplace
 
 @with_config(_STRICT)
 class SettingsMarketplacePlugin(TypedDict):
-    """`SettingsMarketplacePluginSchema`: a plugin entry declared inline in settings."""
-
     name: PluginName
     source: PluginSource
     description: NotRequired[str]
@@ -660,8 +562,6 @@ _SETTINGS_RESERVED_NAME = (
 
 @with_config(_STRICT)
 class SettingsMarketplaceSource(TypedDict):
-    """The `settings` arm: a marketplace manifest declared inline in settings."""
-
     source: Literal["settings"]
     name: Annotated[
         MarketplaceName,
@@ -671,7 +571,6 @@ class SettingsMarketplaceSource(TypedDict):
     owner: NotRequired[PluginAuthor]
 
 
-#: `MarketplaceSource` (`MarketplaceSourceSchema`), discriminated on `source`.
 MarketplaceSource: TypeAlias = (
     UrlMarketplaceSource
     | GithubMarketplaceSource
@@ -687,21 +586,15 @@ _MarketplaceSourceField: TypeAlias = Annotated[MarketplaceSource, Field(discrimi
 
 
 def is_local_plugin_source(source: Any) -> bool:
-    """`isLocalPluginSource`: a `./` path inside the marketplace."""
     return isinstance(source, str) and source.startswith("./")
 
 
 def is_local_marketplace_source(source: Mapping[str, Any]) -> bool:
-    """`isLocalMarketplaceSource`: a `file` / `directory` source (a user path, read-only)."""
     return source.get("source") in ("file", "directory")
 
 
-# ── marketplaces ──────────────────────────────────────────────────────────────
-
 @with_config(_STRICT)
 class PluginMarketplaceEntry(_PluginManifestOptional):
-    """`PluginMarketplaceEntrySchema`: the manifest, partial, plus the entry fields. `strict` defaults to True."""
-
     name: PluginName
     source: PluginSource
     category: NotRequired[str]
@@ -726,8 +619,6 @@ class PluginMarketplaceMetadata(TypedDict):
 
 @with_config(_STRICT)
 class PluginMarketplace(TypedDict):
-    """`PluginMarketplaceSchema`: marketplace.json."""
-
     name: MarketplaceName
     owner: PluginAuthor
     plugins: list[_PluginMarketplaceEntryChecked]
@@ -736,9 +627,6 @@ class PluginMarketplace(TypedDict):
     allowCrossMarketplaceDependenciesOn: NotRequired[list[str]]
 
 
-# ── ids and settings entries ──────────────────────────────────────────────────
-
-#: `PluginIdSchema`'s pattern: `plugin@marketplace`.
 PLUGIN_ID_PATTERN = re.compile(r"^[a-z0-9][-a-z0-9._]*@[a-z0-9][-a-z0-9._]*\Z", re.IGNORECASE | re.ASCII)
 PluginId: TypeAlias = Annotated[str, _regex(PLUGIN_ID_PATTERN, "Plugin ID must be in format: plugin@marketplace")]
 
@@ -751,20 +639,15 @@ class SettingsPluginEntryObject(TypedDict):
     config: NotRequired[dict[str, Any]]
 
 
-#: `SettingsPluginEntrySchema`.
 SettingsPluginEntry: TypeAlias = PluginId | SettingsPluginEntryObject
 
-# ── installed plugins ─────────────────────────────────────────────────────────
 
-#: `PluginScopeSchema`.
 PluginScope: TypeAlias = Literal["managed", "user", "project", "local"]
 PLUGIN_SCOPES: tuple[PluginScope, ...] = ("managed", "user", "project", "local")
 
 
 @with_config(_STRICT)
 class InstalledPlugin(TypedDict):
-    """`InstalledPluginSchema` (V1)."""
-
     version: str
     installedAt: str
     lastUpdated: NotRequired[str]
@@ -774,16 +657,12 @@ class InstalledPlugin(TypedDict):
 
 @with_config(_STRICT)
 class InstalledPluginsFileV1(TypedDict):
-    """`InstalledPluginsFileSchemaV1`."""
-
     version: Literal[1]
     plugins: dict[PluginId, InstalledPlugin]
 
 
 @with_config(_STRICT)
 class PluginInstallationEntry(TypedDict):
-    """`PluginInstallationEntrySchema` (V2)."""
-
     scope: PluginScope
     projectPath: NotRequired[str]
     installPath: str
@@ -795,26 +674,19 @@ class PluginInstallationEntry(TypedDict):
 
 @with_config(_STRICT)
 class InstalledPluginsFileV2(TypedDict):
-    """`InstalledPluginsFileSchemaV2`."""
-
     version: Literal[2]
     plugins: dict[PluginId, list[PluginInstallationEntry]]
 
 
 @with_config(_STRICT)
 class KnownMarketplace(TypedDict):
-    """`KnownMarketplaceSchema`: one entry of known_marketplaces.json."""
-
     source: _MarketplaceSourceField
     installLocation: str
     lastUpdated: str
     autoUpdate: NotRequired[bool]
 
 
-#: `KnownMarketplacesFile`.
 KnownMarketplacesFile: TypeAlias = dict[str, KnownMarketplace]
-
-# ── adapters (`lazySchema`) ───────────────────────────────────────────────────
 
 
 _ADAPTERS: dict[str, TypeAdapter[Any]] = {}
@@ -822,11 +694,6 @@ _ADAPTERS: dict[str, TypeAdapter[Any]] = {}
 
 @dataclass(frozen=True)
 class Schema(Generic[T]):
-    """
-    One schema, the stand-in for a Zod schema object (`safe_parse` / `parse`). Its pydantic
-    adapter is built on first use and kept (`lazySchema`).
-    """
-
     kind: str
     target: Any = field(compare=False)
 
@@ -869,34 +736,25 @@ PluginUserConfigOptionSchema: Schema[PluginUserConfigOption] = Schema(
 )
 MarketplaceNameSchema: Schema[str] = Schema("MarketplaceName", MarketplaceName)
 
-# ── safeParse / parse ─────────────────────────────────────────────────────────
-
 
 @dataclass(frozen=True)
 class SchemaIssue:
-    """A Zod issue: `path` (keys and indexes), `message`, `code`."""
-
     path: tuple[str | int, ...]
     message: str
     code: str
 
     def path_string(self) -> str:
-        """`issue.path.join('.')`."""
         return ".".join(str(p) for p in self.path)
 
 
 @dataclass(frozen=True)
 class SafeParseResult(Generic[T]):
-    """`SafeParseReturnType`: `success` with `data`, or the `issues`."""
-
     success: bool
     data: T | None
     issues: tuple[SchemaIssue, ...] = ()
 
 
 class SchemaValidationError(ValueError):
-    """A `ZodError`: `issues`, and Zod's JSON rendering of them as the message."""
-
     def __init__(self, issues: Sequence[SchemaIssue]) -> None:
         self.issues = tuple(issues)
         rendered = [{"code": i.code, "path": list(i.path), "message": i.message} for i in self.issues]
@@ -904,12 +762,10 @@ class SchemaValidationError(ValueError):
 
 
 def format_issues(issues: Sequence[SchemaIssue]) -> str:
-    """`issues.map(e => `${e.path.join('.')}: ${e.message}`).join(', ')`, upstream's error rendering."""
     return ", ".join(f"{i.path_string()}: {i.message}" for i in issues)
 
 
 def _type_name(value: Any) -> str:
-    """Zod 4's `received` type name."""
     if value is None:
         return "null"
     if isinstance(value, bool):
@@ -945,13 +801,6 @@ class _Walked:
 
 
 def _walk(value: Any, loc: Sequence[str | int], kind: str) -> _Walked:
-    """
-    Follow pydantic's `loc` through the input to Zod's path. A segment naming the value's
-    `source` tag is a discriminated-union branch (Zod reports inside it); `[key]` is a record
-    key; the last segment of a `missing` error is the absent key; any other segment that is not
-    a key or index is a plain-union branch label, which Zod reports as one `invalid_union` at
-    the union's own path.
-    """
     path: list[str | int] = []
     current: Any = value
     tagged: set[int] = set()
@@ -997,7 +846,6 @@ def _issue_from_error(error: Mapping[str, Any], value: Any) -> SchemaIssue:
             return SchemaIssue(path, f"Invalid option: expected one of {options}", "invalid_value")
         return SchemaIssue(path, f"Invalid input: expected {expected}", "invalid_value")
     if kind in ("union_tag_invalid", "union_tag_not_found"):
-        # Zod reports a discriminator mismatch at the discriminator itself.
         return SchemaIssue((*path, "source"), "Invalid input", "invalid_union")
     ctx = error.get("ctx") or {}
     if kind == "value_error" and "error" in ctx:
@@ -1006,13 +854,11 @@ def _issue_from_error(error: Mapping[str, Any], value: Any) -> SchemaIssue:
 
 
 def issues_from_validation_error(exc: ValidationError, value: Any) -> tuple[SchemaIssue, ...]:
-    """A pydantic `ValidationError` as Zod issues, in order, without repeats."""
     issues: list[SchemaIssue] = []
     unknown_keys: dict[tuple[str | int, ...], list[str]] = {}
     for error in exc.errors():
         issue = _issue_from_error(error, value)
         if issue.code == "unrecognized_keys":
-            # `.strict()` reports one issue per object, naming every unknown key.
             keys = unknown_keys.setdefault(issue.path, [])
             if not keys:
                 issues.append(issue)
@@ -1034,7 +880,6 @@ def _merged_unrecognized(
 
 
 def safe_parse(schema: Schema[T], value: Any) -> SafeParseResult[T]:
-    """`schema.safeParse(value)`. The input is never mutated: the data is a fresh copy."""
     try:
         data = schema.adapter().validate_python(_deep_copy(value))
     except ValidationError as exc:
@@ -1043,7 +888,6 @@ def safe_parse(schema: Schema[T], value: Any) -> SafeParseResult[T]:
 
 
 def parse(schema: Schema[T], value: Any) -> T:
-    """`schema.parse(value)`: the data, or `SchemaValidationError`."""
     result = safe_parse(schema, value)
     if not result.success:
         raise SchemaValidationError(result.issues)
@@ -1061,7 +905,6 @@ def _deep_copy(value: Any) -> Any:
 def unrecognized_key_issues(
     value: Any, known: Sequence[str] | frozenset[str], path: tuple[str | int, ...] = ()
 ) -> list[SchemaIssue]:
-    """Zod's `.strict()` check for one object: an `unrecognized_keys` issue for each unknown key."""
     if not isinstance(value, dict):
         return []
     unknown = [k for k in value if k not in known]
@@ -1073,7 +916,6 @@ def unrecognized_key_issues(
 
 
 def typed_dict_keys(typed_dict: Any) -> frozenset[str]:
-    """Every key a `TypedDict` declares (the shape `.strict()` checks against)."""
     return frozenset(typed_dict.__required_keys__) | frozenset(typed_dict.__optional_keys__)
 
 
@@ -1085,7 +927,6 @@ def _git_ref() -> dict[str, Any]:
 
 
 def plugin_source_json_schema() -> dict[str, Any]:
-    """`PluginSourceSchema()` as JSON Schema."""
     from app.utils.settings.schema_builder import describe, literal, obj, opt, req, string, union
 
     sha = opt(describe(string(length=40, pattern="^[a-f0-9]{40}$"), "Specific commit SHA to use"))
@@ -1137,7 +978,6 @@ def plugin_source_json_schema() -> dict[str, Any]:
 
 
 def plugin_author_json_schema() -> dict[str, Any]:
-    """`PluginAuthorSchema()` as JSON Schema."""
     from app.utils.settings.schema_builder import describe, obj, opt, req, string
 
     return obj({
@@ -1148,7 +988,6 @@ def plugin_author_json_schema() -> dict[str, Any]:
 
 
 def marketplace_source_json_schema() -> dict[str, Any]:
-    """`MarketplaceSourceSchema()` as JSON Schema."""
     from app.utils.settings.schema_builder import (
         array,
         boolean,

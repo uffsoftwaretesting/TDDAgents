@@ -1,14 +1,3 @@
-"""
-The Bash dialog: the whole command, then why it asks.
-
-Ported from `reference/claude-code/src/components/permissions/BashPermissionRequest/
-BashPermissionRequest.tsx`: title `Bash command`, the command from
-`BashTool.renderToolUseMessage(..., verbose: true)` ("always show the full command"), the
-description (`description || 'Run shell command'`) and `PermissionRuleExplanation` for a
-'command'. Not ported: the sed-edit dialog, the sandbox title, and the destructive-command
-warning (behind the default-off `tengu_destructive_command_warning` flag).
-"""
-
 from __future__ import annotations
 
 from typing import Any

@@ -1,18 +1,3 @@
-"""
-Which tools a worker gets, and which agents a caller may spawn.
-
-Ported from `reference/claude-code/src/tools/AgentTool/agentToolUtils.ts` ->
-`filterToolsForAgent`, `resolveAgentTools`; `src/constants/tools.ts` ->
-`ALL_AGENT_DISALLOWED_TOOLS`, `CUSTOM_AGENT_DISALLOWED_TOOLS`, `ASYNC_AGENT_ALLOWED_TOOLS`;
-and `src/utils/permissions/permissions.ts` -> `filterDeniedAgents`, `getDenyRuleForAgent`.
-
-The sets are the **external build's**, mapped onto this repo's tool names. `Agent` is in
-`ALL_AGENT_DISALLOWED_TOOLS` (upstream allows nested agents for ants only), so no worker can
-spawn a worker. Names match exactly, as upstream's `Set.has(tool.name)` and
-`availableToolMap.get(toolName)` do; a spec is parsed with `permissionRuleValueFromString`,
-which maps the legacy `Task` to `Agent`.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -29,11 +14,8 @@ logger = logging.getLogger(__name__)
 
 AGENT_TOOL_NAME = "Agent"
 
-#: `EXIT_PLAN_MODE_V2_TOOL_NAME`.
 EXIT_PLAN_MODE_TOOL_NAME = "ExitPlanMode"
 
-#: `ALL_AGENT_DISALLOWED_TOOLS` (external build): `TaskOutput`, `ExitPlanMode`,
-#: `EnterPlanMode`, `Agent`, `AskUserQuestion`, `TaskStop`.
 ALL_AGENT_DISALLOWED_TOOLS = frozenset({
     "TaskOutput",
     EXIT_PLAN_MODE_TOOL_NAME,
@@ -43,12 +25,8 @@ ALL_AGENT_DISALLOWED_TOOLS = frozenset({
     "TaskStop",
 })
 
-#: `CUSTOM_AGENT_DISALLOWED_TOOLS` is the same set upstream.
 CUSTOM_AGENT_DISALLOWED_TOOLS = frozenset(ALL_AGENT_DISALLOWED_TOOLS)
 
-#: `ASYNC_AGENT_ALLOWED_TOOLS`, in this repo's names: read, todo, search, shell, edit and
-#: write. `RunTests` is TDDAgents' own test runner and joins them: it is the only writer of
-#: the phase ledger, so a background worker without it could never produce TDD evidence.
 ASYNC_AGENT_ALLOWED_TOOLS = frozenset({
     "ReadFile",
     "WebSearch",
@@ -68,8 +46,6 @@ ASYNC_AGENT_ALLOWED_TOOLS = frozenset({
 
 @dataclass(frozen=True, slots=True)
 class ResolvedAgentTools:
-    """`ResolvedAgentTools`."""
-
     has_wildcard: bool
     valid_tools: tuple[str, ...]
     invalid_tools: tuple[str, ...]
@@ -78,7 +54,6 @@ class ResolvedAgentTools:
 
 
 def parse_tool_spec(spec: str) -> tuple[str, str | None]:
-    """A tool spec as a permission rule value: `Agent(tester, developer)` -> name and content."""
     return permission_rule_value_from_string(spec)
 
 
@@ -89,7 +64,6 @@ def filter_tools_for_agent(
     is_async: bool = False,
     permission_mode: str | None = None,
 ) -> list[Tool]:
-    """`filterToolsForAgent`."""
     kept: list[Tool] = []
     for tool in tools:
         if tool.name.startswith("mcp__"):
@@ -114,7 +88,6 @@ def resolve_agent_tools(
     is_async: bool = False,
     is_main_thread: bool = False,
 ) -> ResolvedAgentTools:
-    """`resolveAgentTools`: wildcard expansion and validation against the available pool."""
     filtered = (
         list(available_tools)
         if is_main_thread
@@ -143,7 +116,6 @@ def resolve_agent_tools(
             if rule_content:
                 allowed_agent_types = tuple(s.strip() for s in rule_content.split(","))
             if not is_main_thread:
-                # Agent is filtered out for workers; the spec only carries the allowed types.
                 valid.append(spec)
                 continue
         tool = by_name.get(tool_name)
@@ -169,7 +141,6 @@ def _agent_deny_rules(context: ToolPermissionContext, agent_tool_name: str) -> I
 def get_deny_rule_for_agent(
     context: ToolPermissionContext, agent_tool_name: str, agent_type: str
 ) -> PermissionRule | None:
-    """`getDenyRuleForAgent`: the `Agent(<type>)` deny rule naming this agent type."""
     return next((r for r in _agent_deny_rules(context, agent_tool_name) if r.rule_content == agent_type), None)
 
 
@@ -179,7 +150,6 @@ _AgentT = TypeVar("_AgentT", bound=AgentDefinition)
 def filter_denied_agents(
     agents: Sequence[_AgentT], context: ToolPermissionContext, agent_tool_name: str
 ) -> list[_AgentT]:
-    """`filterDeniedAgents`: drop every agent type an `Agent(<type>)` deny rule names."""
     denied = {r.rule_content for r in _agent_deny_rules(context, agent_tool_name) if r.rule_content is not None}
     return [agent for agent in agents if agent.name not in denied]
 

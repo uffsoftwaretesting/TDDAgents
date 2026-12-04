@@ -1,13 +1,3 @@
-"""
-`/doctor`'s Sandbox section.
-
-Ported from `reference/claude-code/src/components/sandbox/SandboxDoctorSection.tsx` -> `SandboxDoctorSection`,
-as lines: nothing on an unsupported platform, when the settings do not enable the sandbox, or when its
-dependencies are all there; otherwise its status ("Missing dependencies" with errors, "Available (with
-warnings)" with only warnings), each error and warning, and, with errors, where to find install
-instructions.
-"""
-
 from __future__ import annotations
 
 from typing import Any
@@ -18,7 +8,6 @@ INSTALL_HINT = "└ Run /sandbox for install instructions"
 
 
 def sandbox_doctor_section(sandbox: Any) -> list[str]:
-    """`SandboxDoctorSection` for the run's `SandboxAdapter`."""
     if sandbox is None or not sandbox.is_supported_platform() or not sandbox.is_sandbox_enabled_in_settings():
         return []
     check = sandbox.check_dependencies()

@@ -1,29 +1,3 @@
-"""
-The enabled plugins' slash commands (`commands/`) and skills (`skills/`), as skill commands.
-
-Ported from `reference/claude-code/src/utils/plugins/loadPluginCommands.ts` -> `isSkillFile`,
-`getCommandNameFromFile`, `collectMarkdownFiles`, `transformPluginSkillFiles`,
-`loadCommandsFromDirectory`, `createPluginCommand`, `getPluginCommands`, `clearPluginCommandCache`,
-`loadSkillsFromDirectory`, `getPluginSkills`, `clearPluginSkillsCache`; and
-`reference/claude-code/src/utils/fsOperations.ts` -> `isDuplicatePath`.
-
-A plugin command is a `PluginSkillCommand` (the run's `SkillRegistry` holds them after its skill
-directories, `loadAllCommands`' order): its name is `<plugin>:<namespace…>:<name>`, its source
-`plugin`, and its prompt (`getPromptForCommand`) is, in upstream's order, the base-directory
-line (skills/ entries only), the argument substitution, `${CLAUDE_PLUGIN_ROOT}` /
-`${CLAUDE_PLUGIN_DATA}`, the plugin's non-sensitive `${user_config.X}` values, the skill
-directory and the session id. The skill-directory and session placeholders are this build's
-`${TDDAGENTS_SKILL_DIR}` / `${TDDAGENTS_SESSION_ID}` (as every skill's, `load_skills_dir.py`); the
-plugin variables keep upstream's names, as the plugin format does (`plugin_options_storage.py`).
-
-Both loaders read `load_all_plugins_cache_only(locations)` (the run's settings) and are
-memoized per `locations` until `clear_plugin_command_cache` / `clear_plugin_skills_cache`
-(`clear_all_plugin_caches` calls both).
-
-Not ported, as for every skill here (`load_skills_dir.py`): `effort`, `shell` and the inline
-shell execution of `` !`cmd` `` blocks (`executeShellCommandsInPrompt`); bare mode (no `--bare`).
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -63,31 +37,21 @@ _SKILL_FILE = re.compile(r"^skill\.md\Z", re.IGNORECASE)
 
 @dataclass(frozen=True)
 class _PluginRef:
-    """`{ path, source }` for `substitutePluginVariables`."""
-
     path: str
     source: str | None
 
 
 @dataclass(frozen=True)
 class PluginSkillCommand(SkillCommand):
-    """A plugin's `prompt` command (`createPluginCommand`), from `commands/`, `skills/` or inline content."""
-
-    #: `pluginInfo.pluginManifest.name`: shown by `formatDescriptionWithSource`.
     plugin_name: str | None = None
-    #: The plugin's directory (`${CLAUDE_PLUGIN_ROOT}`) and id (`${CLAUDE_PLUGIN_DATA}`, its options).
     plugin_path: str = ""
     plugin_source: str = ""
-    #: `pluginManifest.userConfig`: the schema of `${user_config.X}`.
     user_config_schema: Mapping[str, Mapping[str, Any]] | None = None
-    #: The run's settings, where the plugin's saved options are read.
     settings_locations: SettingsLocations | None = None
-    #: Loaded from a `skills/` directory (`config.isSkillMode`).
     is_skill_mode: bool = False
     file_path: str = ""
 
     def prompt_for_command(self, args: str, session_id: str = "") -> str:
-        """`getPromptForCommand` of a plugin command."""
         skill_dir = os.path.dirname(self.file_path)
         content = (
             f"Base directory for this skill: {skill_dir}\n\n{self.markdown_content}"
@@ -106,8 +70,6 @@ class PluginSkillCommand(SkillCommand):
 
 @dataclass(frozen=True)
 class _MarkdownFile:
-    """`PluginMarkdownFile`."""
-
     file_path: str
     base_dir: str
     frontmatter: dict[str, Any]
@@ -115,7 +77,6 @@ class _MarkdownFile:
 
 
 def is_duplicate_path(file_path: str, loaded_paths: set[str]) -> bool:
-    """`isDuplicatePath`: the resolved path already loaded (and recorded otherwise)."""
     resolved = os.path.realpath(file_path)
     if resolved in loaded_paths:
         return True
@@ -124,7 +85,6 @@ def is_duplicate_path(file_path: str, loaded_paths: set[str]) -> bool:
 
 
 def is_skill_file(file_path: str) -> bool:
-    """`isSkillFile`: the file is a `SKILL.md` (any case)."""
     return _SKILL_FILE.search(os.path.basename(file_path)) is not None
 
 
@@ -134,7 +94,6 @@ def _namespace(directory: str, base_dir: str) -> str:
 
 
 def get_command_name_from_file(file_path: str, base_dir: str, plugin_name: str) -> str:
-    """`getCommandNameFromFile`: `<plugin>[:<namespace>]:<name>`; a skill is named after its directory."""
     if is_skill_file(file_path):
         skill_directory = os.path.dirname(file_path)
         namespace = _namespace(os.path.dirname(skill_directory), base_dir)
@@ -152,7 +111,6 @@ def _read_markdown(file_path: str, base_dir: str) -> _MarkdownFile:
 
 
 async def _collect_markdown_files(dir_path: str, base_dir: str, loaded_paths: set[str]) -> list[_MarkdownFile]:
-    """`collectMarkdownFiles`: every `.md` under `dir_path`, a skill directory being a leaf."""
     files: list[_MarkdownFile] = []
 
     async def on_file(full_path: str, _namespace: list[str]) -> None:
@@ -165,7 +123,6 @@ async def _collect_markdown_files(dir_path: str, base_dir: str, loaded_paths: se
 
 
 def transform_plugin_skill_files(files: list[_MarkdownFile]) -> list[_MarkdownFile]:
-    """`transformPluginSkillFiles`: a directory holding a `SKILL.md` contributes that file only."""
     by_dir: dict[str, list[_MarkdownFile]] = {}
     for file in files:
         by_dir.setdefault(os.path.dirname(file.file_path), []).append(file)
@@ -198,7 +155,6 @@ def create_plugin_command(
     is_skill: bool,
     is_skill_mode: bool = False,
 ) -> PluginSkillCommand | None:
-    """`createPluginCommand`: the command, or `None` (logged) when it cannot be built."""
     try:
         frontmatter, content = file.frontmatter, file.content
         validated = coerce_description_to_string(frontmatter.get("description"), command_name)
@@ -239,7 +195,7 @@ def create_plugin_command(
             is_skill_mode=is_skill_mode,
             file_path=file.file_path,
         )
-    except Exception as exc:  # noqa: BLE001 - upstream logs a command it cannot build and skips it
+    except Exception as exc:
         logger.error("Failed to create command from %s: %s", file.file_path, exc)
         return None
 
@@ -247,7 +203,6 @@ def create_plugin_command(
 async def load_commands_from_directory(
     commands_path: str, plugin: LoadedPlugin, locations: SettingsLocations, loaded_paths: set[str]
 ) -> list[PluginSkillCommand]:
-    """`loadCommandsFromDirectory`."""
     files = transform_plugin_skill_files(await _collect_markdown_files(commands_path, commands_path, loaded_paths))
     commands: list[PluginSkillCommand] = []
     for file in files:
@@ -259,7 +214,6 @@ async def load_commands_from_directory(
 
 
 def _apply_metadata(frontmatter: Mapping[str, Any], metadata: Mapping[str, Any]) -> dict[str, Any]:
-    """The `CommandMetadata` overrides on a command's frontmatter."""
     final = dict(frontmatter)
     if metadata.get("description"):
         final["description"] = metadata["description"]
@@ -275,7 +229,6 @@ def _apply_metadata(frontmatter: Mapping[str, Any], metadata: Mapping[str, Any])
 async def _load_command_path(
     command_path: str, plugin: LoadedPlugin, locations: SettingsLocations, loaded_paths: set[str]
 ) -> list[PluginSkillCommand]:
-    """One of the manifest's `commandsPaths`: a directory, or one `.md` file (with its metadata)."""
     try:
         if os.path.isdir(command_path):
             commands = await load_commands_from_directory(command_path, plugin, locations, loaded_paths)
@@ -303,13 +256,12 @@ async def _load_command_path(
             command = create_plugin_command(command_name, file, plugin, locations, False)
             return [command] if command is not None else []
         return []
-    except Exception as exc:  # noqa: BLE001 - one bad path must not stop the plugin's other commands
+    except Exception as exc:
         logger.error("Failed to load commands from plugin %s custom path %s: %s", plugin.name, command_path, exc)
         return []
 
 
 def _inline_commands(plugin: LoadedPlugin, locations: SettingsLocations) -> list[PluginSkillCommand]:
-    """The `commands` metadata entries with inline `content` (no `source` file)."""
     commands: list[PluginSkillCommand] = []
     for name, metadata in (plugin.commands_metadata or {}).items():
         if not metadata.get("content") or metadata.get("source"):
@@ -322,7 +274,7 @@ def _inline_commands(plugin: LoadedPlugin, locations: SettingsLocations) -> list
             command = create_plugin_command(command_name, file, plugin, locations, False)
             if command is not None:
                 commands.append(command)
-        except Exception as exc:  # noqa: BLE001 - one bad entry must not stop the others
+        except Exception as exc:
             logger.error("Failed to load inline content command %s from plugin %s: %s", name, plugin.name, exc)
     return commands
 
@@ -333,7 +285,7 @@ async def _commands_of(plugin: LoadedPlugin, locations: SettingsLocations) -> li
     if plugin.commands_path:
         try:
             commands.extend(await load_commands_from_directory(plugin.commands_path, plugin, locations, loaded_paths))
-        except Exception as exc:  # noqa: BLE001 - upstream logs and goes on
+        except Exception as exc:
             logger.error("Failed to load commands from plugin %s default directory: %s", plugin.name, exc)
     for found in await asyncio.gather(*(
             _load_command_path(p, plugin, locations, loaded_paths) for p in plugin.commands_paths or ())):
@@ -345,7 +297,6 @@ async def _commands_of(plugin: LoadedPlugin, locations: SettingsLocations) -> li
 async def load_skills_from_directory(
     skills_path: str, plugin: LoadedPlugin, locations: SettingsLocations, loaded_paths: set[str]
 ) -> list[PluginSkillCommand]:
-    """`loadSkillsFromDirectory`: `skills_path/SKILL.md` itself, else each `<dir>/SKILL.md` under it."""
     direct = os.path.join(skills_path, "SKILL.md")
     if os.path.isfile(direct):
         if is_duplicate_path(direct, loaded_paths):
@@ -390,7 +341,7 @@ async def _skills_of(plugin: LoadedPlugin, locations: SettingsLocations) -> list
     for path in [*([plugin.skills_path] if plugin.skills_path else []), *(plugin.skills_paths or ())]:
         try:
             skills.extend(await load_skills_from_directory(path, plugin, locations, loaded_paths))
-        except Exception as exc:  # noqa: BLE001 - upstream logs and goes on
+        except Exception as exc:
             logger.error("Failed to load skills from plugin %s path %s: %s", plugin.name, path, exc)
     return skills
 
@@ -399,8 +350,6 @@ Loader = Callable[[LoadedPlugin, SettingsLocations], Coroutine[Any, Any, list[Pl
 
 
 class _Memo:
-    """lodash `memoize` per run's `locations`, cleared by the `clear_*` functions."""
-
     def __init__(self, loader: Loader, label: str) -> None:
         self.loader = loader
         self.label = label
@@ -420,24 +369,19 @@ class _Memo:
         return list(loaded)
 
 
-#: `getPluginCommands`: the enabled plugins' `commands/` entries, custom command paths and inline commands.
 get_plugin_commands = _Memo(_commands_of, "commands")
-#: `getPluginSkills`: the enabled plugins' `skills/` entries and custom skill paths.
 get_plugin_skills = _Memo(_skills_of, "skills")
 
 
 def clear_plugin_command_cache() -> None:
-    """`clearPluginCommandCache`."""
     get_plugin_commands.cache.clear()
 
 
 def clear_plugin_skills_cache() -> None:
-    """`clearPluginSkillsCache`."""
     get_plugin_skills.cache.clear()
 
 
 async def get_all_plugin_commands(locations: SettingsLocations) -> list[PluginSkillCommand]:
-    """`loadAllCommands`' plugin half, in its order: `pluginCommands`, then `pluginSkills`."""
     commands, skills = await asyncio.gather(get_plugin_commands(locations), get_plugin_skills(locations))
     return [*commands, *skills]
 

@@ -1,44 +1,3 @@
-"""
-One run's conversation owner (Phase 6): the `QueryEngine` equivalent.
-
-Ported from `reference/claude-code/src/QueryEngine.ts` -> `QueryEngine.submitMessage`, the
-headless path's wrapper around `query()`. It owns what the loop deliberately does not:
-
-* **The transcript, written before the loop.** The starting messages are recorded before
-  the model is first called, so a run killed mid-request is still resumable from the point
-  its prompt was accepted. After that every whole message the loop yields is recorded on
-  the growing history (`recordTranscript(messages)`): assistant and user messages, the
-  compact boundary, and attachments (which the external build's `isLoggableMessage` drops
-  at the store). A compact boundary restarts the history from itself, as upstream splices
-  `messages` — which is what gives the boundary a null `parentUuid` on disk.
-* **Usage and cost**, read from the run's cost tracker (`cost-tracker.ts`), which the model
-  call feeds per API response.
-* **The result message.** `isResultSuccessful` over the last assistant-or-user message
-  decides `success` versus `error_during_execution`, exactly as upstream; the subtypes for
-  turn, budget and structured-output ceilings do not exist because the ceilings do not.
-  The loop's own `Terminal` reason is carried beside it as `terminal_reason`, because the
-  TDD outcome is decided by the terminal and the ledger, never by the result subtype.
-
-The loop's events pass through unchanged, `Terminated` included; the `ResultMessage` is
-the last thing yielded, as upstream's `result` is.
-
-`submit_message` is upstream's entry point: the prompt goes through `processUserInput`
-(`app/utils/process_user_input/process_user_input.py`) — a typed skill, the user-input
-attachments, the UserPromptSubmit hooks — and a turn that does not query (an unknown command, a
-hook that stopped it) is recorded and answered with a result, never a loop. Every call whose
-permission ends other than `allow` is kept for the result (`permissionDenials`, upstream's
-`wrappedCanUseTool`), in the run's and its workers' calls alike. `interrupt` aborts the turn and
-`get_messages` is the conversation. `ask()` is upstream's one-shot wrapper, used for every turn
-(print.ts): a new engine per prompt over the caller's conversation list (mutated in place), with
-the read-file cache cloned in and handed back after the turn; `set_model` changes the model of
-the turns that follow.
-
-**File history** (`utils/fileHistory.ts`): before the loop, each prompt the user wrote gets a file
-checkpoint (`fileHistoryMakeSnapshot`), which `--rewind-files` and the SDK's `rewind_files` go
-back to. Upstream takes it here for the SDK and in `handlePromptSubmit.ts` for the REPL; the REPL
-here submits through this engine, so this one site covers both.
-"""
-
 from __future__ import annotations
 
 import time
@@ -67,12 +26,8 @@ from app.utils.process_user_input.process_user_input import (
 )
 from app.utils.session_storage import ensure_message_uuid
 
-#: OpenAI's `finish_reason` in upstream's `stop_reason` vocabulary.
 _FINISH_REASONS = {"stop": "end_turn", "tool_calls": "tool_use", "length": "max_tokens"}
 
-#: `SYNTHETIC_MESSAGES`: assistant texts that are bookkeeping, never a result. Upstream's
-#: interrupt/cancel/reject texts are tool results or user messages in this port, so only
-#: the resume sentinel can be an assistant's last text.
 SYNTHETIC_MESSAGES: frozenset[str] = frozenset({NO_RESPONSE_REQUESTED})
 
 _EMPTY_USAGE = {
@@ -89,8 +44,6 @@ class TranscriptRecorder(Protocol):
 
 @dataclass(frozen=True)
 class ResultMessage:
-    """`SDKResultMessage`, the fields a headless run can fill."""
-
     subtype: Literal["success", "error_during_execution", "error_max_turns", "error_max_budget_usd",
                      "error_max_structured_output_retries"]
     is_error: bool
@@ -106,21 +59,16 @@ class ResultMessage:
     uuid: str
     result: str | None = None
     errors: tuple[str, ...] = ()
-    #: `permission_denials`: `{tool_name, tool_use_id, tool_input}` for every call not allowed.
     permission_denials: tuple[dict[str, Any], ...] = ()
-    #: `structured_output`: what `StructuredOutput` returned, under `--json-schema`.
     structured_output: Any = None
     type: Literal["result"] = field(default="result")
 
 
-#: `MAX_STRUCTURED_OUTPUT_RETRIES`'s default (`QueryEngine.ts`).
 DEFAULT_MAX_STRUCTURED_OUTPUT_RETRIES = 5
-#: The enforcement hook's id: one per run, re-registered by each `ask`.
 STRUCTURED_OUTPUT_ENFORCEMENT_ID = "structured-output-enforcement"
 
 
 def max_structured_output_retries() -> int:
-    """`parseInt(process.env.MAX_STRUCTURED_OUTPUT_RETRIES || '5', 10)`."""
     import os
 
     try:
@@ -130,10 +78,6 @@ def max_structured_output_retries() -> int:
 
 
 def register_structured_output_enforcement(context: Any) -> None:
-    """
-    `registerStructuredOutputEnforcement` (`hookHelpers.ts`): a Stop function hook that blocks until
-    `StructuredOutput` succeeded. Registered once per run (upstream adds one per `submitMessage`).
-    """
     from app.utils.hooks.session_hooks import add_function_hook, remove_function_hook
 
     dispatcher = getattr(context, "hook_dispatcher", None)
@@ -147,7 +91,6 @@ def register_structured_output_enforcement(context: Any) -> None:
 
 
 def normalize_stop_reason(message: Any) -> str | None:
-    """The message's stop reason in upstream's vocabulary (`end_turn`, `tool_use`, ...)."""
     meta = getattr(message, "response_metadata", None) or {}
     reason = meta.get("stop_reason")
     if reason:
@@ -159,7 +102,6 @@ def normalize_stop_reason(message: Any) -> str | None:
 
 
 def _last_content_type(message: AIMessage) -> str:
-    """`last(message.message.content)?.type ?? 'none'`, over a LangChain message."""
     if message.tool_calls:
         return "tool_use"
     content = message.content
@@ -170,12 +112,10 @@ def _last_content_type(message: AIMessage) -> str:
     last = content[-1]
     if isinstance(last, dict):
         return str(last.get("type", "none"))
-    # A LangChain content list holds only `str` and `dict` items: a bare string is text.
     return "text"
 
 
 def is_result_successful(message: Message | None, stop_reason: str | None = None) -> bool:
-    """`queryHelpers.ts` -> `isResultSuccessful`."""
     if message is None:
         return False
     if isinstance(message, AIMessage):
@@ -186,7 +126,6 @@ def is_result_successful(message: Message | None, stop_reason: str | None = None
 
 
 def _is_turn_relevant(message: Any) -> bool:
-    """`m.type === 'assistant' || m.type === 'user'` — an attachment is neither."""
     return isinstance(message, (AIMessage, HumanMessage, ToolMessage)) and attachment_of(message) is None
 
 
@@ -202,8 +141,6 @@ def _text_result(message: AIMessage) -> str:
 
 
 class QueryEngine:
-    """One run of the loop with its transcript, usage and result (`QueryEngine`)."""
-
     def __init__(
         self,
         config: RunConfig,
@@ -229,30 +166,19 @@ class QueryEngine:
         self.session_id = session_id
         self.cost_tracker = cost_tracker
         self.persist_session = persist_session
-        #: `QueryEngineConfig.maxTurns` / `maxBudgetUsd`: opt-in (`--max-turns`, `--max-budget-usd`,
-        #: user decision 2026-11-01); `None` is unbounded.
         self.max_turns = max_turns
         self.max_budget_usd = max_budget_usd
-        #: `QueryEngineConfig.jsonSchema`: the structured output the turn must end with.
         self.json_schema = json_schema
         self._now = now
         self._uuid = uuid
         self.terminal: Terminated | None = None
         self.result: ResultMessage | None = None
-        #: Upstream `mutableMessages`: the conversation as recorded, kept across submits so a
-        #: follow-up turn (a task notification, Phase 8) continues it; restarted at a boundary.
         self.mutable_messages: list[Message] = initial_messages if initial_messages is not None else []
-        #: Upstream `readFileState`: what the file tools saw, this engine's own copy.
         self.read_file_state: dict[str, Any] = read_file_cache if read_file_cache is not None else {}
-        #: Upstream `config.userSpecifiedModel`, which `setModel` replaces.
         self.user_specified_model = user_specified_model
-        #: Upstream's `permissionDenials`, kept for the engine's whole life.
         self.permission_denials: list[dict[str, Any]] = []
-        #: The run's `ToolContext` (upstream's config: tools, `canUseTool`, app state, abort).
         self.context = context
-        #: What `processUserInput` made of the last prompt `submit_message` took.
         self.input_result: ProcessUserInputResult | None = None
-        #: A turn is in flight (upstream: an `abortController` exists for it).
         self.running = False
         if context is not None:
             context.record_permission_denial = self._record_denial
@@ -261,37 +187,24 @@ class QueryEngine:
         self.permission_denials.append({"tool_name": tool_name, "tool_use_id": tool_use_id, "tool_input": tool_input})
 
     def interrupt(self, reason: str | None = None) -> None:
-        """
-        `interrupt`: abort the turn in flight. `reason` is the abort signal's (`'interrupt'` for a
-        message submitted while the turn ran, which the REPL and the `'now'` subscriber pass).
-        """
         self.context.cancel.cancel(reason)
 
     def get_messages(self) -> list[Message]:
-        """`getMessages`: the conversation as recorded."""
         return self.mutable_messages
 
     def get_read_file_state(self) -> dict[str, Any]:
-        """`getReadFileState`: the read-file cache as the turn left it."""
         return self.read_file_state
 
     def get_session_id(self) -> str:
-        """`getSessionId`."""
         return self.session_id
 
     def set_model(self, model: str) -> None:
-        """`setModel`: the model the next `submit_message` runs with."""
         self.user_specified_model = model
 
     async def submit_message(
         self, prompt: str, *, prefix: Sequence[Message] = (), user_messages: Sequence[Message] | None = None,
         is_meta: bool = False,
     ) -> AsyncIterator[Any]:
-        """
-        `submitMessage`: `processUserInput` on `prompt` after the conversation (and `prefix`, a
-        first turn's SessionStart output), then the loop when it queries, else a result at once.
-        `user_messages` replace the plain user message (an interrupted turn resumed).
-        """
         from app.tool import CancelToken
         from app.tools.skill_tool.skill_tool import (
             context_with_allowed_tools,
@@ -301,8 +214,6 @@ class QueryEngine:
 
         ctx = self.context
         if ctx.cancel.cancelled:
-            # A fresh abort signal per turn, as upstream creates an `AbortController` per query: the
-            # Esc that ended the last turn must not end this one.
             ctx.cancel = CancelToken()
         start = self._now()
         history = [*self.mutable_messages, *prefix]
@@ -325,13 +236,11 @@ class QueryEngine:
             )
             yield self.result
             return
-        # The prompt is on disk before its snapshot, as upstream records it before the loop.
         self._record(messages)
         if self.persist_session:
             await self._make_file_history_snapshots(result.messages)
         turn_ctx = replace(ctx, messages=tuple(messages), read_file_state=self.read_file_state)
         if self.user_specified_model:
-            # `parseUserSpecifiedModel(userSpecifiedModel)` is the turn's main-loop model.
             turn_ctx = replace(turn_ctx, main_loop_model=parse_user_specified_model(self.user_specified_model))
         turn_ctx = context_with_allowed_tools(turn_ctx, result.allowed_tools)
         if self.json_schema is not None and any(t.name == SYNTHETIC_OUTPUT_TOOL_NAME for t in turn_ctx.tools):
@@ -343,12 +252,6 @@ class QueryEngine:
             yield event
 
     async def _make_file_history_snapshots(self, messages_from_user_input: Sequence[Message]) -> None:
-        """
-        `if (fileHistoryEnabled() && persistSession)`: a file history snapshot for every prompt the
-        user wrote (`selectableUserMessagesFilter`), keyed by the message's transcript uuid, so the
-        files can later be rewound to the state they were in when it was sent. Awaited here, where
-        upstream fires and forgets it, so the snapshot exists before the turn's first edit.
-        """
         ctx = self.context
         bootstrap = ctx.get_app_state().bootstrap
         if not file_history_enabled(bootstrap):
@@ -364,7 +267,6 @@ class QueryEngine:
             self.transcript.record_transcript(messages)
 
     async def submit(self, state: LoopState) -> AsyncIterator[Any]:
-        """`submitMessage`: run the loop from `state`, then yield the result."""
         start = self._now()
         self.mutable_messages = list(state.messages)
         self._record(self.mutable_messages)
@@ -383,7 +285,6 @@ class QueryEngine:
             async for event in events:
                 signal = attachment_of(event) if isinstance(event, BaseMessage) else None
                 if signal is not None and signal.get("type") == "max_turns_reached":
-                    # A signal for the engine, never history: the loop's `Terminated` follows.
                     max_turns_reached = signal
                     continue
                 if signal is not None and signal.get("type") == "structured_output":
@@ -405,7 +306,6 @@ class QueryEngine:
                     self.terminal = event
                 yield event
                 if self.json_schema is not None and isinstance(event, (HumanMessage, ToolMessage)):
-                    # `QueryEngine.ts`: the structured-output retry limit, checked on user messages.
                     calls = count_tool_calls(self.mutable_messages, SYNTHETIC_OUTPUT_TOOL_NAME)
                     retries = max_structured_output_retries()
                     if calls - initial_structured_calls >= retries:
@@ -416,7 +316,6 @@ class QueryEngine:
                         return
                 if budget is not None and self.cost_tracker is not None and (
                         float(self.cost_tracker.total_cost_usd) >= budget):
-                    # `QueryEngine.ts`: the USD budget is checked after every message.
                     self.result = self._ceiling_result(
                         "error_max_budget_usd", start, turn_count, last_stop_reason,
                         f"Reached maximum budget (${budget:g})")
@@ -424,7 +323,6 @@ class QueryEngine:
                     return
         finally:
             self.running = False
-            # A run left mid-flight (the budget) is closed, as abandoning upstream's generator ends it.
             close = getattr(events, "aclose", None)
             if close is not None:
                 await close()
@@ -444,7 +342,6 @@ class QueryEngine:
         start: float, num_turns: int,
         stop_reason: str | None, error: str,
     ) -> ResultMessage:
-        """The `error_max_turns` / `error_max_budget_usd` result (`QueryEngine.ts`)."""
         common = self._common_fields(start, num_turns, stop_reason)
         return ResultMessage(subtype=subtype, is_error=True, errors=(error,), **common)
 
@@ -505,14 +402,6 @@ async def ask(
     max_budget_usd: float | None = None,
     json_schema: Mapping[str, Any] | None = None,
 ) -> AsyncIterator[Any]:
-    """
-    `QueryEngine.ts` -> `ask`: one prompt through a new engine over `mutable_messages` (the
-    caller's conversation, left holding the turn's end), with a clone of the read-file cache
-    handed back through `set_read_file_cache` when the turn ends, however it ends.
-
-    `on_engine` (TDDAgents) receives the turn's engine before it runs, so the caller can reach
-    its state (the REPL's Esc, the 'now' subscriber, the processed input).
-    """
     engine = QueryEngine(
         config, deps, transcript=transcript, session_id=session_id, cost_tracker=cost_tracker, context=context,
         initial_messages=mutable_messages, read_file_cache=dict(get_read_file_cache()),

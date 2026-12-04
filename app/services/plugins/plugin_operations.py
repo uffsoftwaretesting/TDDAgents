@@ -1,23 +1,3 @@
-"""
-The plugin operations (install, uninstall, enable, disable, update) as library functions.
-
-Ported from `reference/claude-code/src/services/plugins/pluginOperations.ts` ->
-`VALID_INSTALLABLE_SCOPES`, `VALID_UPDATE_SCOPES`, `assertInstallableScope`,
-`isInstallableScope`, `getProjectPathForScope`, `isPluginEnabledAtProjectScope`,
-`PluginOperationResult`, `PluginUpdateResult`, `findPluginInSettings`, `findPluginByIdentifier`,
-`resolveDelistedPluginId`, `getPluginInstallationFromV2`, `installPluginOp`, `uninstallPluginOp`,
-`setPluginEnabledOp`, `enablePluginOp`, `disablePluginOp`, `disableAllPluginsOp`,
-`updatePluginOp`, `performPluginUpdate`.
-
-They never print and never exit: each returns a result with its message (the CLI wrappers in
-`plugin_cli_commands.py` print it). Every operation takes the run's (or the CLI's)
-`SettingsLocations`; upstream's `getOriginalCwd()`, the project path of project and local
-installations, is `locations.project_root`.
-
-Divergence: the user-facing hints name this build's command, `python -m app.main plugin …`
-(`PLUGIN_CLI`), instead of `claude plugin …`.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -83,33 +63,26 @@ from app.utils.string_utils import plural
 
 logger = logging.getLogger("TDDOrchestrator.Plugins")
 
-#: `VALID_INSTALLABLE_SCOPES`: `managed` installs only come from managed settings.
 VALID_INSTALLABLE_SCOPES: tuple[InstallableScope, ...] = ("user", "project", "local")
-#: `VALID_UPDATE_SCOPES`: managed plugins can be updated.
 VALID_UPDATE_SCOPES: tuple[PluginScope, ...] = ("user", "project", "local", "managed")
-#: This build's command for the plugin CLI (upstream's `claude plugin`), named in hints.
 PLUGIN_CLI = f"{CLI_COMMAND} plugin"
 _SCOPE_PRECEDENCE: dict[str, int] = {"user": 0, "project": 1, "local": 2}
 
 
 def assert_installable_scope(scope: str) -> None:
-    """`assertInstallableScope`: `ValueError` unless `scope` is user, project or local."""
     if scope not in VALID_INSTALLABLE_SCOPES:
         raise ValueError(f'Invalid scope "{scope}". Must be one of: {", ".join(VALID_INSTALLABLE_SCOPES)}')
 
 
 def is_installable_scope(scope: str) -> bool:
-    """`isInstallableScope`."""
     return scope in VALID_INSTALLABLE_SCOPES
 
 
 def get_project_path_for_scope(scope: str, locations: SettingsLocations) -> str | None:
-    """`getProjectPathForScope`: the project for project and local scopes."""
     return str(locations.project_root) if scope in ("project", "local") else None
 
 
 def is_plugin_enabled_at_project_scope(plugin_id: str, locations: SettingsLocations) -> bool:
-    """`isPluginEnabledAtProjectScope`: `.tddagents/settings.json` enables it (value `true`)."""
     settings = get_settings_for_source(PermissionRuleSource.PROJECT_SETTINGS, locations) or {}
     enabled = settings.get("enabledPlugins")
     return isinstance(enabled, dict) and enabled.get(plugin_id) is True
@@ -117,21 +90,16 @@ def is_plugin_enabled_at_project_scope(plugin_id: str, locations: SettingsLocati
 
 @dataclass(frozen=True)
 class PluginOperationResult:
-    """`PluginOperationResult`."""
-
     success: bool
     message: str
     plugin_id: str | None = None
     plugin_name: str | None = None
     scope: str | None = None
-    #: The plugins declaring this one a dependency (a warning on uninstall / disable).
     reverse_dependents: list[str] | None = None
 
 
 @dataclass(frozen=True)
 class PluginUpdateResult:
-    """`PluginUpdateResult`."""
-
     success: bool
     message: str
     plugin_id: str | None = None
@@ -147,10 +115,6 @@ def _enabled_plugins(source: PermissionRuleSource, locations: SettingsLocations)
 
 
 def find_plugin_in_settings(plugin: str, locations: SettingsLocations) -> tuple[str, InstallableScope] | None:
-    """
-    `findPluginInSettings`: the most specific editable scope (local > project > user) naming the
-    plugin, enabled or not, with its full id. A bare name matches any `<name>@…` key.
-    """
     has_marketplace = "@" in plugin
     search_order: tuple[InstallableScope, ...] = ("local", "project", "user")
     for scope in search_order:
@@ -161,14 +125,11 @@ def find_plugin_in_settings(plugin: str, locations: SettingsLocations) -> tuple[
 
 
 def find_plugin_by_identifier(plugin: str, plugins: Sequence[LoadedPlugin]) -> LoadedPlugin | None:
-    """`findPluginByIdentifier`: by name, or name and marketplace."""
     parsed = parse_plugin_identifier(plugin)
-    # Upstream's second test (same name, marketplace in the source) is implied by the first.
     return next((p for p in plugins if p.name in (plugin, parsed.name)), None)
 
 
 def resolve_delisted_plugin_id(plugin: str) -> tuple[str, str] | None:
-    """`resolveDelistedPluginId`: `(plugin_id, name)` from the installation record, for a delisted plugin."""
     name = parse_plugin_identifier(plugin).name
     installed = load_installed_plugins_v2()["plugins"]
     if installed.get(plugin):
@@ -180,10 +141,6 @@ def resolve_delisted_plugin_id(plugin: str) -> tuple[str, str] | None:
 
 
 def get_plugin_installation_from_v2(plugin_id: str, locations: SettingsLocations) -> tuple[str, str | None]:
-    """
-    `getPluginInstallationFromV2`: `(scope, project_path)` of the most relevant installation —
-    local (this project) > project (this project) > user > the first one; `user` when none.
-    """
     installations = load_installed_plugins_v2()["plugins"].get(plugin_id) or []
     if not installations:
         return "user", None
@@ -197,15 +154,9 @@ def get_plugin_installation_from_v2(plugin_id: str, locations: SettingsLocations
     return installations[0]["scope"], installations[0].get("projectPath")
 
 
-# ── install ───────────────────────────────────────────────────────────────────
-
 async def install_plugin_op(
     plugin: str, scope: InstallableScope = "user", *, locations: SettingsLocations
 ) -> PluginOperationResult:
-    """
-    `installPluginOp` (settings first): find the plugin in the materialized marketplaces, write
-    the setting, then cache and record it (`installResolvedPlugin`).
-    """
     assert_installable_scope(scope)
     parsed = parse_plugin_identifier(plugin)
     found_entry: PluginMarketplaceEntry | None = None
@@ -220,7 +171,7 @@ async def install_plugin_op(
         for name, config in (await load_known_marketplaces_config()).items():
             try:
                 marketplace = await get_marketplace(name)
-            except Exception as exc:  # noqa: BLE001 - upstream logs a marketplace that fails and goes on
+            except Exception as exc:
                 logger.error("Failed to load marketplace %s: %s", name, exc)
                 continue
             entry = next((p for p in marketplace["plugins"] if p["name"] == parsed.name), None)
@@ -253,16 +204,9 @@ def _install_failure_message(result: Any) -> str:
             "organization's policy")
 
 
-# ── uninstall ─────────────────────────────────────────────────────────────────
-
 async def uninstall_plugin_op(
     plugin: str, scope: InstallableScope = "user", delete_data_dir: bool = True, *, locations: SettingsLocations
 ) -> PluginOperationResult:
-    """
-    `uninstallPluginOp`: remove the setting at `scope`, the scope's installation record, and,
-    with the last installation, the cached version (marked orphaned), the stored options and
-    (unless kept) the data directory. Plugins depending on it are named, never blocking.
-    """
     assert_installable_scope(scope)
     loaded = await load_all_plugins(locations)
     all_plugins = [*loaded.enabled, *loaded.disabled]
@@ -312,17 +256,9 @@ async def uninstall_plugin_op(
         plugin_id=plugin_id, plugin_name=plugin_name, scope=scope, reverse_dependents=reverse or None)
 
 
-# ── enable / disable ──────────────────────────────────────────────────────────
-
 async def set_plugin_enabled_op(
     plugin: str, enabled: bool, scope: InstallableScope | None = None, *, locations: SettingsLocations
 ) -> PluginOperationResult:
-    """
-    `setPluginEnabledOp` (settings first): resolve the id and scope from settings (an explicit
-    scope wins; else the most specific scope naming it; else `user` for a full id), refuse a
-    policy-blocked enable, a scope mismatch that is not an override, and a no-op, then write.
-    A built-in plugin is always set at user scope.
-    """
     operation = "enable" if enabled else "disable"
     if is_builtin_plugin_id(plugin):
         error = update_settings_for_source(PermissionRuleSource.USER_SETTINGS, locations, {
@@ -387,19 +323,16 @@ async def set_plugin_enabled_op(
 async def enable_plugin_op(
     plugin: str, scope: InstallableScope | None = None, *, locations: SettingsLocations
 ) -> PluginOperationResult:
-    """`enablePluginOp`."""
     return await set_plugin_enabled_op(plugin, True, scope, locations=locations)
 
 
 async def disable_plugin_op(
     plugin: str, scope: InstallableScope | None = None, *, locations: SettingsLocations
 ) -> PluginOperationResult:
-    """`disablePluginOp`."""
     return await set_plugin_enabled_op(plugin, False, scope, locations=locations)
 
 
 async def disable_all_plugins_op(*, locations: SettingsLocations) -> PluginOperationResult:
-    """`disableAllPluginsOp`: every enabled plugin disabled; the failures listed."""
     enabled_plugins = get_plugin_editable_scopes(locations)
     if not enabled_plugins:
         return PluginOperationResult(True, "No enabled plugins to disable")
@@ -417,13 +350,7 @@ async def disable_all_plugins_op(*, locations: SettingsLocations) -> PluginOpera
     return PluginOperationResult(True, f"Disabled {len(disabled)} {plural(len(disabled), 'plugin')}")
 
 
-# ── update ────────────────────────────────────────────────────────────────────
-
 async def update_plugin_op(plugin: str, scope: str, *, locations: SettingsLocations) -> PluginUpdateResult:
-    """
-    `updatePluginOp`: the installation at `scope` (managed allowed) brought to the marketplace's
-    current version, on disk only (a restart or `/reload-plugins` applies it).
-    """
     parsed = parse_plugin_identifier(plugin)
     plugin_id = f"{parsed.name}@{parsed.marketplace}" if parsed.marketplace else plugin
     info = await get_plugin_by_id(plugin)
@@ -455,11 +382,6 @@ async def perform_plugin_update(
     scope: str,
     project_path: str | None,
 ) -> PluginUpdateResult:
-    """
-    `performPluginUpdate`: fetch the source (a remote one into a temporary copy), compute its
-    version, and unless already current copy it to the versioned cache, record the new path on
-    disk and mark the old version orphaned when nothing references it any more.
-    """
     old_version = installation.get("version")
     git_commit_sha: str | None = None
     cleanup_source = False
@@ -482,7 +404,7 @@ async def perform_plugin_update(
         try:
             manifest = await load_plugin_manifest(os.path.join(source_path, PLUGIN_PACKAGE_DIR, "plugin.json"),
                                                   entry["name"], entry["source"])
-        except Exception:  # noqa: BLE001 - upstream falls back to the other version sources
+        except Exception:
             manifest = None
         new_version = await calculate_plugin_version(plugin_id, entry["source"], manifest, source_path,
                                                      entry.get("version"))

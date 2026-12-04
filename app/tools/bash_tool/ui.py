@@ -1,14 +1,3 @@
-"""
-How a Bash call is named and shown in a permission dialog.
-
-Ported from `reference/claude-code/src/tools/BashTool/UI.tsx` -> `renderToolUseMessage` and
-`BashTool.tsx` -> `userFacingName`, `getToolUseSummary`, `getActivityDescription`. `verbose`
-returns the command unchanged, as the dialog's "always show the full command" asks; the non-
-verbose rendering truncates to `MAX_COMMAND_DISPLAY_LINES` lines and `MAX_COMMAND_DISPLAY_CHARS`
-characters. The sed-edit rendering (`parseSedEditCommand`) and the fullscreen comment label are
-not ported.
-"""
-
 from __future__ import annotations
 
 import json
@@ -18,18 +7,15 @@ from typing import Any
 from app.constants.tool_limits import TOOL_SUMMARY_MAX_LENGTH
 from app.utils.truncate import truncate
 
-#: `UI.tsx` -> `MAX_COMMAND_DISPLAY_LINES` / `MAX_COMMAND_DISPLAY_CHARS`.
 MAX_COMMAND_DISPLAY_LINES = 2
 MAX_COMMAND_DISPLAY_CHARS = 160
 
 
 def user_facing_name(input: dict[str, Any] | None) -> str:
-    """`BashTool.userFacingName`."""
     return "Bash"
 
 
 def render_tool_use_message(input: dict[str, Any], verbose: bool) -> str | None:
-    """`renderToolUseMessage`: the command, whole when `verbose`."""
     command = input.get("command")
     if not command:
         return None
@@ -47,7 +33,6 @@ def render_tool_use_message(input: dict[str, Any], verbose: bool) -> str | None:
 
 
 def get_tool_use_summary(input: dict[str, Any] | None, context: Any = None) -> str | None:
-    """`getToolUseSummary`: the description as given, else the command truncated."""
     if not input or not input.get("command"):
         return None
     description = input.get("description")
@@ -57,7 +42,6 @@ def get_tool_use_summary(input: dict[str, Any] | None, context: Any = None) -> s
 
 
 def get_activity_description(input: dict[str, Any] | None, context: Any = None) -> str | None:
-    """`getActivityDescription`: `Running <description ?? truncated command>`."""
     if not input or not input.get("command"):
         return "Running command"
     description = input.get("description")
@@ -65,12 +49,10 @@ def get_activity_description(input: dict[str, Any] | None, context: Any = None) 
     return f"Running {shown}"
 
 
-#: `BashToolResultMessage`'s `SHELL_CWD_RESET_PATTERN`.
 SHELL_CWD_RESET_PATTERN = re.compile(r"(?:^|\n)(Shell cwd was reset to .+)$")
 
 
 def try_format_json(line: str) -> str:
-    """`tryFormatJson`: a JSON line pretty-printed, unless the round trip would change it."""
     try:
         parsed = json.loads(line)
     except (ValueError, TypeError):
@@ -83,14 +65,12 @@ def try_format_json(line: str) -> str:
 
 
 def try_json_format_content(content: str) -> str:
-    """`tryJsonFormatContent`: each line through `try_format_json`, up to 10 000 characters."""
     if len(content) > 10_000:
         return content
     return "\n".join(try_format_json(line) for line in content.split("\n"))
 
 
 def render_tool_result_message(output: Any, verbose: bool) -> str | None:
-    """`BashToolResultMessage`: stdout, stderr, the cwd-reset warning, or what ran silently."""
     if not isinstance(output, dict):
         return None
     stdout = str(output.get("stdout") or "")

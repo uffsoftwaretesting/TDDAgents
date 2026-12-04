@@ -1,16 +1,3 @@
-"""
-Whether one Bash command runs in the sandbox.
-
-Ported from `reference/claude-code/src/tools/BashTool/shouldUseSandbox.ts` -> `shouldUseSandbox`,
-`containsExcludedCommand`: no when sandboxing is off; no when the call sets `dangerouslyDisableSandbox`
-and the settings allow unsandboxed commands; no for an empty command; no when a subcommand matches one of
-`sandbox.excludedCommands` (a convenience, not a security boundary: each `&&`/`;`/`|` part is checked
-with its leading environment assignments and safe wrappers stripped, to a fixed point, against each
-pattern as a prefix, exact or wildcard rule); yes otherwise.
-
-Not ported: the ant-only dynamic disabled-commands config (`tengu_sandbox_disabled_commands`).
-"""
-
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -26,7 +13,6 @@ from app.utils.permissions.shell_rule_matching import match_wildcard_pattern, pa
 
 
 def _candidates(subcommand: str) -> list[str]:
-    """The subcommand, then every form the two strippings reach from it, until nothing new appears."""
     candidates = [subcommand]
     seen = {subcommand}
     start = 0
@@ -42,12 +28,11 @@ def _candidates(subcommand: str) -> list[str]:
 
 
 def contains_excluded_command(command: str, excluded_commands: list[str]) -> bool:
-    """`containsExcludedCommand`: whether any subcommand matches a `sandbox.excludedCommands` pattern."""
     if not excluded_commands:
         return False
     try:
         subcommands = split_command(command)
-    except Exception:  # noqa: BLE001 - upstream falls back to the whole command when it cannot split it
+    except Exception:
         subcommands = [command]
     for subcommand in subcommands:
         candidates = _candidates(subcommand.strip())
@@ -64,7 +49,6 @@ def contains_excluded_command(command: str, excluded_commands: list[str]) -> boo
 
 
 def should_use_sandbox(input_args: Mapping[str, Any], sandbox: Any) -> bool:
-    """`shouldUseSandbox` against the run's sandbox adapter (`None` is no sandbox)."""
     if sandbox is None or not sandbox.is_sandboxing_enabled():
         return False
     if input_args.get("dangerouslyDisableSandbox") and sandbox.are_unsandboxed_commands_allowed():

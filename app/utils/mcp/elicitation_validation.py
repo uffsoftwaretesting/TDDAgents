@@ -1,23 +1,3 @@
-"""
-Reading and checking what the user types into an MCP elicitation form.
-
-Ported from `reference/claude-code/src/utils/mcp/elicitationValidation.ts` -> `isEnumSchema`,
-`isMultiSelectEnumSchema`, `getMultiSelectValues`, `getMultiSelectLabels`, `getMultiSelectLabel`,
-`getEnumValues`, `getEnumLabels`, `getEnumLabel`, `getZodSchema`, `validateElicitationInput`,
-`getFormatHint`, `isDateTimeSchema`, `validateElicitationInputAsync`.
-
-Upstream validates with zod (`zod/v4`): `getZodSchema` builds a schema per field and
-`safeParse` reports every failing check, joined by `"; "`. Here the same checks are written out,
-with zod's own messages and patterns where upstream relies on them (read at zod 3.25's `v4`
-build): the enum message, the email, date and date-time patterns, `z.coerce.number()` (`Number(text)`:
-blank is 0, hex/octal/binary literals count, infinities do not) and `z.coerce.boolean()`
-(`Boolean(text)`). An integer check that fails stops there, as zod's does. A `uri` is accepted
-when it parses as an absolute URL (`new URL(text)`); WHATWG parsing is approximated (a scheme,
-then a host for the special schemes) and the text is kept as typed, not normalized to `href`.
-
-A schema is the JSON object an MCP server sent (`requestedSchema.properties[<name>]`).
-"""
-
 from __future__ import annotations
 
 import math
@@ -35,14 +15,11 @@ Value = str | int | float | bool
 
 @dataclass(frozen=True, slots=True)
 class ValidationResult:
-    """`ValidationResult`."""
-
     is_valid: bool
     value: Value | None = None
     error: str | None = None
 
 
-#: `STRING_FORMATS`: each format's description and example.
 STRING_FORMATS: dict[str, tuple[str, str]] = {
     "email": ("email address", "user@example.com"),
     "uri": ("URI", "https://example.com"),
@@ -50,33 +27,25 @@ STRING_FORMATS: dict[str, tuple[str, str]] = {
     "date-time": ("date-time", "2024-03-15T14:30:00Z"),
 }
 
-#: zod's `regexes.email`.
 EMAIL_PATTERN = re.compile(
     r"^(?!\.)(?!.*\.\.)([A-Za-z0-9_'+\-\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$")
-#: zod's `dateSource`: a calendar date, leap years included.
 _DATE_SOURCE = (
     r"(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:"
     r"(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))")
 DATE_PATTERN = re.compile(f"^{_DATE_SOURCE}$")
-#: zod's `datetime({ offset: true })`: `Z` or a `±hh:mm` offset, seconds and fractions optional.
 DATE_TIME_PATTERN = re.compile(
     f"^{_DATE_SOURCE}T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-]\\d{{2}}:\\d{{2}})))$")
-#: A URL scheme (`new URL` requires one).
 _SCHEME = re.compile(r"^([A-Za-z][A-Za-z0-9+.\-]*):(.*)$", re.DOTALL)
-#: WHATWG's special schemes, which need a host (`file` excepted).
 _SPECIAL_SCHEMES = frozenset({"http", "https", "ws", "wss", "ftp"})
-#: JavaScript's `Number(text)` for a decimal literal.
 _DECIMAL = re.compile(r"^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$")
 _RADIX = {"0x": 16, "0o": 8, "0b": 2}
 
 
 def is_enum_schema(schema: Schema) -> bool:
-    """`isEnumSchema`: a single-select enum (legacy `enum` or `oneOf`)."""
     return schema.get("type") == "string" and ("enum" in schema or "oneOf" in schema)
 
 
 def is_multi_select_enum_schema(schema: Schema) -> bool:
-    """`isMultiSelectEnumSchema`: `type: "array"` with `items.enum` or `items.anyOf`."""
     items = schema.get("items")
     return schema.get("type") == "array" and isinstance(items, Mapping) and ("enum" in items or "anyOf" in items)
 
@@ -87,7 +56,6 @@ def _items(schema: Schema) -> Mapping[str, Any]:
 
 
 def get_multi_select_values(schema: Schema) -> list[str]:
-    """`getMultiSelectValues`."""
     items = _items(schema)
     if "anyOf" in items:
         return [str(item.get("const")) for item in items["anyOf"]]
@@ -95,7 +63,6 @@ def get_multi_select_values(schema: Schema) -> list[str]:
 
 
 def get_multi_select_labels(schema: Schema) -> list[str]:
-    """`getMultiSelectLabels`."""
     items = _items(schema)
     if "anyOf" in items:
         return [str(item.get("title")) for item in items["anyOf"]]
@@ -103,7 +70,6 @@ def get_multi_select_labels(schema: Schema) -> list[str]:
 
 
 def get_multi_select_label(schema: Schema, value: str) -> str:
-    """`getMultiSelectLabel`: the value's label, else the value."""
     values = get_multi_select_values(schema)
     if value not in values:
         return value
@@ -113,14 +79,12 @@ def get_multi_select_label(schema: Schema, value: str) -> str:
 
 
 def get_enum_values(schema: Schema) -> list[str]:
-    """`getEnumValues`: `oneOf` consts, else `enum`."""
     if "oneOf" in schema:
         return [str(item.get("const")) for item in schema["oneOf"]]
     return [str(value) for value in schema.get("enum", [])]
 
 
 def get_enum_labels(schema: Schema) -> list[str]:
-    """`getEnumLabels`: `oneOf` titles, else `enumNames`, else `enum`."""
     if "oneOf" in schema:
         return [str(item.get("title")) for item in schema["oneOf"]]
     names = schema.get("enumNames")
@@ -128,7 +92,6 @@ def get_enum_labels(schema: Schema) -> list[str]:
 
 
 def get_enum_label(schema: Schema, value: str) -> str:
-    """`getEnumLabel`: the value's label, else the value."""
     values = get_enum_values(schema)
     if value not in values:
         return value
@@ -138,7 +101,6 @@ def get_enum_label(schema: Schema, value: str) -> str:
 
 
 def js_number(text: str) -> float:
-    """`Number(text)`: blank is 0; a non-number is NaN."""
     stripped = text.strip()
     if not stripped:
         return 0.0
@@ -156,17 +118,14 @@ def js_number(text: str) -> float:
 
 
 def format_js_number(n: float) -> str:
-    """`String(n)` for a finite number: integral values without a fraction."""
     return str(int(n)) if float(n).is_integer() else repr(float(n))
 
 
 def _format_num(n: float, is_integer: bool) -> str:
-    """`formatNum`: an integral bound reads `2.0` for a `number` field."""
     return f"{format_js_number(n)}.0" if float(n).is_integer() and not is_integer else format_js_number(n)
 
 
 def _number_value(n: float) -> int | float:
-    """The parsed number as JSON would carry it: integral values as integers."""
     return int(n) if n.is_integer() else n
 
 
@@ -185,7 +144,6 @@ def _range_message(schema: Schema) -> str:
 
 
 def _is_url(text: str) -> bool:
-    """`new URL(text)` succeeds (approximated)."""
     match = _SCHEME.match(text.strip())
     if match is None or any(c.isspace() for c in text.strip()):
         return False
@@ -228,7 +186,6 @@ def _number_issue(n: float, schema: Schema) -> str | None:
 
 
 def validate_elicitation_input(string_value: str, schema: Schema) -> ValidationResult:
-    """`validateElicitationInput`: the typed text as the field's value, or every failed check."""
     kind = schema.get("type")
     if is_enum_schema(schema):
         values = get_enum_values(schema)
@@ -251,7 +208,6 @@ def validate_elicitation_input(string_value: str, schema: Schema) -> ValidationR
 
 
 def get_format_hint(schema: Schema) -> str | None:
-    """`getFormatHint`: a string format's description and example, or a number's range."""
     kind = schema.get("type")
     if kind == "string":
         fmt = schema.get("format")
@@ -273,18 +229,12 @@ def get_format_hint(schema: Schema) -> str | None:
 
 
 def is_date_time_schema(schema: Schema) -> bool:
-    """`isDateTimeSchema`: a `date` or `date-time` string, which natural language may fill."""
     return schema.get("type") == "string" and schema.get("format") in ("date", "date-time")
 
 
 async def validate_elicitation_input_async(
     string_value: str, schema: Schema, query_haiku: QueryHaiku | None = None
 ) -> ValidationResult:
-    """
-    `validateElicitationInputAsync`: the synchronous check; for a date or date-time that fails
-    it and does not look like ISO 8601, the natural-language parse (`query_haiku`, the small fast
-    model), checked again. Without `query_haiku` there is no natural-language parse.
-    """
     result = validate_elicitation_input(string_value, schema)
     if result.is_valid:
         return result

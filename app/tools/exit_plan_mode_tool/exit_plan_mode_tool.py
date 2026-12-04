@@ -1,36 +1,3 @@
-"""
-`ExitPlanMode`: the Analyst presents the plan file for the user's approval.
-
-Ported from `reference/claude-code/src/tools/ExitPlanModeTool/ExitPlanModeV2Tool.ts`
-(`ExitPlanModeV2Tool`: `validateInput`, `checkPermissions`, `requiresUserInteraction`, `call`,
-`mapToolResultToToolResultBlockParam`) and `prompt.ts` (`EXIT_PLAN_MODE_V2_TOOL_PROMPT`, the
-external stub). The plan is read from the session's plan file (`app/utils/plans.py`), not taken
-as a parameter. `checkPermissions` always asks and `requiresUserInteraction` keeps that ask under
-every mode, so the REPL shows the plan with upstream's choices
-(`app/hooks/use_can_use_tool.py`); a run with nobody to ask denies it, as upstream's `-p` does.
-An edit the user made at the approval arrives as `input["plan"]`, is written back to the file,
-and labels the result "Approved Plan (edited by user)".
-
-*TDD addition:* the approved plan's `Implementation Plan` section becomes the session's
-sub-requirements (`app/tdd/plan.py`: `parse_implementation_plan`, `replace_pending` through
-`update_tdd_plan`, which restarts the ledger in RED): the items already done stay done, the
-pending ones are replaced. The result then ends with how development works and the TDD plan
-(`development_approved_prompt`). A plan with no such items is refused before the approval (`validate_input`)
-and at the call, so the model keeps planning.
-
-*TDD addition (2026-11-03):* the plan also declares the project's configuration in its
-`Project Configuration` section (`app/tdd/project_config.py`): the setup and test commands and which
-files are tests. A plan whose section is missing or invalid is refused the same way, with every
-issue listed and the `tdd-project-config` skill named. On approval the configuration is written to
-`.tddagents/project.json` (a protected directory the model cannot edit) and set on `AppState`
-before the sub-requirements are installed, so the first item's test baseline is taken with it.
-
-*Divergences:* no teammates or team-lead approval (`isTeammate`, `isPlanModeRequired`, the mailbox),
-no `allowedPrompts` permission rules (upstream adds them only with the classifier permissions
-on), no auto-mode circuit breaker on restore (plan with auto is not ported), no Ultraplan, and no
-TeamCreate hint.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -59,19 +26,15 @@ EXIT_PLAN_MODE_TOOL_NAME = "ExitPlanMode"
 
 PROMPT_PATH = Path(__file__).with_name("prompt.md")
 
-#: `validateInput` outside plan mode.
 NOT_IN_PLAN_MODE = (
     "You are not in plan mode. This tool is only for exiting plan mode after writing a plan. If your plan was "
     "already approved, continue with implementation."
 )
 
-#: `checkPermissions`' ask.
 EXIT_PLAN_MODE_QUESTION = "Exit plan mode?"
 
-#: `mapToolResultToToolResultBlockParam` for a subagent.
 AGENT_APPROVED = 'User has approved the plan. There is nothing else needed from you now. Please respond with "ok"'
 
-#: `mapToolResultToToolResultBlockParam` for an empty plan.
 EMPTY_PLAN_APPROVED = "User has approved exiting plan mode. You can now proceed."
 
 _ALLOWED_PROMPT_SCHEMA: dict[str, Any] = {
@@ -84,7 +47,6 @@ _ALLOWED_PROMPT_SCHEMA: dict[str, Any] = {
     "required": ["tool", "prompt"],
 }
 
-#: `inputSchema` (a strict object with passthrough): only `allowedPrompts` is the model's.
 EXIT_PLAN_MODE_INPUT_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -99,7 +61,6 @@ EXIT_PLAN_MODE_INPUT_SCHEMA: dict[str, Any] = {
 
 
 def no_sub_requirements_message(file_path: str) -> str:
-    """Why a plan without sub-requirements cannot be approved (the TDD addition)."""
     return (
         f"The plan file at {file_path} has no numbered sub-requirements under a "
         f'"{IMPLEMENTATION_PLAN_HEADING}" heading. TDDAgents runs each numbered item of that section as one '
@@ -108,7 +69,6 @@ def no_sub_requirements_message(file_path: str) -> str:
 
 
 def invalid_project_config_message(file_path: str, issues: tuple[str, ...]) -> str:
-    """Why a plan without a usable project configuration cannot be approved (the TDD addition)."""
     listed = "\n".join(f"- {issue}" for issue in issues)
     return (
         f'The plan file at {file_path} has no usable "## {PROJECT_CONFIG_HEADING}" section:\n{listed}\n'
@@ -119,7 +79,6 @@ def invalid_project_config_message(file_path: str, issues: tuple[str, ...]) -> s
 
 
 def approved_plan_text(plan: str | None, file_path: str, *, is_agent: bool, edited: bool) -> str:
-    """`mapToolResultToToolResultBlockParam` (no teammate, no TeamCreate hint)."""
     if is_agent:
         return AGENT_APPROVED
     if not plan or not plan.strip():
@@ -192,8 +151,6 @@ def build_exit_plan_mode_tool() -> BuiltTool:
             approved_config = config
             if context.workspace is not None:
                 save_project_config(context.workspace, approved_config)
-            # One place applies a configuration (2026-11-08): new test patterns while a sub-requirement
-            # is current take RED's baseline again, and the watcher's echo of this write changes nothing.
             from app.tdd.project_config_watcher import apply_project_config
 
             apply_project_config(context.get_app_state, context.set_app_state, context.workspace, approved_config)

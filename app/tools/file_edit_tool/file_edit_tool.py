@@ -1,14 +1,3 @@
-"""
-Edit: exact string replacement in a file that was read first.
-
-Ported from `reference/claude-code/src/tools/FileEditTool/FileEditTool.ts` -> `FileEditTool`
-(`call`'s `FileEditOutput`, `FileEditTool/types.ts` -> `outputSchema`: `filePath`, `oldString`,
-`newString`, `originalFile`, `structuredPatch`, `userModified`, `replaceAll`, carried as the
-result's `metadata`, its `tool_use_result`); input contract `FileEditInput` (`sdk-tools.d.ts`). Not
-ported: `gitDiff` (remote sessions only). `validateInput` ends with the settings files' check
-(`app/utils/settings/validate_edit_tool.py`).
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -61,12 +50,12 @@ def build_edit_tool() -> BuiltTool:
             return invalid("No changes to make: old_string and new_string are exactly the same.", 1)
         ws = context.workspace
         if ws is None:
-            return VALID  # call() reports the missing workspace
+            return VALID
 
         content = read_text(ws, file_path, context)
         if content is None:
             if old_string == "":
-                return VALID  # empty old_string on a missing file creates it
+                return VALID
             return invalid(f"File does not exist. {FILE_NOT_FOUND_CWD_NOTE}", 4)
         if old_string == "":
             if content.strip() != "":
@@ -89,14 +78,12 @@ def build_edit_tool() -> BuiltTool:
                 f"\nString: {old_string}",
                 9,
             )
-        # Additional validation for the settings files: an edit must not break a valid one.
         locations = settings_locations_for(context.get_app_state().tool_permission_context)
         settings_check = validate_input_for_settings_file_edit(
             file_path, permission_cwd(context), locations, content,
             lambda: content.replace(actual, new_string, -1 if replace_all else 1))
         if settings_check is not None:
             return settings_check
-        # The same check for the project's declared configuration (2026-11-08).
         config_check = validate_input_for_project_config_edit(
             file_path, permission_cwd(context), content,
             lambda: content.replace(actual, new_string, -1 if replace_all else 1))
@@ -114,7 +101,6 @@ def build_edit_tool() -> BuiltTool:
             return NO_WORKSPACE
 
         activate_conditional_skills(context, file_path)
-        # `fileHistoryTrackEdit` before the write: the backup holds the pre-edit content.
         await track_file_history_edit(context, file_path)
         try:
             original = read_text(ws, file_path, context)
@@ -125,12 +111,10 @@ def build_edit_tool() -> BuiltTool:
             actual_new = preserve_quote_style(old_string, actual_old, new_string)
             updated = actual_new if actual_old == "" else apply_edit_to_file(base, actual_old, actual_new, replace_all)
             write_text(ws, file_path, updated, context)
-        except Exception as e:  # noqa: BLE001 - deliberate catch-all (fail-closed / upstream catch)
+        except Exception as e:
             return ToolResult(content=f"Error editing file: {e}", is_error=True)
 
         record_write(context, file_path, updated)
-        # `call`'s `data`: `getPatchForEdit`'s hunks, and `userModified` is `?? false` (no dialog here
-        # edits the proposed change).
         output = {"filePath": file_path, "oldString": actual_old, "newString": new_string, "originalFile": base,
                   "structuredPatch": get_structured_patch_from_contents(base, updated), "userModified": False,
                   "replaceAll": replace_all}

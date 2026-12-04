@@ -1,24 +1,3 @@
-"""
-Read-only command tables for the Bash tool: which commands, with which flags, are safe to
-auto-allow without a permission rule.
-
-Ported from claude-code v2.1.88:
-
-* `src/utils/shell/readOnlyCommandValidation.ts` -> `FlagArgType`, the `GIT_*` flag groups,
-  `GIT_READ_ONLY_COMMANDS`, `ghIsDangerousCallback`, `GH_READ_ONLY_COMMANDS`,
-  `DOCKER_READ_ONLY_COMMANDS`, `RIPGREP_READ_ONLY_COMMANDS`, `PYRIGHT_READ_ONLY_COMMANDS`,
-  `EXTERNAL_READONLY_COMMANDS`, `containsVulnerableUncPath`, `FLAG_PATTERN`,
-  `validateFlagArgument`, `validateFlags`.
-* `src/tools/BashTool/readOnlyValidation.ts` -> `FD_SAFE_FLAGS`, `COMMAND_ALLOWLIST`,
-  `ANT_ONLY_COMMAND_ALLOWLIST` and their callbacks.
-
-The flag tables were converted mechanically from the TypeScript object literals (same keys,
-same values, same order); the `additionalCommandIsDangerousCallback`s are ported by hand,
-one function per entry, named after it. JavaScript regex semantics are kept explicit:
-`$` is written `\\Z` (JS `$` without the `m` flag never matches before a trailing newline)
-and `\\s` is the JS whitespace class.
-"""
-
 from __future__ import annotations
 
 import re
@@ -30,15 +9,12 @@ from typing import Any, Literal
 FlagArgType = Literal["none", "number", "string", "char", "{}", "EOF"]
 DangerCallback = Callable[[str, list[str]], bool]
 
-#: JS `\s` (ECMAScript WhiteSpace + LineTerminator).
 JS_WS = "\t\n\x0b\x0c\r    -     　﻿"
 _S = "[" + JS_WS + "]"
 
 
 @dataclass(frozen=True, slots=True)
 class CommandConfig:
-    """`ExternalCommandConfig` / `CommandConfig`."""
-
     safe_flags: Mapping[str, str]
     regex: re.Pattern[str] | None = None
     callback: DangerCallback | None = None
@@ -46,14 +22,10 @@ class CommandConfig:
 
 
 def get_platform() -> str:
-    """`getPlatform()` reduced to what the read-only checks ask: 'windows' or not."""
     return "windows" if sys.platform.startswith("win") else sys.platform
 
 
-# ── callbacks (readOnlyCommandValidation.ts) ─────────────────────────────────
-
 def _cb_git_reflog(_raw: str, args: list[str]) -> bool:
-    """Only the read-only `show` (or no) subcommand; expire/delete/exists write .git/logs."""
     for token in args:
         if not token or token.startswith("-"):
             continue
@@ -73,7 +45,6 @@ def _cb_git_remote(_raw: str, args: list[str]) -> bool:
 
 
 def _cb_git_tag(_raw: str, args: list[str]) -> bool:
-    """A positional without `--list`/`-l` creates a tag."""
     flags_with_args = {
         "--contains", "--no-contains", "--merged", "--no-merged", "--points-at", "--sort", "--format", "-n",
     }
@@ -108,7 +79,6 @@ def _cb_git_tag(_raw: str, args: list[str]) -> bool:
 
 
 def _cb_git_branch(_raw: str, args: list[str]) -> bool:
-    """A positional without `--list`/`-l` or a filtering flag creates a branch."""
     flags_with_args = {"--contains", "--no-contains", "--points-at", "--sort"}
     flags_with_optional_args = {"--merged", "--no-merged"}
     i = 0
@@ -147,7 +117,6 @@ def _cb_git_branch(_raw: str, args: list[str]) -> bool:
 
 
 def gh_is_dangerous_callback(_raw: str, args: list[str]) -> bool:
-    """`ghIsDangerousCallback`: no URLs, `user@host`, or `HOST/OWNER/REPO` targets."""
     for token in args:
         if not token:
             continue
@@ -174,8 +143,6 @@ def _cb_pyright(_raw: str, args: list[str]) -> bool:
     return any(t in ("--watch", "-w") for t in args)
 
 
-# ── callbacks (readOnlyValidation.ts) ────────────────────────────────────────
-
 def _cb_sed(raw: str, _args: list[str]) -> bool:
     from app.tools.bash_tool.sed_validation import (
         sed_command_is_allowed_by_allowlist,
@@ -185,12 +152,10 @@ def _cb_sed(raw: str, _args: list[str]) -> bool:
 
 
 def _cb_ps(_raw: str, args: list[str]) -> bool:
-    """BSD-style `e` (environment of every process) in a bare-letter argument."""
     return any(not a.startswith("-") and re.fullmatch(r"[a-zA-Z]*e[a-zA-Z]*", a) is not None for a in args)
 
 
 def _cb_date(_raw: str, args: list[str]) -> bool:
-    """A positional that is not a `+FORMAT` would set the system date."""
     flags_with_args = {"-d", "--date", "-r", "--reference", "--iso-8601", "--rfc-3339"}
     i = 0
     while i < len(args):
@@ -255,8 +220,6 @@ REGEXES: dict[str, re.Pattern[str]] = {
     "hostname": re.compile("^hostname(?:" + _S + "+(?:-[a-zA-Z]|--[a-zA-Z-]+))*" + _S + r"*\Z"),
 }
 
-
-# ── tables (converted) ───────────────────────────────────────────────────────
 
 GIT_REF_SELECTION_FLAGS: dict[str, Any] = {
   "--all": "none",
@@ -2160,8 +2123,6 @@ _ANT_ONLY_COMMAND_ALLOWLIST: dict[str, Any] = {
 }
 
 
-# ── assembled configs ────────────────────────────────────────────────────────
-
 def _configs(raw: Mapping[str, Any]) -> dict[str, CommandConfig]:
     return {
         name: CommandConfig(
@@ -2177,15 +2138,12 @@ def _configs(raw: Mapping[str, Any]) -> dict[str, CommandConfig]:
 COMMAND_ALLOWLIST: dict[str, CommandConfig] = _configs(_COMMAND_ALLOWLIST)
 ANT_ONLY_COMMAND_ALLOWLIST: dict[str, CommandConfig] = _configs(_ANT_ONLY_COMMAND_ALLOWLIST)
 
-#: `EXTERNAL_READONLY_COMMANDS`.
 EXTERNAL_READONLY_COMMANDS: tuple[str, ...] = ("docker ps", "docker images")
 
-#: `SAFE_TARGET_COMMANDS_FOR_XARGS`: no flag of these can write, execute or reach the network.
 SAFE_TARGET_COMMANDS_FOR_XARGS: tuple[str, ...] = ("echo", "printf", "wc", "grep", "head", "tail")
 
 
 def get_command_allowlist(env: Mapping[str, str] | None = None) -> dict[str, CommandConfig]:
-    """`getCommandAllowlist`: no xargs on Windows; the ant-only entries for `USER_TYPE=ant`."""
     import os
 
     source = os.environ if env is None else env
@@ -2197,8 +2155,6 @@ def get_command_allowlist(env: Mapping[str, str] | None = None) -> dict[str, Com
     return allowlist
 
 
-# ── UNC paths ────────────────────────────────────────────────────────────────
-
 _UNC_BACKSLASH = re.compile(r"\\\\[^" + JS_WS + r"\\/]+(?:@(?:\d+|ssl))?(?:[\\/]|\Z|" + _S + ")", re.IGNORECASE)
 _UNC_FORWARD = re.compile(r"(?<!:)//[^" + JS_WS + r"\\/]+(?:@(?:\d+|ssl))?(?:[\\/]|\Z|" + _S + ")", re.IGNORECASE)
 _UNC_MIXED = re.compile(r"/\\{2,}[^" + JS_WS + r"\\/]")
@@ -2206,7 +2162,6 @@ _UNC_REVERSE_MIXED = re.compile(r"\\{2,}/[^" + JS_WS + r"\\/]")
 
 
 def contains_vulnerable_unc_path(path_or_command: str) -> bool:
-    """`containsVulnerableUncPath`: Windows only; UNC/WebDAV forms that leak credentials."""
     if get_platform() != "windows":
         return False
     s = path_or_command
@@ -2223,13 +2178,10 @@ def contains_vulnerable_unc_path(path_or_command: str) -> bool:
     return bool(re.match(r"\\\\(\[[\da-fA-F:]+\])[\\/]", s) or re.match(r"//(\[[\da-fA-F:]+\])[\\/]", s))
 
 
-# ── flag validation ──────────────────────────────────────────────────────────
-
 FLAG_PATTERN = re.compile(r"-[a-zA-Z0-9_-]")
 
 
 def validate_flag_argument(value: str, arg_type: str) -> bool:
-    """`validateFlagArgument`."""
     if arg_type == "number":
         return re.fullmatch(r"[0-9]+", value) is not None
     if arg_type == "string":
@@ -2255,7 +2207,6 @@ def validate_flags(
     command_name: str | None = None,
     xargs_target_commands: tuple[str, ...] | None = None,
 ) -> bool:
-    """`validateFlags`: every flag after the command words must be a known safe flag."""
     i = start_index
     while i < len(tokens):
         token = tokens[i]
@@ -2299,7 +2250,7 @@ def validate_flags(
                     if validate_flag_argument(potential_value, attached_type):
                         i += 1
                         continue
-                    return False  # pragma: no cover - a digit run is always a valid number/string
+                    return False
             if not flag.startswith("--") and len(flag) > 2:
                 for ch in flag[1:]:
                     bundled = config.safe_flags.get("-" + ch)

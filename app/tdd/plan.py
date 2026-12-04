@@ -1,23 +1,3 @@
-"""
-The session's TDD plan: the sub-requirements the Planner produced, as state the user and the
-model can change while the work goes on (Phase 11).
-
-A sub-requirement is `pending` until its own Red -> Green -> Refactor cycle has been observed, then
-`done`. The current item is the first one that is not done, so the order of the list *is* the
-order of the work. Two rules carry the TDD guarantee and are enforced here, not by callers:
-
-* **Nothing marks an item done except an observed cycle.** `complete_current` is the only
-  transition to `done`, and it refuses unless the phase ledger shows the whole cycle. The
-  plan tool, `/plan` and the planner can add, reword, remove or reorder items; none of them
-  can declare one finished.
-* **Changing a done item reopens it** (user decision 2026-10-27). Its new text needs a fresh
-  cycle; the code written for the old text stays in the workspace.
-
-The plan is persisted beside the session transcript, in `<session dir>/tdd-plan.json`, so a
-resumed session knows which items are done. The ledger is never persisted: a resumed
-session's current item starts in RED again.
-"""
-
 from __future__ import annotations
 
 import json
@@ -40,7 +20,7 @@ PLAN_FILE_NAME = "tdd-plan.json"
 
 
 class PlanError(ValueError):
-    """A plan operation that cannot apply (unknown item, empty text, an unobserved cycle)."""
+    ...
 
 
 class ItemStatus(StrEnum):
@@ -53,15 +33,11 @@ class PlanItem:
     id: str
     text: str
     status: ItemStatus = ItemStatus.PENDING
-    #: The ledger that completed it (`complete_current`): the observed cycle, for the events log.
-    #: In memory only; the sidecar keeps id, text and status.
     completed_by: PhaseLedger | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True)
 class TddPlan:
-    """An ordered, immutable list of sub-requirements; every operation returns a new plan."""
-
     items: tuple[PlanItem, ...] = ()
 
     @classmethod
@@ -73,12 +49,10 @@ class TddPlan:
 
     @property
     def current(self) -> PlanItem | None:
-        """The first item that is not done: the one the work is on."""
         return next((item for item in self.items if item.status != ItemStatus.DONE), None)
 
     @property
     def is_complete(self) -> bool:
-        """Every item has an observed cycle. An empty plan has nothing left to do."""
         return self.current is None
 
     @property
@@ -99,14 +73,12 @@ class TddPlan:
         return self.items.index(self.get(item_id))
 
     def add(self, text: str, position: int | None = None) -> TddPlan:
-        """A new pending item, at `position` (1-based) or at the end."""
         item = PlanItem(id=self._next_id(), text=_clean(text))
         items = list(self.items)
         items.insert(len(items) if position is None else _slot(position, len(items) + 1), item)
         return replace(self, items=tuple(items))
 
     def edit(self, item_id: str, text: str) -> TddPlan:
-        """New text for an item. A done item is reopened: the new text needs its own cycle."""
         index = self._index(item_id)
         items = list(self.items)
         items[index] = PlanItem(id=item_id, text=_clean(text), status=ItemStatus.PENDING)
@@ -117,7 +89,6 @@ class TddPlan:
         return replace(self, items=self.items[:index] + self.items[index + 1:])
 
     def move(self, item_id: str, position: int) -> TddPlan:
-        """Move an item to `position` (1-based) in the list."""
         index = self._index(item_id)
         items = list(self.items)
         item = items.pop(index)
@@ -125,17 +96,12 @@ class TddPlan:
         return replace(self, items=tuple(items))
 
     def replace_pending(self, texts: list[str] | tuple[str, ...]) -> TddPlan:
-        """
-        A re-scoped plan (`/requirements`): the done items stay done, in order, and every item
-        not yet done is replaced by `texts`, with fresh ids.
-        """
         plan = replace(self, items=tuple(item for item in self.items if item.status == ItemStatus.DONE))
         for text in texts:
             plan = plan.add(text)
         return plan
 
     def complete_current(self, ledger: PhaseLedger) -> TddPlan:
-        """Mark the current item done; only an observed Red -> Green -> Refactor cycle allows it."""
         current = self.current
         if current is None:
             raise PlanError("Every sub-requirement is already done.")
@@ -174,12 +140,10 @@ def _clean(text: str) -> str:
 
 
 def _slot(position: int, size: int) -> int:
-    """A 1-based position, clamped to the list, as a 0-based insert index."""
     return min(max(position, 1), size) - 1
 
 
 def render_plan(plan: TddPlan) -> str:
-    """The plan as the user and the model see it: `✔` done, `▶` current, `·` still to do."""
     if not plan.items:
         return "(no sub-requirements)"
     current = plan.current
@@ -190,7 +154,6 @@ def render_plan(plan: TddPlan) -> str:
     return "\n".join(lines)
 
 
-#: The plan-file section whose numbered items become the sub-requirements (plan mode, the Analyst).
 IMPLEMENTATION_PLAN_HEADING = "Implementation Plan"
 
 _HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
@@ -198,12 +161,6 @@ _NUMBERED = re.compile(r"^(\s*)\d+[.)]\s+(.*\S)\s*$")
 
 
 def parse_implementation_plan(plan_text: str) -> list[str]:
-    """
-    The sub-requirements of an approved plan file: the top-level numbered items of its
-    `Implementation Plan` section (any heading level, any case), up to the next heading of the
-    same or a higher level. Lines under an item (wrapped text, nested bullets) join its text; a
-    deeper heading inside the section closes the open item without joining it.
-    """
     lines = plan_text.splitlines()
     start, level = None, 0
     for index, line in enumerate(lines):
@@ -233,16 +190,12 @@ def parse_implementation_plan(plan_text: str) -> list[str]:
     return [" ".join(part for part in item if part) for item in items]
 
 
-#: The plan-file section holding the project's configuration (`app/tdd/project_config.py`), as one
-#: fenced `json` block. The user approves it with the plan.
 PROJECT_CONFIG_HEADING = "Project Configuration"
 
 _FENCE = re.compile(r"^\s*(`{3,}|~{3,})\s*([\w+-]*)")
 
 
 def _section(lines: list[str], title: str) -> list[str] | None:
-    """The lines under the first heading named `title` (any level, any case), up to the next heading of
-    the same or a higher level; fenced lines are never headings. `None` when there is no such heading."""
     start, level = None, 0
     fence: str | None = None
     for index, line in enumerate(lines):
@@ -261,7 +214,6 @@ def _section(lines: list[str], title: str) -> list[str] | None:
 
 
 def _json_blocks(lines: list[str]) -> list[str]:
-    """The bodies of the fenced blocks whose info string is `json`."""
     blocks: list[str] = []
     fence: str | None = None
     body: list[str] = []
@@ -282,10 +234,6 @@ def _json_blocks(lines: list[str]) -> list[str]:
 
 
 def parse_project_configuration(plan_text: str) -> tuple[ProjectConfig | None, tuple[str, ...]]:
-    """
-    The project configuration a plan file declares: the one fenced `json` block of its
-    `Project Configuration` section, and every issue that keeps it from being used.
-    """
     section = _section(plan_text.splitlines(), PROJECT_CONFIG_HEADING)
     if section is None:
         return None, (f'the plan has no "## {PROJECT_CONFIG_HEADING}" section',)
@@ -298,7 +246,6 @@ def parse_project_configuration(plan_text: str) -> tuple[ProjectConfig | None, t
 
 
 def plan_path(session_id: str, cwd: str | Path) -> Path:
-    """`<project dir>/<session id>/tdd-plan.json`, beside the session's other files."""
     return get_project_dir(cwd) / session_id / PLAN_FILE_NAME
 
 
@@ -308,7 +255,6 @@ def save_plan(path: Path, plan: TddPlan) -> None:
 
 
 def load_plan(path: Path) -> TddPlan | None:
-    """The saved plan, or `None` when there is none. A corrupt file is logged and ignored."""
     try:
         return TddPlan.from_dict(json.loads(path.read_text(encoding="utf-8")))
     except FileNotFoundError:
@@ -319,16 +265,6 @@ def load_plan(path: Path) -> TddPlan | None:
 
 
 def update_tdd_plan(context: Any, change: Callable[[TddPlan], TddPlan]) -> TddPlan:
-    """
-    Apply `change` to the session's plan in app state and save it (`ToolContext.tdd_plan_path`).
-
-    The change is computed from the current plan first, so a refused operation (`PlanError`)
-    leaves both the state and the file untouched. When the change moves the work to another
-    sub-requirement — the current one done, removed, moved, reworded or replaced — the TDD
-    ledger restarts in RED: what it observed belonged to the old item, and each item is done
-    only by its own Red -> Green -> Refactor cycle. The new item's tests are fingerprinted as
-    its baseline (Phase 12). Like phase-on-spawn, the restart can only erase evidence.
-    """
     app_state = context.get_app_state()
     updated = change(app_state.tdd_plan)
     if updated.current != app_state.tdd_plan.current:

@@ -1,17 +1,3 @@
-"""
-`UpdatePlan`: the model's way to change the session's TDD plan (Phase 11, TDDAgents).
-
-Modelled on `TodoWrite` (`app/tools/todo_write_tool/todo_write_tool.py`) for the state write,
-and on upstream's `ExitPlanModeV2Tool` (`reference/claude-code/src/tools/ExitPlanModeTool/
-ExitPlanModeV2Tool.ts`) for the approval: `checkPermissions` returns an 'ask' carrying the
-change, and `requiresUserInteraction` keeps that ask even under `bypassPermissions`. An
-interactive session shows it to the user; a headless one denies it, so a run with nobody to
-approve cannot rewrite its own plan (user decision 2026-10-27).
-
-There is no operation that marks an item done: only `complete_current`, driven by the
-ledger, does that (`app/tdd/plan_advance.py`).
-"""
-
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
@@ -62,7 +48,6 @@ def _required(operation: Mapping[str, Any], key: str) -> Any:
 
 
 def apply_operations(plan: TddPlan, operations: Sequence[Mapping[str, Any]]) -> TddPlan:
-    """The plan after `operations`, in order; a `PlanError` if any of them cannot apply."""
     for operation in operations:
         op = operation.get("op")
         if op == "add":
@@ -79,7 +64,6 @@ def apply_operations(plan: TddPlan, operations: Sequence[Mapping[str, Any]]) -> 
 
 
 def describe_change(before: TddPlan, after: TddPlan, reason: str | None = None) -> str:
-    """What the user approves: the plan before and after, and why."""
     parts = ["Update the TDD plan?"]
     if reason:
         parts.append(f"Reason: {reason}")

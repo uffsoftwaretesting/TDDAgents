@@ -1,11 +1,3 @@
-"""
-The terminal TDDAgents runs in.
-
-Ported from `reference/claude-code/src/utils/env.ts` -> `detectTerminal` (the `env.terminal` the notifier and
-`osc` read). The IDE detections (Cursor, Windsurf, JetBrains bundle ids, Visual Studio) are kept in their
-upstream order; the macOS-only and ant-only branches are not ported.
-"""
-
 from __future__ import annotations
 
 import os
@@ -13,7 +5,6 @@ from collections.abc import Mapping
 
 
 def detect_terminal(environ: Mapping[str, str] | None = None) -> str | None:
-    """`detectTerminal`: the terminal's name from the environment, `None` when nothing says."""
     env = os.environ if environ is None else environ
     if env.get("CURSOR_TRACE_ID"):
         return "cursor"

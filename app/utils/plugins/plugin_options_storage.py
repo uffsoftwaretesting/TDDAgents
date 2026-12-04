@@ -1,29 +1,3 @@
-"""
-Plugin option storage and the `${...}` substitutions plugins use.
-
-Ported from `reference/claude-code/src/utils/plugins/pluginOptionsStorage.ts` -> `PluginOptionValues`,
-`PluginOptionSchema`, `getPluginStorageId`, `loadPluginOptions` (memoized), `clearPluginOptionsCache`,
-`savePluginOptions`, `deletePluginOptions`, `getUnconfiguredOptions`, `substitutePluginVariables`,
-`substituteUserConfigVariables`, `substituteUserConfigInContent`.
-
-Options a plugin declares in `manifest.userConfig` are stored split by `sensitive`: sensitive
-values in secure storage (`pluginSecrets[pluginId]`), the rest in user settings
-(`pluginConfigs[pluginId].options`). Loading merges both, secure storage winning.
-
-`${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}` and `${user_config.KEY}` are part of the plugin
-format plugins are written against, so they are kept verbatim (no product substitution).
-
-`locations` names the run's settings sources (upstream reads its process-wide settings), so the
-load memo is keyed by plugin id and `locations` (upstream's, by plugin id, serves its one settings
-set): `clear_plugin_options_cache` empties it (a save or delete does so itself). A stored `null`
-is a value, not an absent key, as upstream's `undefined` checks.
-
-Divergence: upstream's `savePluginOptions` writes the whole *merged* settings object into user
-settings (its own TODO notes this can leak project-scope keys into `~/.claude/settings.json`);
-here only the `pluginConfigs[pluginId].options` patch is written, which leaves the same
-`pluginConfigs` result without copying other sources' keys into the user file.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -46,9 +20,7 @@ from app.utils.settings.settings import SettingsLocations, get_initial_settings
 
 logger = logging.getLogger("TDDOrchestrator.Plugins")
 
-#: `PluginOptionValues`.
 PluginOptionValues: TypeAlias = UserConfigValues
-#: `PluginOptionSchema`.
 PluginOptionSchema: TypeAlias = UserConfigSchema
 
 _load_cache: dict[tuple[str, SettingsLocations], PluginOptionValues] = {}
@@ -59,8 +31,6 @@ _USER_CONFIG = re.compile(r"\$\{user_config\.([^}]+)\}")
 
 
 class PluginPathLike(Protocol):
-    """`{ path: string; source?: string }`: a `LoadedPlugin`, or a skill root without a plugin."""
-
     @property
     def path(self) -> str: ...
 
@@ -69,7 +39,6 @@ class PluginPathLike(Protocol):
 
 
 def get_plugin_storage_id(plugin: LoadedPlugin) -> str:
-    """`getPluginStorageId`: the key in `pluginConfigs` and `pluginSecrets` (`name@marketplace`)."""
     return plugin.source
 
 
@@ -91,7 +60,6 @@ def _stored_secrets(data: Mapping[str, Any] | None, plugin_id: str) -> dict[str,
 
 
 def load_plugin_options(plugin_id: str, locations: SettingsLocations) -> PluginOptionValues:
-    """`loadPluginOptions`: settings options merged with secure-storage secrets (secrets win); memoized."""
     cached = _load_cache.get((plugin_id, locations))
     if cached is not None:
         return cached
@@ -103,12 +71,10 @@ def load_plugin_options(plugin_id: str, locations: SettingsLocations) -> PluginO
 
 
 def clear_plugin_options_cache() -> None:
-    """`clearPluginOptionsCache`."""
     _load_cache.clear()
 
 
 def _js_string(value: Any) -> str:
-    """JavaScript's `String(value)` for the option value types."""
     if value is None:
         return "null"
     if isinstance(value, bool):
@@ -126,11 +92,6 @@ def save_plugin_options(
     schema: Mapping[str, Mapping[str, Any]],
     locations: SettingsLocations,
 ) -> None:
-    """
-    `savePluginOptions`: sensitive values to secure storage first (a failure raises before
-    settings are touched), then the rest to user settings. Keys saved to one store are scrubbed
-    from the other.
-    """
     non_sensitive: dict[str, Any] = {}
     sensitive: dict[str, str] = {}
     for key, value in values.items():
@@ -177,11 +138,6 @@ def save_plugin_options(
 
 
 def delete_plugin_options(plugin_id: str, locations: SettingsLocations) -> None:
-    """
-    `deletePluginOptions`: drop `pluginConfigs[pluginId]` from user settings and the plugin's
-    secrets (including the per-server `pluginId/server` keys). Best-effort: failures are logged.
-    """
-    # A JS object, even `{}`, is truthy: only an absent, null or falsy scalar entry is skipped.
     entry = _plugin_configs(get_initial_settings(locations)).get(plugin_id)
     if isinstance(entry, dict) or entry:
         error = update_settings_for_source(
@@ -197,7 +153,6 @@ def delete_plugin_options(plugin_id: str, locations: SettingsLocations) -> None:
         prefix = f"{plugin_id}/"
         surviving = {k: v for k, v in secrets.items() if k != plugin_id and not k.startswith(prefix)}
         if len(surviving) != len(secrets):
-            # `pluginSecrets: undefined` when none survive: the key is dropped from the document.
             updated = {k: v for k, v in existing.items() if k != "pluginSecrets"}
             if surviving:
                 updated["pluginSecrets"] = surviving
@@ -209,7 +164,6 @@ def delete_plugin_options(plugin_id: str, locations: SettingsLocations) -> None:
 
 
 def get_unconfigured_options(plugin: LoadedPlugin, locations: SettingsLocations) -> PluginOptionSchema:
-    """`getUnconfiguredOptions`: the `userConfig` fields whose saved values fail validation."""
     manifest_schema = plugin.manifest.get("userConfig")
     if not manifest_schema:
         return {}
@@ -229,11 +183,6 @@ def _normalize(path: str) -> str:
 
 
 def substitute_plugin_variables(value: str, plugin: PluginPathLike) -> str:
-    """
-    `substitutePluginVariables`: `${CLAUDE_PLUGIN_ROOT}` -> the plugin path; `${CLAUDE_PLUGIN_DATA}`
-    -> its data directory (created only when referenced). Without a `source`, the data reference
-    stays literal.
-    """
     plugin_path = plugin.path
     out = _PLUGIN_ROOT.sub(lambda _m: _normalize(plugin_path), value)
     if plugin.source:
@@ -243,8 +192,6 @@ def substitute_plugin_variables(value: str, plugin: PluginPathLike) -> str:
 
 
 def substitute_user_config_variables(value: str, user_config: Mapping[str, Any]) -> str:
-    """`substituteUserConfigVariables`: `${user_config.KEY}` -> the value; a missing key raises."""
-
     def replace(match: re.Match[str]) -> str:
         key = match.group(1)
         if key not in user_config:
@@ -260,11 +207,6 @@ def substitute_user_config_variables(value: str, user_config: Mapping[str, Any])
 def substitute_user_config_in_content(
     content: str, options: Mapping[str, Any], schema: Mapping[str, Mapping[str, Any]]
 ) -> str:
-    """
-    `substituteUserConfigInContent`: the prose variant. Sensitive keys become a placeholder (no
-    secrets in the model's context); unknown keys stay literal.
-    """
-
     def replace(match: re.Match[str]) -> str:
         key = match.group(1)
         if (schema.get(key) or {}).get("sensitive") is True:

@@ -1,10 +1,3 @@
-"""
-How a Grep call is named and shown.
-
-Ported from `reference/claude-code/src/tools/GrepTool/UI.tsx` -> `renderToolUseMessage` and
-`getToolUseSummary` and `GrepTool.ts` -> `userFacingName`, `getActivityDescription`.
-"""
-
 from __future__ import annotations
 
 from typing import Any
@@ -19,7 +12,6 @@ def user_facing_name(input: dict[str, Any] | None) -> str:
 
 
 def render_tool_use_message(input: dict[str, Any], verbose: bool, context: Any = None) -> str | None:
-    """`renderToolUseMessage`: the pattern, and the path (its display path unless `verbose`)."""
     pattern = input.get("pattern")
     if not pattern:
         return None
@@ -31,21 +23,18 @@ def render_tool_use_message(input: dict[str, Any], verbose: bool, context: Any =
 
 
 def get_tool_use_summary(input: dict[str, Any] | None, context: Any = None) -> str | None:
-    """`getToolUseSummary`: the pattern, truncated to `TOOL_SUMMARY_MAX_LENGTH` columns."""
     if not input or not input.get("pattern"):
         return None
     return truncate(str(input["pattern"]), TOOL_SUMMARY_MAX_LENGTH)
 
 
 def get_activity_description(input: dict[str, Any] | None, context: Any = None) -> str | None:
-    """`getActivityDescription`."""
     summary = get_tool_use_summary(input, context)
     return f"Searching for {summary}" if summary else "Searching"
 
 
 def search_result_summary(count: int, count_label: str, content: str | None, verbose: bool,
                           secondary_count: int | None = None, secondary_label: str | None = None) -> str:
-    """`SearchResultSummary`: `Found N files` (`across M files`), then the content when verbose."""
     label = count_label if count == 0 or count > 1 else count_label[:-1]
     text = f"Found {count} {label}"
     if secondary_count is not None and secondary_label:
@@ -57,7 +46,6 @@ def search_result_summary(count: int, count_label: str, content: str | None, ver
 
 
 def render_tool_result_message(output: Any, verbose: bool) -> str | None:
-    """`renderToolResultMessage` (Glob reuses it): the count found, by output mode."""
     if not isinstance(output, dict):
         return None
     mode = output.get("mode") or "files_with_matches"

@@ -1,13 +1,3 @@
-"""
-Read git state straight from `.git/` without running git.
-
-Ported from `reference/claude-code/src/utils/git/gitFilesystem.ts` -> `resolveGitDir`, `isSafeRefName`,
-`isValidGitSha`, `readGitHead`, `resolveRef` (`resolveRefInDir`), `getCommonDir`, `getHeadForDir`.
-
-Divergence: upstream memoizes `resolveGitDir` per start path (`clearResolveGitDirCache` for
-tests); here every call reads the filesystem.
-"""
-
 from __future__ import annotations
 
 import os
@@ -31,7 +21,6 @@ def _read(path: str) -> str | None:
 
 
 async def resolve_git_dir(start_path: str) -> str | None:
-    """`resolveGitDir`: the real `.git` directory (a worktree's or submodule's `gitdir:` followed)."""
     root = find_git_root(os.path.abspath(start_path))
     if root is None:
         return None
@@ -47,7 +36,6 @@ async def resolve_git_dir(start_path: str) -> str | None:
 
 
 def is_safe_ref_name(name: str) -> bool:
-    """`isSafeRefName`: no traversal, no leading `-` or `/`, no empty or `.` component, allowlisted characters."""
     if not name or name.startswith(("-", "/")):
         return False
     if ".." in name:
@@ -58,21 +46,17 @@ def is_safe_ref_name(name: str) -> bool:
 
 
 def is_valid_git_sha(value: str) -> bool:
-    """`isValidGitSha`: a full SHA-1 (40 hex) or SHA-256 (64 hex)."""
     return _SHA1.search(value) is not None or _SHA256.search(value) is not None
 
 
 @dataclass(frozen=True)
 class GitHead:
-    """`readGitHead`'s result: on a branch (`name`) or detached (`sha`, possibly empty)."""
-
     type: Literal["branch", "detached"]
     name: str = ""
     sha: str = ""
 
 
 async def read_git_head(git_dir: str) -> GitHead | None:
-    """`readGitHead`: parse `HEAD` into a branch or a detached SHA; tampered content is `None`."""
     raw = _read(os.path.join(git_dir, "HEAD"))
     if raw is None:
         return None
@@ -94,7 +78,6 @@ async def read_git_head(git_dir: str) -> GitHead | None:
 
 
 async def resolve_ref(git_dir: str, ref: str) -> str | None:
-    """`resolveRef`: a loose ref, else packed-refs; then the worktree's common dir."""
     result = await _resolve_ref_in_dir(git_dir, ref)
     if result:
         return result
@@ -132,7 +115,6 @@ async def _resolve_ref_in_dir(directory: str, ref: str) -> str | None:
 
 
 async def get_common_dir(git_dir: str) -> str | None:
-    """`getCommonDir`: the shared git directory a worktree's `commondir` names."""
     content = _read(os.path.join(git_dir, "commondir"))
     if content is None:
         return None
@@ -140,7 +122,6 @@ async def get_common_dir(git_dir: str) -> str | None:
 
 
 async def get_head_for_dir(cwd: str) -> str | None:
-    """`getHeadForDir`: the HEAD commit SHA of the repository holding `cwd`, or `None`."""
     git_dir = await resolve_git_dir(cwd)
     if git_dir is None:
         return None

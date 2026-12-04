@@ -1,14 +1,3 @@
-"""
-Plugin version calculation, for versioned cache paths and update detection.
-
-Ported from `reference/claude-code/src/utils/plugins/pluginVersioning.ts` -> `calculatePluginVersion`,
-`getGitCommitSha`, `getVersionFromPath`, `isVersionedPath`.
-
-Order of preference: the manifest's `version`, the provided (marketplace) version, a pre-resolved
-git SHA (12 chars; for `git-subdir` with an 8-char hash of the normalized subdir path appended),
-the install path's HEAD SHA, else `unknown`.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -33,7 +22,6 @@ async def calculate_plugin_version(
     provided_version: str | None = None,
     git_commit_sha: str | None = None,
 ) -> str:
-    """`calculatePluginVersion`."""
     if manifest and manifest.get("version"):
         logger.debug("Using manifest version for %s: %s", plugin_id, manifest["version"])
         return str(manifest["version"])
@@ -43,8 +31,6 @@ async def calculate_plugin_version(
     if git_commit_sha:
         short_sha = git_commit_sha[:12]
         if isinstance(source, Mapping) and source.get("source") == "git-subdir":
-            # Must match the squashfs cron byte for byte: backslashes to slashes, one leading
-            # `./` stripped, trailing slashes stripped, sha256 of the UTF-8, first 8 hex chars.
             norm_path = _TRAILING_SLASHES.sub("", _LEADING_DOT_SLASH.sub("", str(source["path"]).replace("\\", "/")))
             path_hash = hashlib.sha256(norm_path.encode("utf-8")).hexdigest()[:8]
             version = f"{short_sha}-{path_hash}"
@@ -62,12 +48,10 @@ async def calculate_plugin_version(
 
 
 async def get_git_commit_sha(dir_path: str) -> str | None:
-    """`getGitCommitSha`: the directory's HEAD SHA, or `None` outside a repository."""
     return await get_head_for_dir(dir_path)
 
 
 def get_version_from_path(install_path: str) -> str | None:
-    """`getVersionFromPath`: `.../plugins/cache/<marketplace>/<plugin>/<version>` -> `<version>`."""
     parts = [p for p in install_path.split("/") if p]
     cache_index = -1
     for i, part in enumerate(parts):
@@ -83,7 +67,6 @@ def get_version_from_path(install_path: str) -> str | None:
 
 
 def is_versioned_path(path: str) -> bool:
-    """`isVersionedPath`."""
     return get_version_from_path(path) is not None
 
 

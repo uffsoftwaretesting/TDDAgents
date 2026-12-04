@@ -1,12 +1,3 @@
-"""
-`/hooks`' view of one event's matchers.
-
-Ported from `reference/claude-code/src/components/hooks/SelectMatcherMode.tsx` -> `SelectMatcherMode`:
-the `<event> - Matchers` dialog, its description as the subtitle, and one option per matcher (in
-priority order), labelled `[<sources>] <matcher>` (`(all)` for the empty matcher) with its hook
-count; an event without hooks says so and how to add one.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -22,14 +13,12 @@ ESC_TO_GO_BACK = "Esc to go back"
 
 
 async def show_no_hooks(io: DialogIO, title: str, subtitle: str) -> Cancelled:
-    """An event (or matcher) with nothing configured, until Esc (or any line) goes back."""
-    text = "\n".join([title, subtitle, "", NO_HOOKS, HOW_TO_ADD, ESC_TO_GO_BACK])  # noqa: FLY002 - one part per line
+    text = "\n".join([title, subtitle, "", NO_HOOKS, HOW_TO_ADD, ESC_TO_GO_BACK])
     await io.ask(text, lambda _line: CANCELLED, ESC_TO_GO_BACK, CANCELLED)
     return CANCELLED
 
 
 def matcher_option(event: str, matcher: str, hooks_by_event_and_matcher: HooksByEventAndMatcher) -> tuple[str, str]:
-    """A matcher's label (`[<sources>] <matcher>`) and description (its hook count)."""
     hooks = (hooks_by_event_and_matcher.get(event) or {}).get(matcher) or []
     sources = ", ".join(hook_source_inline_display_string(s) for s in dict.fromkeys(h.source for h in hooks))
     return f"[{sources}] {matcher or '(all)'}", f"{len(hooks)} {plural(len(hooks), 'hook')}"
@@ -39,7 +28,6 @@ async def select_matcher(
     io: DialogIO, selected_event: str, matchers_for_selected_event: Sequence[str],
     hooks_by_event_and_matcher: HooksByEventAndMatcher, event_description: str,
 ) -> str | Cancelled:
-    """The event's matchers; the one picked, or `CANCELLED` on Esc."""
     title = f"{selected_event} - Matchers"
     if not matchers_for_selected_event:
         return await show_no_hooks(io, title, event_description)

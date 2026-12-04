@@ -1,33 +1,3 @@
-"""
-Running one HTTP hook: POST the hook input JSON to the configured URL.
-
-Ported from `reference/claude-code/src/utils/hooks/execHttpHook.ts` -> `execHttpHook`,
-`getHttpHookPolicy`, `urlMatchesPattern`, `sanitizeHeaderValue`, `interpolateEnvVars`,
-`DEFAULT_HTTP_HOOK_TIMEOUT_MS`, and `src/utils/proxy.ts` -> `getProxyUrl`, `getNoProxy`,
-`shouldBypassProxy`.
-
-* **URL allowlist** (`allowedHttpHookUrls`, before any I/O): unset means no restriction, an
-  empty list blocks every HTTP hook, otherwise the URL must match a `*`-wildcard pattern.
-* **Headers**: `Content-Type: application/json`, plus the hook's headers with `$VAR` /
-  `${VAR}` interpolated from the environment — only for names in the hook's
-  `allowedEnvVars`, intersected with the policy's `httpHookAllowedEnvVars` when that is set.
-  Any other reference becomes an empty string, and CR/LF/NUL are stripped (header
-  injection).
-* **SSRF guard** (`ssrf_guard.py`) on the resolved address, pinned for the connection —
-  skipped when an env-var proxy (`HTTPS_PROXY`/`HTTP_PROXY`, honouring `NO_PROXY`) carries
-  the request, because the proxy resolves the target.
-* No redirects are followed and every status is a response; only 2xx is `ok`.
-* Timeout: the hook's `timeout` seconds, else ten minutes. A timeout or an abort is
-  `aborted`; any other failure is `error` with the exception's message.
-
-Both settings keys are read from the **merged** settings (arrays concatenate across sources),
-as upstream's `getInitialSettings()`; `policy` is accepted for the dispatcher's uniform call
-shape and not consulted, since `allowManagedHooksOnly` already limits which hooks run.
-
-Not ported: the sandbox network proxy (`getSandboxProxyConfig` — this build has no
-sandbox-runtime proxy), mTLS / custom CA configuration of the proxy agent.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -47,7 +17,6 @@ from app.schemas.hooks import HttpHook
 from app.utils.hooks.ssrf_guard import Resolver, ssrf_guarded_lookup
 from app.utils.shell_command import ABORT_POLL_SECONDS, is_aborted
 
-#: `DEFAULT_HTTP_HOOK_TIMEOUT_MS`: ten minutes, matching `TOOL_HOOK_EXECUTION_TIMEOUT_MS`.
 DEFAULT_HTTP_HOOK_TIMEOUT_MS = 10 * 60 * 1000
 
 _ENV_REF = re.compile(r"\$\{([A-Z_][A-Z0-9_]*)\}|\$([A-Z_][A-Z0-9_]*)")
@@ -57,8 +26,6 @@ _PATTERN_SPECIALS = re.compile(r"[.+?^${}()|\[\]\\]")
 
 @dataclass(frozen=True, slots=True)
 class HttpHookResult:
-    """`execHttpHook`'s result."""
-
     ok: bool
     status_code: int | None
     body: str
@@ -68,16 +35,12 @@ class HttpHookResult:
 
 @dataclass(frozen=True, slots=True)
 class HttpHookPolicy:
-    """`getHttpHookPolicy`: `None` means the setting is absent (no restriction)."""
-
     allowed_urls: tuple[str, ...] | None = None
     allowed_env_vars: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class HttpRequest:
-    """What a transport is asked to send. `lookup` is the SSRF-guarded resolver, or `None`."""
-
     url: str
     body: str
     headers: tuple[tuple[str, str], ...]
@@ -102,7 +65,6 @@ def _string_list(value: Any) -> tuple[str, ...] | None:
 
 
 def http_hook_policy_from_settings(merged: Mapping[str, Any], policy: Mapping[str, Any] | None) -> HttpHookPolicy:
-    """`getHttpHookPolicy`, from the merged settings."""
     return HttpHookPolicy(
         allowed_urls=_string_list(merged.get("allowedHttpHookUrls")),
         allowed_env_vars=_string_list(merged.get("httpHookAllowedEnvVars")),
@@ -110,18 +72,15 @@ def http_hook_policy_from_settings(merged: Mapping[str, Any], policy: Mapping[st
 
 
 def url_matches_pattern(url: str, pattern: str) -> bool:
-    """`urlMatchesPattern`: `*` matches any characters, everything else is literal."""
     escaped = _PATTERN_SPECIALS.sub(lambda m: "\\" + m.group(0), pattern)
     return re.fullmatch(escaped.replace("*", ".*"), url) is not None
 
 
 def sanitize_header_value(value: str) -> str:
-    """`sanitizeHeaderValue`: strip CR, LF and NUL."""
     return _HEADER_UNSAFE.sub("", value)
 
 
 def interpolate_env_vars(value: str, allowed_env_vars: frozenset[str], env: Mapping[str, str] | None = None) -> str:
-    """`interpolateEnvVars`: allowed `$VAR`/`${VAR}` from the environment, others empty."""
     source = os.environ if env is None else env
 
     def replace(match: re.Match[str]) -> str:
@@ -134,7 +93,6 @@ def interpolate_env_vars(value: str, allowed_env_vars: frozenset[str], env: Mapp
 
 
 def get_proxy_url(env: Mapping[str, str] | None = None) -> str | None:
-    """`getProxyUrl`: `https_proxy`, `HTTPS_PROXY`, `http_proxy`, `HTTP_PROXY`, first set."""
     source = os.environ if env is None else env
     for key in ("https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY"):
         if source.get(key):
@@ -143,13 +101,11 @@ def get_proxy_url(env: Mapping[str, str] | None = None) -> str | None:
 
 
 def get_no_proxy(env: Mapping[str, str] | None = None) -> str | None:
-    """`getNoProxy`: `no_proxy`, then `NO_PROXY`."""
     source = os.environ if env is None else env
     return source.get("no_proxy") or source.get("NO_PROXY") or None
 
 
 def should_bypass_proxy(url: str, no_proxy: str | None) -> bool:
-    """`shouldBypassProxy`."""
     if not no_proxy:
         return False
     if no_proxy == "*":
@@ -175,8 +131,6 @@ def should_bypass_proxy(url: str, no_proxy: str | None) -> bool:
 
 
 class _PinnedHTTPConnection(http.client.HTTPConnection):
-    """Connects to an already-validated address; `Host` still names the URL's host."""
-
     def __init__(self, host: str, port: int | None, address: str, timeout: float) -> None:
         super().__init__(host, port, timeout=timeout)
         self._address = address
@@ -187,12 +141,13 @@ class _PinnedHTTPConnection(http.client.HTTPConnection):
 
 class _PinnedHTTPSConnection(http.client.HTTPSConnection):
     def __init__(self, host: str, port: int | None, address: str, timeout: float) -> None:
-        super().__init__(host, port, timeout=timeout, context=ssl.create_default_context())
+        self._tls_context = ssl.create_default_context()
+        super().__init__(host, port, timeout=timeout, context=self._tls_context)
         self._address = address
 
     def connect(self) -> None:
         raw = socket.create_connection((self._address, self.port), self.timeout)
-        self.sock = self._context.wrap_socket(raw, server_hostname=self.host)  # type: ignore[attr-defined]
+        self.sock = self._tls_context.wrap_socket(raw, server_hostname=self.host)
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -232,7 +187,6 @@ def _send_blocking(request: HttpRequest) -> HttpResponse:
 
 
 async def default_transport(request: HttpRequest) -> HttpResponse:
-    """The real request, run off the event loop."""
     return await asyncio.to_thread(_send_blocking, request)
 
 
@@ -247,7 +201,6 @@ async def exec_http_hook(
     resolver: Resolver | None = None,
     env: Mapping[str, str] | None = None,
 ) -> HttpHookResult:
-    """`execHttpHook`. Never raises."""
     if policy.allowed_urls is not None and not any(url_matches_pattern(hook.url, p) for p in policy.allowed_urls):
         return HttpHookResult(
             ok=False,
@@ -291,7 +244,7 @@ async def exec_http_hook(
         await asyncio.wait({task}, timeout=min(ABORT_POLL_SECONDS, max(deadline - loop.time(), 0)))
     try:
         response = task.result()
-    except Exception as exc:  # noqa: BLE001 - upstream reports any failure as `error`
+    except Exception as exc:
         if is_aborted(signal):
             return HttpHookResult(ok=False, status_code=None, body="", aborted=True)
         return HttpHookResult(ok=False, status_code=None, body="", error=str(exc))

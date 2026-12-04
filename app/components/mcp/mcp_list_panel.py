@@ -1,19 +1,3 @@
-"""
-`/mcp`'s first view: every MCP server, grouped by where it is configured, with its status.
-
-Ported from `reference/claude-code/src/components/mcp/MCPListPanel.tsx` -> `MCPListPanel`,
-`SCOPE_ORDER`, `getScopeHeading`, `groupServersByScope`, and its status icons and texts. The rows
-are numbered in upstream's display order (project, local, user, enterprise, then the built-in
-`dynamic` servers last); picking a number opens that server's menu, Esc closes the dialog with
-`MCP dialog dismissed`.
-
-With a failed server, upstream's footer hint "Run claude --debug to see error logs" becomes where
-TDDAgents writes the session's log (`metrics_and_logging/execution_logs.txt`; user decision
-2026-11-02: TDDAgents equivalents where a route exists). Not ported: the claude.ai connectors
-section and the agent-only servers (`Agent MCPs`, agents' `mcpServers`), which TDDAgents has
-neither of; `McpParsingWarnings`; and the footer's documentation link (no TDDAgents page).
-"""
-
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -24,15 +8,12 @@ from app.components.mcp.types import ServerInfo
 from app.services.mcp.utils import describe_mcp_config_file_path
 from app.utils.string_utils import plural
 
-#: `SCOPE_ORDER`; `dynamic` (built-in) is listed separately, last.
 SCOPE_ORDER = ("project", "local", "user", "enterprise")
 DISMISSED = "MCP dialog dismissed"
-#: `figures`.
 TICK, CROSS, RADIO_OFF, TRIANGLE_UP_OUTLINE = "✔", "✘", "◯", "△"
 
 
 def get_scope_heading(scope: str, cwd: str | Path, managed_dir: str | Path | None = None) -> tuple[str, str | None]:
-    """`getScopeHeading`: the group's label, and the file it comes from."""
     if scope == "project":
         return "Project MCPs", describe_mcp_config_file_path(scope, cwd)
     if scope == "user":
@@ -47,7 +28,6 @@ def get_scope_heading(scope: str, cwd: str | Path, managed_dir: str | Path | Non
 
 
 def group_servers_by_scope(servers: Sequence[ServerInfo]) -> dict[str, list[ServerInfo]]:
-    """`groupServersByScope`: each scope's servers, alphabetically."""
     groups: dict[str, list[ServerInfo]] = {}
     for server in servers:
         groups.setdefault(server.scope, []).append(server)
@@ -55,13 +35,11 @@ def group_servers_by_scope(servers: Sequence[ServerInfo]) -> dict[str, list[Serv
 
 
 def selectable_servers(servers: Sequence[ServerInfo]) -> list[ServerInfo]:
-    """The rows in display order: the scopes of `SCOPE_ORDER`, then the built-in servers."""
     groups = group_servers_by_scope(servers)
     return [server for scope in (*SCOPE_ORDER, "dynamic") for server in groups.get(scope, [])]
 
 
 def server_status(client: object) -> str:
-    """A row's status icon and text."""
     kind = getattr(client, "type", None)
     if kind == "disabled":
         return f"{RADIO_OFF} disabled"
@@ -81,10 +59,6 @@ def render_list_panel(
     servers: Sequence[ServerInfo], cwd: str | Path, managed_dir: str | Path | None = None,
     log_file: str | Path | None = None,
 ) -> list[str]:
-    """
-    `Manage MCP servers`, the server count, each scope's heading and numbered rows, and, when a
-    server failed, where its error is logged.
-    """
     rows = selectable_servers(servers)
     groups = group_servers_by_scope(servers)
     lines = ["Manage MCP servers", f"{len(servers)} {plural(len(servers), 'server')}"]
@@ -104,7 +78,6 @@ async def select_server(
     io: DialogIO, servers: Sequence[ServerInfo], cwd: str | Path, managed_dir: str | Path | None = None,
     log_file: str | Path | None = None,
 ) -> ServerInfo | Cancelled:
-    """The list, then the server picked, or `CANCELLED` on Esc."""
     rows = selectable_servers(servers)
     text = "\n".join([*render_list_panel(servers, cwd, managed_dir, log_file), choice_hint(len(rows), "cancel")])
 

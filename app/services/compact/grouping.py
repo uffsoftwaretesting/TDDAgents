@@ -1,16 +1,3 @@
-"""
-API-round grouping for compaction retries.
-
-Ported from `reference/claude-code/src/services/compact/grouping.ts` ->
-`groupMessagesByApiRound`: a new group starts at every assistant message whose id differs
-from the previous assistant's, so one model response (several messages sharing an id) and
-the results that answer it stay together.
-
-*Divergence:* an assistant message with no id always starts a new group. Upstream's messages
-always carry an id; LangChain's may not, and treating "no id" as "the same response" would
-merge whole turns into one group.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -24,7 +11,6 @@ def _is_assistant(message: Any) -> bool:
 
 
 def group_messages_by_api_round(messages: Sequence[Message]) -> list[list[Message]]:
-    """`groupMessagesByApiRound`."""
     groups: list[list[Message]] = []
     current: list[Message] = []
     last_assistant_id: str | None = None

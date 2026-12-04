@@ -1,19 +1,3 @@
-"""
-The hook configuration schema: what a `hooks` block in a settings file may contain.
-
-Ported from `reference/claude-code/src/schemas/hooks.ts` -> `HookCommandSchema` (a
-discriminated union of `command`, `prompt`, `agent` and `http`), `HookMatcherSchema`,
-`HooksSchema`; `SHELL_TYPES` from `src/utils/shell/shellProvider.ts`. `hooks_json_schema` is
-`HooksSchema` as `toJSONSchema` prints it (every `.describe()` text upstream's), for the settings
-schema `update-config` shows (`app/utils/settings/schema_output.py`).
-
-Upstream parses with Zod, which strips unknown keys and rejects a wrong type. That is kept
-field for field. *Divergence:* upstream's settings loader rejects a whole settings file
-whose hooks fail the schema; here an invalid hook or matcher is logged and dropped on its
-own, the convention this repository applies to every configuration file (the permission
-rules in the same files are already loaded that way).
-"""
-
 from __future__ import annotations
 
 import logging
@@ -26,16 +10,12 @@ from app.utils.hooks.hook_events import is_hook_event
 
 logger = logging.getLogger("TDDOrchestrator.Hooks")
 
-#: `SHELL_TYPES`.
 SHELL_TYPES: tuple[str, ...] = ("bash", "powershell")
-#: `DEFAULT_HOOK_SHELL`.
 DEFAULT_HOOK_SHELL = "bash"
 
 
 @dataclass(frozen=True, slots=True)
 class CommandHook:
-    """`BashCommandHookSchema`."""
-
     command: str
     if_condition: str | None = None
     shell: str | None = None
@@ -52,8 +32,6 @@ class CommandHook:
 
 @dataclass(frozen=True, slots=True)
 class PromptHook:
-    """`PromptHookSchema`."""
-
     prompt: str
     if_condition: str | None = None
     timeout: float | None = None
@@ -68,8 +46,6 @@ class PromptHook:
 
 @dataclass(frozen=True, slots=True)
 class AgentHook:
-    """`AgentHookSchema`."""
-
     prompt: str
     if_condition: str | None = None
     timeout: float | None = None
@@ -84,8 +60,6 @@ class AgentHook:
 
 @dataclass(frozen=True, slots=True)
 class HttpHook:
-    """`HttpHookSchema`."""
-
     url: str
     if_condition: str | None = None
     timeout: float | None = None
@@ -101,18 +75,9 @@ class HttpHook:
 
 @dataclass(frozen=True, slots=True, eq=False)
 class CallbackHook:
-    """
-    `HookCallback` (`src/types/hooks.ts`): a hook that is a function, never read from settings —
-    an SDK host's (`StructuredIO.createHookCallback`, registered by `initialize`). `callback` is
-    `(hook_input, tool_use_id, signal) -> hook JSON output`; `timeout` is in seconds, as a
-    command hook's.
-    """
-
     callback: Callable[..., Awaitable[Mapping[str, Any]]]
     timeout: float | None = None
-    #: `internal`: a hook TDDAgents itself registered (not counted as the user's).
     internal: bool = False
-    #: Never set: a callback hook has no `if` condition.
     if_condition: str | None = None
 
     @property
@@ -122,17 +87,10 @@ class CallbackHook:
 
 @dataclass(frozen=True, slots=True, eq=False)
 class FunctionHook:
-    """
-    `FunctionHook` (`src/utils/hooks/sessionHooks.ts`): a session hook whose `callback` judges the
-    conversation (`messages -> bool`, possibly awaitable); a false answer blocks with
-    `error_message`. `timeout` is in milliseconds, as upstream's (`executeFunctionHook`).
-    """
-
     callback: Callable[[Sequence[Any]], Any]
     error_message: str
     id: str
     timeout: float | None = None
-    #: Never set: a function hook has no `if` condition.
     if_condition: str | None = None
 
     @property
@@ -145,25 +103,18 @@ HookCommand: TypeAlias = CommandHook | PromptHook | AgentHook | HttpHook | Callb
 
 @dataclass(frozen=True, slots=True)
 class HookMatcher:
-    """
-    `HookMatcherSchema`: an optional pattern and the hooks it selects. A plugin's matcher
-    (`PluginHookMatcher`, `loadPluginHooks.ts`) also carries its plugin's directory, name and id.
-    """
-
     hooks: tuple[HookCommand, ...]
     matcher: str | None = None
-    #: `PluginHookMatcher.pluginRoot` / `pluginName` / `pluginId`; unset for every other matcher.
     plugin_root: str | None = None
     plugin_name: str | None = None
     plugin_id: str | None = None
 
 
-#: `HooksSettings`: event name -> its matchers, in configuration order.
 HooksSettings: TypeAlias = Mapping[str, tuple[HookMatcher, ...]]
 
 
 class HookSchemaError(ValueError):
-    """A hook definition that fails the schema."""
+    ...
 
 
 def _opt_str(raw: Mapping[str, Any], key: str) -> str | None:
@@ -201,13 +152,11 @@ def _req_str(raw: Mapping[str, Any], key: str) -> str:
 
 
 def _is_url(value: str) -> bool:
-    """Zod's `.url()`: a parseable absolute URL with a scheme."""
     parsed = urlparse(value)
     return bool(parsed.scheme) and bool(parsed.netloc or parsed.path)
 
 
 def parse_hook_command(raw: Any) -> HookCommand:
-    """`HookCommandSchema().parse`: one hook definition, or `HookSchemaError`."""
     if not isinstance(raw, Mapping):
         raise HookSchemaError("a hook must be an object")
     kind = raw.get("type")
@@ -278,7 +227,6 @@ def parse_hook_command(raw: Any) -> HookCommand:
 
 
 def parse_hook_matcher(raw: Any, where: str = "") -> HookMatcher | None:
-    """One matcher with its valid hooks; `None` when the matcher itself is malformed."""
     if not isinstance(raw, Mapping):
         logger.warning("Ignoring malformed hook matcher%s: not an object", where)
         return None
@@ -299,7 +247,6 @@ def parse_hook_matcher(raw: Any, where: str = "") -> HookMatcher | None:
     return HookMatcher(hooks=tuple(hooks), matcher=matcher)
 
 
-#: Every field a hook definition may carry; Zod's `.optional()` rejects an explicit `null`.
 _HOOK_FIELDS = frozenset(
     {"type", "command", "if", "shell", "timeout", "statusMessage", "once", "async", "asyncRewake",
      "prompt", "model", "url", "headers", "allowedEnvVars"}
@@ -307,11 +254,6 @@ _HOOK_FIELDS = frozenset(
 
 
 def hooks_schema_errors(raw: Any) -> list[str]:
-    """
-    `HooksSchema().safeParse` issues, each as `path: message`; empty when valid. Unknown keys
-    inside a hook are stripped (not an error), as Zod strips them; an unknown event, a wrong
-    type or an explicit `null` is an error.
-    """
     if not isinstance(raw, Mapping):
         return ["hooks: Expected object"]
     errors: list[str] = []
@@ -348,7 +290,6 @@ def hooks_schema_errors(raw: Any) -> list[str]:
 
 
 def parse_hooks_settings(raw: Any, origin: str = "") -> dict[str, tuple[HookMatcher, ...]]:
-    """`HooksSchema().parse`, leniently: unknown events and invalid entries are dropped."""
     if raw is None:
         return {}
     where = f" in {origin}" if origin else ""
@@ -369,7 +310,6 @@ def parse_hooks_settings(raw: Any, origin: str = "") -> dict[str, tuple[HookMatc
 
 
 def hooks_json_schema() -> dict[str, Any]:
-    """`HooksSchema()` (with `HookMatcherSchema`, `HookCommandSchema`, `IfConditionSchema`) as JSON Schema."""
     from app.utils.hooks.hook_events import HookEvent
     from app.utils.settings.schema_builder import (
         array,

@@ -1,20 +1,3 @@
-"""
-Instruction-file reading for the prompt loaders (agents, skills, prompts).
-
-The memory hierarchy itself (TDDAGENTS.md, rules, @include) lives in
-`app/utils/claudemd.py`, the port of claude-code's `utils/claudemd.ts`.
-
-Ported from Claude Code conventions:
-- Pure reading from disk with optional comment stripping.
-- Iterative HTML comment stripping before the model sees the text.
-- Clean truncation if instruction files exceed safety limits.
-
-Markdown prompt loader.
-
-Replaces Jinja2 with plain Markdown, explicit variable substitution,
-and disciplined frontmatter parsing as specified in §4 and §5 Part E4.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -28,12 +11,6 @@ _INNER_HTML_COMMENT_RE = re.compile(r"<!--((?!<!--)[\s\S])*?-->")
 
 
 def strip_html_comments(text: str) -> str:
-    """
-    Strip HTML comments from markdown iteratively until stable.
-
-    Innermost comments are resolved first so nested/adjacent comments
-    are cleanly and stably removed.
-    """
     prev = None
     curr = text
     while prev != curr:
@@ -52,13 +29,6 @@ def render_prompt(
     vars: Mapping[str, Any] | None = None,
     strip_comments: bool = True,
 ) -> str:
-    """
-    Render prompt text by substituting {{VAR}}, ${VAR}, or {VAR} placeholders.
-
-    Load-bearing acceptance rule (§4.1):
-    Unresolved placeholders survive visibly in the text as {{VAR}} or {VAR}.
-    They NEVER render as an empty string.
-    """
     text = template
     if strip_comments:
         text = strip_html_comments(text)
@@ -76,11 +46,6 @@ def render_prompt(
 
 
 def parse_markdown_frontmatter(content: str) -> tuple[dict[str, Any], str]:
-    """
-    Parse YAML frontmatter delimited by a leading '---' (upstream `FRONTMATTER_REGEX` takes no other).
-
-    Returns (frontmatter_dict, markdown_body).
-    """
     stripped = content.lstrip()
     if stripped.startswith("---"):
         parts = stripped.split("---", 2)
@@ -90,7 +55,7 @@ def parse_markdown_frontmatter(content: str) -> tuple[dict[str, Any], str]:
             try:
                 data = yaml.safe_load(raw_fm)
                 fm = data if isinstance(data, dict) else {}
-            except Exception as e:  # noqa: BLE001 — malformed frontmatter is logged and ignored (§4.5)
+            except Exception as e:
                 logger.warning("Failed to parse YAML frontmatter: %s", e)
                 fm = {}
             return fm, body.strip()

@@ -1,15 +1,3 @@
-"""
-Reading Jupyter notebooks for ReadFile.
-
-Ported from `reference/claude-code/src/utils/notebook.ts`: `readNotebook` (with `processCell`,
-`processOutput`, `extractImage`, `isLargeOutputs`) and `mapNotebookCellsToToolResult`. Output text
-is cut as the Bash tool's `formatOutput` cuts it (`tools/BashTool/utils.ts`, the
-`BASH_MAX_OUTPUT_LENGTH` limit of `utils/shell/outputLimits.ts`).
-
-Blocks are LangChain's standard content blocks (`{"type": "text"}`, `{"type": "image",
-"base64", "mime_type"}`), which both providers translate; upstream's are Anthropic's.
-"""
-
 from __future__ import annotations
 
 import json
@@ -17,12 +5,10 @@ from typing import Any
 
 from app.utils.shell.output_limits import get_max_output_length
 
-#: `notebook.ts` -> `LARGE_OUTPUT_THRESHOLD`.
 LARGE_OUTPUT_THRESHOLD = 10000
 
 
 def format_output(content: str) -> str:
-    """`formatOutput`'s `truncatedContent`: past the limit, the rest is replaced by a line count."""
     if content.lower().startswith("data:image/"):
         return content
     limit = get_max_output_length()
@@ -98,7 +84,6 @@ def _process_cell(cell: dict[str, Any], index: int, language: str, include_large
 
 
 def read_notebook(content: str, cell_id: str | None = None) -> list[dict[str, Any]]:
-    """`readNotebook`: the notebook's cells, processed (one cell when `cell_id` is given)."""
     notebook = json.loads(content)
     language = ((notebook.get("metadata") or {}).get("language_info") or {}).get("name") or "python"
     cells = notebook.get("cells") or []
@@ -131,7 +116,6 @@ def _cell_blocks(cell: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def map_notebook_cells_to_blocks(cells: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """`mapNotebookCellsToToolResult`'s content: every cell's blocks, adjacent text merged."""
     merged: list[dict[str, Any]] = []
     for block in (b for cell in cells for b in _cell_blocks(cell)):
         if merged and merged[-1]["type"] == "text" and block["type"] == "text":

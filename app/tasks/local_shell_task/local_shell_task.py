@@ -1,18 +1,3 @@
-"""
-Shell commands that run in the background, and their one completion notification.
-
-Ported from `reference/claude-code/src/tasks/LocalShellTask/LocalShellTask.tsx` ->
-`spawnShellTask`, `registerForeground`, `backgroundExistingForegroundTask`,
-`unregisterForeground`, `markTaskNotified`, `enqueueShellNotification`, `startStallWatchdog`,
-`looksLikePrompt`, `BACKGROUND_BASH_SUMMARY_PREFIX`. A background shell is a `local_bash` task in
-`AppState.tasks`; when it ends, one `<task-notification>` is enqueued at `later` priority on the
-run's command queue (upstream's priority without the Monitor tool) and the runner delivers it.
-Its output file is the one `exec_shell` opened, so a `ReadFile` of the path in the tool result
-shows the output as it grows.
-
-Not ported: the Monitor kind, `backgroundAll` (Ctrl+B) and the speculation abort.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -36,14 +21,11 @@ from app.utils.message_queue_manager import QueuedCommand
 from app.utils.task.framework import SetAppState, register_task, update_task_state
 from app.utils.xml import escape_xml
 
-#: `BACKGROUND_BASH_SUMMARY_PREFIX`.
 BACKGROUND_BASH_SUMMARY_PREFIX = "Background command "
-#: `STALL_CHECK_INTERVAL_MS` / `STALL_THRESHOLD_MS` (seconds) and `STALL_TAIL_BYTES`.
 STALL_CHECK_INTERVAL_SECONDS = 5.0
 STALL_THRESHOLD_SECONDS = 45.0
 STALL_TAIL_BYTES = 1024
 
-#: `PROMPT_PATTERNS`: last lines that look like a command waiting for keyboard input.
 PROMPT_PATTERNS = (
     re.compile(r"\(y/n\)", re.IGNORECASE),
     re.compile(r"\[y/n\]", re.IGNORECASE),
@@ -54,7 +36,6 @@ PROMPT_PATTERNS = (
     re.compile(r"Overwrite\?", re.IGNORECASE),
 )
 
-#: Running completion handlers and watchdogs, held so the loop does not drop them.
 _RUNNING: set[asyncio.Task[Any]] = set()
 
 
@@ -66,7 +47,6 @@ def _keep(coroutine: Coroutine[Any, Any, Any]) -> asyncio.Task[Any]:
 
 
 def looks_like_prompt(tail: str) -> bool:
-    """`looksLikePrompt`: the last line matches one of `PROMPT_PATTERNS`."""
     last_line = tail.rstrip().split("\n")[-1]
     return any(pattern.search(last_line) for pattern in PROMPT_PATTERNS)
 
@@ -81,11 +61,6 @@ def _tail(path: str, max_bytes: int) -> str:
 
 async def _stall_watchdog(context: Any, task_id: str, description: str, output_file: str,
                           tool_use_id: str | None, agent_id: str | None) -> None:
-    """
-    `startStallWatchdog`: when the output stops growing for `STALL_THRESHOLD_SECONDS` and its last
-    line looks like a prompt, enqueue one notification (no `<status>`: the task is still running)
-    telling the model the command is likely blocked on interactive input.
-    """
     last_size, last_growth = 0, time.monotonic()
     while True:
         await asyncio.sleep(STALL_CHECK_INTERVAL_SECONDS)
@@ -128,7 +103,6 @@ def enqueue_shell_notification(
     context: Any, task_id: str, description: str, status: str, exit_code: int | None,
     output_file: str, tool_use_id: str | None = None, agent_id: str | None = None,
 ) -> None:
-    """`enqueueShellNotification`: claim `notified`, then enqueue upstream's XML (once)."""
     claimed = {"ok": False}
 
     def claim(task: Any) -> Any:
@@ -163,8 +137,6 @@ def enqueue_shell_notification(
 
 def _watch_completion(context: Any, shell_command: Any, task_id: str, description: str, output_file: str,
                       tool_use_id: str | None, agent_id: str | None, stall: asyncio.Task[Any]) -> None:
-    """The handler `spawnShellTask` / `backgroundExistingForegroundTask` attach to the result."""
-
     async def watch() -> None:
         result = await shell_command.result
         stall.cancel()
@@ -190,7 +162,6 @@ def spawn_shell_task(
     context: Any, *, command: str, description: str, shell_command: Any,
     tool_use_id: str | None = None, agent_id: str | None = None,
 ) -> str:
-    """`spawnShellTask`: register a running, backgrounded task and detach the command."""
     task_id: str = shell_command.task_output.task_id
     output_file = str(shell_command.task_output.path)
     register_task(LocalShellTaskState(
@@ -208,7 +179,6 @@ def register_foreground(
     context: Any, *, command: str, description: str, shell_command: Any,
     tool_use_id: str | None = None, agent_id: str | None = None,
 ) -> str:
-    """`registerForeground`: a task the Bash call still waits on (it can be backgrounded later)."""
     task_id: str = shell_command.task_output.task_id
     register_task(LocalShellTaskState(
         id=task_id, type="local_bash", status="running", description=description,
@@ -221,7 +191,6 @@ def register_foreground(
 def background_existing_foreground_task(
     context: Any, task_id: str, shell_command: Any, description: str, tool_use_id: str | None = None,
 ) -> bool:
-    """`backgroundExistingForegroundTask`: flip a registered foreground task to the background."""
     task = context.get_app_state().tasks.get(task_id)
     if task is None or task.is_backgrounded or not shell_command.background(task_id):
         return False
@@ -233,13 +202,10 @@ def background_existing_foreground_task(
 
 
 def mark_task_notified(task_id: str, set_app_state: SetAppState) -> None:
-    """`markTaskNotified`: a result the Bash call returns itself needs no notification."""
     update_task_state(task_id, set_app_state, lambda t: t if t.notified else replace(t, notified=True))
 
 
 def unregister_foreground(task_id: str, set_app_state: SetAppState) -> None:
-    """`unregisterForeground`: a foreground task that finished in the call is dropped."""
-
     def drop(state: Any) -> Any:
         task = state.tasks.get(task_id)
         if task is None or task.is_backgrounded:

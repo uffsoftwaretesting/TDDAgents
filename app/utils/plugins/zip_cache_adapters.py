@@ -1,15 +1,3 @@
-"""
-The zip cache's metadata I/O: its `known_marketplaces.json` and the marketplace JSON copies that
-let an ephemeral container load marketplaces without cloning them again.
-
-Ported from `reference/claude-code/src/utils/plugins/zipCacheAdapters.ts` ->
-`readZipCacheKnownMarketplaces`, `writeZipCacheKnownMarketplaces`, `readMarketplaceJson`,
-`saveMarketplaceJsonToZipCache`, `readMarketplaceJsonContent`, `syncMarketplacesToZipCache`.
-
-A marketplace directory holds its JSON at `<PLUGIN_PACKAGE_DIR>/marketplace.json` (upstream's
-`.claude-plugin/`, renamed by user decision; see `plugin_directories.PLUGIN_PACKAGE_DIR`).
-"""
-
 from __future__ import annotations
 
 import json
@@ -44,11 +32,10 @@ def _read_text(path: str) -> str:
 
 
 async def read_zip_cache_known_marketplaces() -> KnownMarketplacesFile:
-    """`readZipCacheKnownMarketplaces`: `{}` when missing, unparsable or invalid (another container may write it)."""
     try:
         content = _read_text(get_zip_cache_known_marketplaces_path())
         parsed = safe_parse(KnownMarketplacesFileSchema, json.loads(content))
-    except Exception:  # noqa: BLE001 - upstream's bare catch: any read or parse failure is an empty cache
+    except Exception:
         return {}
     if not parsed.success or parsed.data is None:
         logger.error("Invalid known_marketplaces.json in zip cache: %s", format_issues(parsed.issues))
@@ -57,12 +44,10 @@ async def read_zip_cache_known_marketplaces() -> KnownMarketplacesFile:
 
 
 async def write_zip_cache_known_marketplaces(data: Mapping[str, Any]) -> None:
-    """`writeZipCacheKnownMarketplaces`: written atomically, two-space indented."""
     await atomic_write_to_zip_cache(get_zip_cache_known_marketplaces_path(), json.dumps(data, indent=2))
 
 
 async def read_marketplace_json(marketplace_name: str) -> PluginMarketplace | None:
-    """`readMarketplaceJson`: the cached marketplace JSON, `None` when absent or invalid."""
     zip_cache_path = get_plugin_zip_cache_path()
     if not zip_cache_path:
         return None
@@ -79,7 +64,6 @@ async def read_marketplace_json(marketplace_name: str) -> PluginMarketplace | No
 
 
 async def save_marketplace_json_to_zip_cache(marketplace_name: str, install_location: str) -> None:
-    """`saveMarketplaceJsonToZipCache`: copy the marketplace JSON from its install location."""
     zip_cache_path = get_plugin_zip_cache_path()
     if not zip_cache_path:
         return
@@ -90,7 +74,6 @@ async def save_marketplace_json_to_zip_cache(marketplace_name: str, install_loca
 
 
 async def _read_marketplace_json_content(directory: str) -> str | None:
-    """`readMarketplaceJsonContent`: the package folder's JSON, a root `marketplace.json`, or the location itself."""
     candidates = [
         os.path.join(directory, PLUGIN_PACKAGE_DIR, "marketplace.json"),
         os.path.join(directory, "marketplace.json"),
@@ -105,7 +88,6 @@ async def _read_marketplace_json_content(directory: str) -> str | None:
 
 
 async def sync_marketplaces_to_zip_cache() -> None:
-    """`syncMarketplacesToZipCache`: save every known marketplace's JSON, then merge the known-marketplaces file."""
     known_marketplaces = await load_known_marketplaces_config_safe()
     for name, entry in known_marketplaces.items():
         install_location = entry.get("installLocation")
@@ -113,7 +95,7 @@ async def sync_marketplaces_to_zip_cache() -> None:
             continue
         try:
             await save_marketplace_json_to_zip_cache(name, install_location)
-        except Exception as exc:  # noqa: BLE001 - one marketplace's failure must not stop the others
+        except Exception as exc:
             logger.debug("Failed to save marketplace JSON for %s: %s", name, exc)
     cached = await read_zip_cache_known_marketplaces()
     await write_zip_cache_known_marketplaces({**cached, **known_marketplaces})

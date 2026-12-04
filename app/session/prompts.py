@@ -1,13 +1,3 @@
-"""
-The development conversation's prompts.
-
-The prose lives in `app/prompts/session/development/` as Markdown with `{{PLACEHOLDER}}`
-substitution (§4 of `docs/transition_elaboration_plan.md`); this module is the one place each
-value reaches its placeholder. The planning itself is plan mode's (the Analyst): its
-instructions are upstream's `plan_mode` attachment (`app/utils/attachments.py`), and the approved
-plan reaches development through `ExitPlanMode`'s result, which ends with `development_approved_prompt`.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -29,19 +19,16 @@ def _current(plan: TddPlan) -> str:
 
 
 def development_approved_prompt(plan: TddPlan) -> str:
-    """What follows the approved plan (`ExitPlanMode`): how to work, the TDD plan, where to start."""
     values = {"PLAN": render_plan(plan), "CURRENT": _current(plan), **TDD_PROMPT_VARS}
     return render_prompt(_read("development", "approved.md"), values).strip()
 
 
 def development_resume_prompt(plan: TddPlan) -> str:
-    """The prompt a resumed development conversation continues with."""
     values = {"PLAN": render_plan(plan), "CURRENT": _current(plan)}
     return render_prompt(_read("development", "resume.md"), values).strip()
 
 
 def development_continue_prompt(plan: TddPlan) -> str:
-    """`/resume`: go on with the plan."""
     values = {"PLAN": render_plan(plan), "CURRENT": _current(plan)}
     return render_prompt(_read("development", "continue.md"), values).strip()
 

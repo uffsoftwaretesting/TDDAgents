@@ -1,19 +1,3 @@
-"""
-`/mcp`'s dialog: the server list, a server's menu, its tools and a tool's detail.
-
-Ported from `reference/claude-code/src/components/mcp/MCPSettings.tsx` -> `MCPSettings` (its
-`prepareServers`, the view states `list` / `server-menu` / `server-tools` /
-`server-tool-detail`, and the empty-list result). The servers are the session's (`SessionMcp`:
-configured, SDK and dynamic), sorted by name, without `ide`. An sse or http server is
-authenticated when it has stored OAuth tokens or is connected with tools.
-
-The empty-list result is upstream's "Please run /doctor if this is unexpected" (`app/screens/doctor.py`);
-for upstream's `claude mcp --help` and Claude Code's documentation, which TDDAgents does not have, it
-names where servers are configured instead (the project's `.mcp.json`, the global config's
-`mcpServers`; user decision 2026-11-02: TDDAgents equivalents where a route exists). Not ported: the
-agent-only servers (`agent-server-menu`) and claude.ai connectors.
-"""
-
 from __future__ import annotations
 
 from typing import Any
@@ -29,7 +13,6 @@ from app.services.mcp.utils import filter_tools_by_server
 
 
 def no_servers_message() -> str:
-    """The empty-list result: `/doctor`, then where TDDAgents reads MCP servers from."""
     from app.services.mcp.config import MCP_JSON_FILENAME, get_global_config_path
 
     return (f"No MCP servers configured. Please run /doctor if this is unexpected. Otherwise, add servers to the "
@@ -38,7 +21,6 @@ def no_servers_message() -> str:
 
 
 async def prepare_servers(context: McpPanelContext) -> list[ServerInfo]:
-    """`prepareServers`: each connection as a list row."""
     tools = context.mcp.all_tools()
     servers = []
     for client in sorted((c for c in context.mcp.all_clients() if c.name != "ide"), key=lambda c: c.name):
@@ -62,7 +44,6 @@ async def _server_menu(io: DialogIO, context: McpPanelContext, server: ServerInf
 
 
 async def _tools(io: DialogIO, context: McpPanelContext, server: ServerInfo) -> None:
-    """`server-tools` and `server-tool-detail`, until Esc goes back to the server's menu."""
     while True:
         index = await select_tool(io, server, context.mcp.all_tools())
         if isinstance(index, Cancelled):
@@ -73,7 +54,6 @@ async def _tools(io: DialogIO, context: McpPanelContext, server: ServerInfo) -> 
 
 
 async def run_mcp_settings(io: DialogIO, context: McpPanelContext) -> str:
-    """`MCPSettings`: the dialog, until it closes; its result is what the REPL shows."""
     servers = await prepare_servers(context)
     if not servers:
         return no_servers_message()

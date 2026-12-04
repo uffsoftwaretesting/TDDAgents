@@ -1,13 +1,3 @@
-"""
-The Edit dialog: the file, the patch, and "Do you want to make this edit to <name>?".
-
-Ported from `reference/claude-code/src/components/permissions/FileEditPermissionRequest/
-FileEditPermissionRequest.tsx` (title `Edit file`, the path relative to the working directory as
-subtitle, `FileEditToolDiff`'s patch as content) over `FilePermissionDialog`, which shows no
-rule explanation. The patch is computed from the file as it is now (`getPatchForDisplay`); a
-file that cannot be read is diffed from empty.
-"""
-
 from __future__ import annotations
 
 import os
@@ -21,8 +11,6 @@ from app.workspace.base import WorkspaceError
 
 
 def current_content(file_path: str, context: Any) -> str | None:
-    """The file as it is now, or `None` when there is none or it cannot be read (the dialog shows
-    the change from empty, as upstream's `readFileSync` catch does)."""
     workspace = getattr(context, "workspace", None)
     if workspace is None:
         return None
@@ -33,7 +21,6 @@ def current_content(file_path: str, context: Any) -> str | None:
 
 
 def relative_path(file_path: str, cwd: str) -> str:
-    """`relative(getCwd(), file_path)`."""
     absolute = file_path if os.path.isabs(file_path) else os.path.join(cwd, file_path)
     return os.path.relpath(absolute, cwd)
 

@@ -2,11 +2,6 @@ from langchain_core.callbacks import UsageMetadataCallbackHandler
 
 
 class GlobalTokenTracker(UsageMetadataCallbackHandler):
-    """
-    Modern token tracker built on UsageMetadataCallbackHandler (langchain-core ≥ 0.3.x).
-    Supports cached tokens, multi-modal counting, and per-model breakdown out of the box.
-    """
-
     @property
     def total_tokens(self) -> int:
         return sum(m.get("total_tokens", 0) for m in self.usage_metadata.values())
@@ -38,5 +33,4 @@ class GlobalTokenTracker(UsageMetadataCallbackHandler):
         }
 
     def reset(self) -> None:
-        """Clear accumulated data between invocations."""
         self.usage_metadata.clear()

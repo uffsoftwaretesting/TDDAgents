@@ -1,12 +1,3 @@
-"""
-`/hooks`' view of the hooks under one event and matcher.
-
-Ported from `reference/claude-code/src/components/hooks/SelectHookMode.tsx` -> `SelectHookMode`: the
-dialog titled `<event> - Matcher: <matcher>` (the event alone when it has no matchers), the event's
-description as the subtitle, and one option per hook, labelled `[<type>] <display text>` with its
-source (and plugin) as the description.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -19,14 +10,12 @@ from app.utils.hooks.hooks_settings import PLUGIN_HOOK, IndividualHookConfig, ho
 
 
 def hook_list_title(selected_event: str, selected_matcher: str | None, metadata: HookEventMetadata) -> str:
-    """The dialog's title."""
     if metadata.matcher_metadata is not None:
         return f"{selected_event} - Matcher: {selected_matcher or '(all)'}"
     return selected_event
 
 
 def hook_option(hook: IndividualHookConfig) -> tuple[str, str]:
-    """A hook's label and description."""
     source = hook_source_header_display_string(hook.source)
     if hook.source == PLUGIN_HOOK and hook.plugin_name:
         source = f"{source} ({hook.plugin_name})"
@@ -37,7 +26,6 @@ async def select_hook(
     io: DialogIO, selected_event: str, selected_matcher: str | None,
     hooks_for_selected_matcher: Sequence[IndividualHookConfig], hook_event_metadata: HookEventMetadata,
 ) -> IndividualHookConfig | Cancelled:
-    """The hooks; the one picked, or `CANCELLED` on Esc."""
     title = hook_list_title(selected_event, selected_matcher, hook_event_metadata)
     if not hooks_for_selected_matcher:
         return await show_no_hooks(io, title, hook_event_metadata.description)

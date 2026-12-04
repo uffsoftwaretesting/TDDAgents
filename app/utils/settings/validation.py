@@ -1,19 +1,3 @@
-"""
-Settings validation errors: their shape, their messages, and the permission rules filtered out first.
-
-Ported from `reference/claude-code/src/utils/settings/validation.ts` -> `ValidationError`,
-`SettingsWithErrors` (`load_settings_with_errors` returns its pair), `getReceivedType`,
-`extractReceivedFromMessage`, `formatZodError`, `validateSettingsFileContent`,
-`filterInvalidPermissionRules`.
-
-`SchemaIssue` stands in for a Zod issue (`app/utils/settings/schema_validator.py` produces them from
-the ported settings schema): its `code` is Zod's (`invalid_type`, `invalid_value`,
-`unrecognized_keys`, `too_small`, `too_big`, `invalid_format`, `invalid_union`, `custom`), its
-`message` what Zod would say, and `format_zod_error` rewrites the messages as upstream does
-("Expected boolean, but received string", "Invalid value. Expected one of: ...", "Invalid or
-malformed JSON" for a document that is not JSON).
-"""
-
 from __future__ import annotations
 
 import json
@@ -28,8 +12,6 @@ from app.utils.string_utils import plural
 
 @dataclass(frozen=True, slots=True)
 class ValidationError:
-    """`ValidationError`: the file, the field's dotted path, the message, and how to fix it."""
-
     path: str
     message: str
     file: str | None = None
@@ -37,18 +19,14 @@ class ValidationError:
     invalid_value: Any = None
     suggestion: str | None = None
     doc_link: str | None = None
-    #: `mcpErrorMetadata` (`scope`, `serverName`, `severity`): only an MCP configuration's errors carry it.
     mcp_error_metadata: Mapping[str, Any] | None = None
 
 
-#: An issue's input was absent (JS `undefined`), as opposed to a JSON `null`.
 UNDEFINED: Any = type("Undefined", (), {"__repr__": lambda self: "undefined"})()
 
 
 @dataclass(frozen=True, slots=True)
 class SchemaIssue:
-    """A Zod issue: its code, the path to the value, Zod's message and the code's details."""
-
     code: str
     path: tuple[str | int, ...]
     message: str
@@ -57,13 +35,11 @@ class SchemaIssue:
     keys: tuple[str, ...] = ()
     minimum: int | float | None = None
     input: Any = UNDEFINED
-    #: A `custom` issue's `params.received`.
     params_received: Any = None
     has_params: bool = False
 
 
 def get_received_type(value: Any) -> str:
-    """`getReceivedType`: the JS `typeof` name of a JSON value."""
     if value is None:
         return "null"
     if value is UNDEFINED:
@@ -80,13 +56,11 @@ def get_received_type(value: Any) -> str:
 
 
 def extract_received_from_message(message: str) -> str | None:
-    """`extractReceivedFromMessage`."""
     match = re.search(r"received (\w+)", message)
     return match.group(1) if match else None
 
 
 def format_zod_error(issues: Sequence[SchemaIssue], file_path: str) -> list[ValidationError]:
-    """`formatZodError`: each issue as a `ValidationError`, with upstream's message and tip."""
     errors: list[ValidationError] = []
     for issue in issues:
         path = ".".join(str(part) for part in issue.path)
@@ -132,7 +106,6 @@ def format_zod_error(issues: Sequence[SchemaIssue], file_path: str) -> list[Vali
 
 
 def _js_string(value: Any) -> str:
-    """`String(value)` for a JSON value."""
     if value is True:
         return "true"
     if value is False:
@@ -146,25 +119,18 @@ def _js_string(value: Any) -> str:
 
 @dataclass(frozen=True, slots=True)
 class SettingsFileContentValidation:
-    """`validateSettingsFileContent`'s result: valid, or the error and the full schema to show with it."""
-
     is_valid: bool
     error: str = ""
     full_schema: str = ""
 
 
 def validate_settings_file_content(content: str) -> SettingsFileContentValidation:
-    """
-    `validateSettingsFileContent`: the text parsed as JSON and checked against `SettingsSchema().strict()`
-    (no permission rule filtered out first), for an edit to a settings file.
-    """
     from app.utils.settings.schema_output import generate_settings_json_schema
     from app.utils.settings.schema_validator import safe_parse_settings
 
     try:
         data = json.loads(content)
     except ValueError as exc:
-        # `jsonParse` throws; the message is the parser's (Python's wording, not V8's).
         return SettingsFileContentValidation(False, f"Invalid JSON: {exc}", generate_settings_json_schema())
     parsed, issues = safe_parse_settings(data, strict=True)
     if parsed is not None:
@@ -175,10 +141,6 @@ def validate_settings_file_content(content: str) -> SettingsFileContentValidatio
 
 
 def filter_invalid_permission_rules(data: Any, file_path: str) -> list[ValidationError]:
-    """
-    `filterInvalidPermissionRules`: drop the invalid rules from `permissions.allow` / `deny` / `ask` (in
-    place, before the schema sees them, so one bad rule does not reject the file), with a warning each.
-    """
     from app.utils.settings.permission_validation import validate_permission_rule
 
     if not isinstance(data, MutableMapping):

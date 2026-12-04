@@ -1,29 +1,3 @@
-"""
-Per-command path validation for the Bash tool: which files and directories a command
-like `rm`, `cp`, `cat` or `find` touches, and whether each lies where it may.
-
-Ported from claude-code v2.1.88, legacy (no tree-sitter) path:
-
-* `src/tools/BashTool/pathValidation.ts` -> `PathCommand`, `checkDangerousRemovalPaths`,
-  `filterOutFlags`, `parsePatternCommand`, `PATH_EXTRACTORS`, `ACTION_VERBS`,
-  `COMMAND_OPERATION_TYPE`, `COMMAND_VALIDATOR`, `validateCommandPaths`,
-  `createPathChecker`, `parseCommandArguments`, `validateSinglePathCommand`.
-* `src/utils/permissions/pathValidation.ts` -> `formatDirectoryList`,
-  `getGlobBaseDirectory`, `expandTilde`, `validateGlobPattern`, `isDangerousRemovalPath`,
-  `validatePath`; `src/utils/path.ts` -> `containsPathTraversal`.
-
-`validatePath`'s pre-checks (quotes, tilde variants, UNC, shell expansion, globs) are
-upstream's. The final containment and mode decision is upstream's `isPathAllowed`
-(`app/utils/permissions/filesystem.py`): deny rules, the safety check, the working directory
-(writes only in `acceptEdits`), then allow rules.
-
-Divergences: paths are resolved with `os.path.normpath` (Node's `path.resolve`), without
-upstream's symlink canonicalisation (`safeResolvePath`); and the AST-only
-`validateSinglePathCommandArgv`/`stripWrappersFromArgv` are not needed on this path. An ask carries
-upstream's `blockedPath` and `createPathChecker`'s suggestions, which the REPL's permission prompt offers.
-Messages name TDDAgents where upstream names Claude Code.
-"""
-
 from __future__ import annotations
 
 import os
@@ -44,15 +18,11 @@ if TYPE_CHECKING:
 
 FileOperationType = Literal["read", "write", "create"]
 
-#: `MAX_DIRS_TO_LIST` — how many working directories a message names (display only).
 MAX_DIRS_TO_LIST = 5
 GLOB_PATTERN_REGEX = re.compile(r"[*?[\]{}]")
 
 
-# ── helpers (utils/permissions/pathValidation.ts, utils/path.ts) ─────────────
-
 def format_directory_list(directories: list[str]) -> str:
-    """`formatDirectoryList`."""
     if len(directories) <= MAX_DIRS_TO_LIST:
         return ", ".join(f"'{d}'" for d in directories)
     first = ", ".join(f"'{d}'" for d in directories[:MAX_DIRS_TO_LIST])
@@ -64,19 +34,16 @@ def home_dir() -> str:
 
 
 def expand_tilde(path: str) -> str:
-    """`expandTilde`: `~` and `~/...` only; `~user` is never expanded."""
     if path == "~" or path.startswith("~/"):
         return home_dir() + path[1:]
     return path
 
 
 def contains_path_traversal(path: str) -> bool:
-    """`containsPathTraversal`."""
     return re.search(r"(?:^|[\\/])\.\.(?:[\\/]|\Z)", path) is not None
 
 
 def get_glob_base_directory(path: str) -> str:
-    """`getGlobBaseDirectory`: the directory before the first glob character."""
     m = GLOB_PATTERN_REGEX.search(path)
     if m is None:
         return path
@@ -101,7 +68,6 @@ def _is_path_allowed(
 def validate_path(
     path: str, cwd: str, context: ToolPermissionContext, operation: FileOperationType
 ) -> tuple[bool, str, dict[str, object] | None]:
-    """`validatePath` -> (allowed, resolved_path, decision_reason)."""
     clean = expand_tilde(re.sub(r"""^['"]|['"]$""", "", path))
     if contains_vulnerable_unc_path(clean):
         return False, clean, {"type": "other", "reason": "UNC network paths require manual approval"}
@@ -128,7 +94,6 @@ def validate_path(
 
 
 def is_dangerous_removal_path(resolved_path: str) -> bool:
-    """`isDangerousRemovalPath`: `*`, `.../*`, `/`, a drive root, `~`, or a child of `/`."""
     forward = re.sub(r"[\\/]+", "/", resolved_path)
     if forward == "*" or forward.endswith("/*"):
         return True
@@ -144,10 +109,7 @@ def is_dangerous_removal_path(resolved_path: str) -> bool:
     return re.fullmatch(r"[A-Za-z]:/[^/]+", normalized) is not None
 
 
-# ── extractors (tools/BashTool/pathValidation.ts) ────────────────────────────
-
 def filter_out_flags(args: list[str]) -> list[str]:
-    """`filterOutFlags`: positional args, honouring `--` (`rm -- -/../x` is a path)."""
     result: list[str] = []
     after_dash_dash = False
     for arg in args:
@@ -163,7 +125,6 @@ def filter_out_flags(args: list[str]) -> list[str]:
 def parse_pattern_command(
     args: list[str], flags_with_args: frozenset[str], defaults: list[str] | None = None
 ) -> list[str]:
-    """`parsePatternCommand`: grep/rg style — the first operand is the pattern."""
     paths: list[str] = []
     pattern_found = False
     after_dash_dash = False
@@ -318,7 +279,6 @@ def _extract_jq(args: list[str]) -> list[str]:
 
 
 def _extract_git(args: list[str]) -> list[str]:
-    """Only `git diff --no-index` reaches outside the repository."""
     if args and args[0] == "diff" and "--no-index" in args:
         return filter_out_flags(args[1:])[:2]
     return []
@@ -365,7 +325,6 @@ COMMAND_OPERATION_TYPE: dict[str, FileOperationType] = {
     "sed": "write",
 }
 
-#: `COMMAND_VALIDATOR`: mv/cp flags such as `--target-directory=PATH` evade extraction.
 COMMAND_VALIDATOR: dict[str, Callable[[list[str]], bool]] = {
     "mv": lambda args: not any(a.startswith("-") for a in args),
     "cp": lambda args: not any(a.startswith("-") for a in args),
@@ -374,8 +333,6 @@ COMMAND_VALIDATOR: dict[str, Callable[[list[str]], bool]] = {
 SUPPORTED_PATH_COMMANDS: tuple[str, ...] = tuple(PATH_EXTRACTORS)
 
 
-# ── validation ───────────────────────────────────────────────────────────────
-
 def _ask(message: str, reason: str) -> PermissionResult:
     return PermissionResult(
         behavior=PermissionBehavior.ASK, message=message, decision_reason={"type": "other", "reason": reason}
@@ -383,7 +340,6 @@ def _ask(message: str, reason: str) -> PermissionResult:
 
 
 def check_dangerous_removal_paths(command: str, args: list[str], cwd: str) -> PermissionResult:
-    """`checkDangerousRemovalPaths`: rm/rmdir on `/`, `~`, `/usr`, `*`... always asks."""
     for path in PATH_EXTRACTORS[command](args):
         clean = expand_tilde(re.sub(r"""^['"]|['"]$""", "", path))
         absolute = clean if os.path.isabs(clean) else os.path.normpath(os.path.join(cwd, clean))
@@ -406,7 +362,6 @@ def validate_command_paths(
     compound_command_has_cd: bool = False,
     operation_override: FileOperationType | None = None,
 ) -> PermissionResult:
-    """`validateCommandPaths`."""
     paths = PATH_EXTRACTORS[command](args)
     operation = operation_override or COMMAND_OPERATION_TYPE[command]
 
@@ -455,11 +410,6 @@ def check_command_paths(
     compound_command_has_cd: bool = False,
     operation_override: FileOperationType | None = None,
 ) -> PermissionResult:
-    """
-    `createPathChecker(command, override)(...)`: deny rules first, then dangerous removals, then an ask's
-    suggestions: for a blocked read, `Read(//<dir>/**)` for the session (`createReadRuleSuggestion`); for a
-    blocked write, the directory added for the session; for any write, acceptEdits for the session.
-    """
     result = validate_command_paths(command, args, cwd, context, compound_command_has_cd, operation_override)
     if result.behavior == PermissionBehavior.DENY:
         return result
@@ -487,7 +437,6 @@ def check_command_paths(
 
 
 def parse_command_arguments(cmd: str) -> list[str]:
-    """`parseCommandArguments`: string tokens and glob patterns; [] if unparseable."""
     parsed = try_parse_shell_command(cmd, lambda name: "$" + name)
     if not parsed.success:
         return []
@@ -503,7 +452,6 @@ def parse_command_arguments(cmd: str) -> list[str]:
 def validate_single_path_command(
     cmd: str, cwd: str, context: ToolPermissionContext, compound_command_has_cd: bool = False
 ) -> PermissionResult:
-    """`validateSinglePathCommand`: wrappers stripped, then the command's own path checker."""
     from app.tools.bash_tool.bash_permissions import strip_safe_wrappers
     from app.tools.bash_tool.sed_validation import (
         sed_command_is_allowed_by_allowlist,

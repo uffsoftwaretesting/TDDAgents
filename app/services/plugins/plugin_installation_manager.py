@@ -1,16 +1,3 @@
-"""
-Background marketplace installation: reconcile the declared marketplaces without blocking
-startup, report progress in `AppState.plugins.installation_status`, then refresh the plugins.
-
-Ported from `reference/claude-code/src/services/plugins/PluginInstallationManager.ts` ->
-`updateMarketplaceStatus`, `performBackgroundPluginInstallations`.
-
-A newly installed marketplace auto-refreshes the plugins (`refresh_active_plugins`; on failure
-the run falls back to `needs_refresh`); an updated one only sets `needs_refresh`, so the user
-chooses when to run `/reload-plugins`. Settings come from the run's `SettingsLocations`.
-Divergence: the `tengu_marketplace_background_install` analytics event is not ported.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -45,8 +32,6 @@ logger = logging.getLogger("TDDOrchestrator.Plugins")
 def _update_marketplace_status(
     set_app_state: SetAppState, name: str, status: InstallationState, error: str | None = None
 ) -> None:
-    """`updateMarketplaceStatus`."""
-
     def update(prev: AppState) -> AppState:
         current = prev.plugins.installation_status
         marketplaces = tuple(
@@ -59,8 +44,6 @@ def _update_marketplace_status(
 
 
 def set_needs_refresh(set_app_state: SetAppState) -> None:
-    """Upstream's inline `needsRefresh: true` update (a no-op when it is already set)."""
-
     def update(prev: AppState) -> AppState:
         if prev.plugins.needs_refresh:
             return prev
@@ -73,21 +56,12 @@ async def perform_background_plugin_installations(
     set_app_state: SetAppState, locations: SettingsLocations,
     refresh: Callable[[], Awaitable[Any]] | None = None,
 ) -> None:
-    """
-    `performBackgroundPluginInstallations`: mark the missing and changed marketplaces pending,
-    reconcile them (progress into `installation_status`), then refresh after a new install or
-    flag `needs_refresh` after updates. Any failure is logged, never raised.
-
-    `refresh` is the session's own `refreshActivePlugins` (the run's `refresh_plugins`: hooks,
-    commands, agents and MCP servers reloaded, as upstream's REPL picks up the AppState change);
-    without it the plugins are refreshed alone.
-    """
     logger.debug("performBackgroundPluginInstallations called")
     try:
         declared = get_declared_marketplaces(locations)
         try:
             materialized: Mapping[str, Any] = await load_known_marketplaces_config()
-        except Exception:  # noqa: BLE001 - upstream's `.catch(() => ({}))`
+        except Exception:
             materialized = {}
         diff = diff_marketplaces(declared, materialized, project_root=str(locations.project_root))
         pending_names = [*diff.missing, *(c.name for c in diff.source_changed)]
@@ -121,7 +95,7 @@ async def perform_background_plugin_installations(
                     await refresh()
                 else:
                     await refresh_active_plugins(set_app_state, locations)
-            except Exception as exc:  # noqa: BLE001 - falls back to the needs-refresh notice, as upstream
+            except Exception as exc:
                 logger.warning("Auto-refresh failed, falling back to needsRefresh: %s", exc)
                 clear_plugin_cache("performBackgroundPluginInstallations: auto-refresh failed")
                 set_needs_refresh(set_app_state)
@@ -129,7 +103,7 @@ async def perform_background_plugin_installations(
             clear_marketplaces_cache()
             clear_plugin_cache("performBackgroundPluginInstallations: marketplaces reconciled")
             set_needs_refresh(set_app_state)
-    except Exception as exc:  # noqa: BLE001 - a background installation never fails the session
+    except Exception as exc:
         logger.error("Background plugin installation failed: %s", exc)
 
 

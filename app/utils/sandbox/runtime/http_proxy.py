@@ -1,27 +1,3 @@
-"""
-The sandbox's HTTP proxy: every HTTP and HTTPS request a sandboxed command makes, filtered by host.
-
-Ported from `@anthropic-ai/sandbox-runtime` 0.0.46 `src/sandbox/http-proxy.ts` -> `createHttpProxyServer`:
-* `CONNECT host:port` (HTTPS and any tunnel): a malformed target is `400 Bad Request`; a host the filter
-  refuses is `403 Forbidden` with `X-Proxy-Error: blocked-by-allowlist` and the text
-  "Connection blocked by network allowlist"; an allowed one is tunnelled
-  (`200 Connection Established`), or `502 Bad Gateway` when the connection fails. A host matching the
-  MITM configuration is tunnelled through the MITM proxy's Unix socket instead (its `CONNECT` answer
-  must be a 200, else 502).
-* An absolute-URI request (`GET http://host/path`): the same filter (`403` with the same header and
-  text), then the request is forwarded to the host (TLS for `https:`) with its `Host` header set to
-  the URL's host, and the response streamed back; `502 Bad Gateway` when the upstream fails, `500` when
-  the request line is not an absolute URL.
-
-Divergences: asyncio streams stand in for Node's `http` server, so the forwarding is byte-level: each
-forwarded request is sent with `Connection: close` and the client connection closes after its response
-(Node's server would read the next keep-alive request and filter it again; closing keeps every request
-filtered). The filter receives no socket (upstream's third argument, unused by its manager).
-
-**Mutation-exempt seam** (`[tool.mutmut] do_not_mutate`): the sockets. Verified end to end by
-`tests/test_sandbox_proxies.py` against local servers (CONNECT, absolute URI, MITM; allow, deny, ask).
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -34,7 +10,6 @@ from urllib.parse import urlsplit
 
 logger = logging.getLogger("TDDOrchestrator.Sandbox")
 
-#: How much of a request head is read before it is refused.
 MAX_HEAD_BYTES = 64 * 1024
 
 BLOCKED_TEXT = "Connection blocked by network allowlist"
@@ -51,8 +26,6 @@ GetMitmSocketPath = Callable[[str], "str | None"]
 
 @dataclass(frozen=True)
 class HttpProxyServerOptions:
-    """`HttpProxyServerOptions`."""
-
     filter: Filter
     get_mitm_socket_path: GetMitmSocketPath | None = None
 
@@ -184,7 +157,6 @@ async def _handle_request(options: HttpProxyServerOptions, method: str, target: 
     head += "".join(f"{name}: {value}\r\n" for name, value in kept) + "Connection: close\r\n\r\n"
     up_writer.write(head.encode("latin-1"))
     await up_writer.drain()
-    # The request body flows up while the response flows back; the response's end ends the exchange.
     upload = asyncio.ensure_future(_pipe(reader, up_writer))
     try:
         await _pipe(up_reader, writer)
@@ -197,8 +169,6 @@ async def _handle_request(options: HttpProxyServerOptions, method: str, target: 
 
 def create_http_proxy_handler(options: HttpProxyServerOptions) -> Callable[
         [asyncio.StreamReader, asyncio.StreamWriter], Awaitable[None]]:
-    """The connection handler `createHttpProxyServer` installs (`asyncio.start_server` serves it)."""
-
     async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
             head = await _read_head(reader)
@@ -213,7 +183,7 @@ def create_http_proxy_handler(options: HttpProxyServerOptions) -> Callable[
                 await _handle_connect(options, target, reader, writer)
             else:
                 await _handle_request(options, method, target, version, headers, reader, writer)
-        except Exception as error:  # noqa: BLE001 - upstream answers any handler failure with a 500
+        except Exception as error:
             logger.error("Error handling proxy request: %s", error)
             with contextlib.suppress(Exception):
                 writer.write(INTERNAL_ERROR)
@@ -227,7 +197,6 @@ def create_http_proxy_handler(options: HttpProxyServerOptions) -> Callable[
 
 async def start_http_proxy_server(options: HttpProxyServerOptions, host: str = "127.0.0.1",
                                   port: int = 0) -> tuple[asyncio.Server, int]:
-    """`startHttpProxyServer`'s listen: the server on `host` (an ephemeral port by default) and its port."""
     server = await asyncio.start_server(create_http_proxy_handler(options), host, port, limit=MAX_HEAD_BYTES)
     bound = server.sockets[0].getsockname()[1]
     logger.debug("HTTP proxy listening on localhost:%s", bound)

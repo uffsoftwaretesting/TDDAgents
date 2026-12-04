@@ -421,7 +421,7 @@ def test_strip_thinking_and_xml_parsers():
 
 def test_replace_output_format_with_xml():
     replaced = yc.replace_output_format_with_xml("head\nUse the classify_result tool to report your classification.")
-    assert replaced == "head\n" + "\n".join([  # noqa: FLY002 - one line per prompt line
+    assert replaced == "head\n" + "\n".join([
         "## Output Format", "", "If the action should be blocked:",
         "<block>yes</block><reason>one short sentence</reason>", "", "If the action should be allowed:",
         "<block>no</block>", "", "Do NOT include a <reason> tag when the action is allowed.",

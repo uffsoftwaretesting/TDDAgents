@@ -1,10 +1,3 @@
-"""
-PDF page ranges and extensions.
-
-Ported from `reference/claude-code/src/utils/pdfUtils.ts`: `DOCUMENT_EXTENSIONS`,
-`parsePDFPageRange`, `isPDFSupported`, `isPDFExtension`.
-"""
-
 from __future__ import annotations
 
 import math
@@ -16,16 +9,11 @@ _LEADING_INT = re.compile(r"^\s*([+-]?\d+)")
 
 
 def _parse_int(text: str) -> int | None:
-    """JavaScript `parseInt(text, 10)`: the leading integer, or `None` (NaN)."""
     match = _LEADING_INT.match(text)
     return int(match.group(1)) if match else None
 
 
 def parse_pdf_page_range(pages: str) -> tuple[int, float] | None:
-    """
-    `parsePDFPageRange`: `"5"` → (5, 5), `"1-10"` → (1, 10), `"3-"` → (3, ∞). `None` on invalid
-    input (non-numeric, zero, inverted range). Pages are 1-indexed.
-    """
     trimmed = pages.strip()
     if not trimmed:
         return None
@@ -47,12 +35,10 @@ def parse_pdf_page_range(pages: str) -> tuple[int, float] | None:
 
 
 def is_pdf_supported(model: str) -> bool:
-    """`isPDFSupported`: every model but Claude 3 Haiku reads PDF document blocks."""
     return "claude-3-haiku" not in model.lower()
 
 
 def is_pdf_extension(ext: str) -> bool:
-    """`isPDFExtension`, with or without the leading dot."""
     return ext.removeprefix(".").lower() in DOCUMENT_EXTENSIONS
 
 

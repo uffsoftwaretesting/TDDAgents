@@ -1,37 +1,3 @@
-"""
-Full conversation compaction: summarize the history, then rebuild the context after it.
-
-Ported from `reference/claude-code/src/services/compact/compact.ts` -> `compactConversation`,
-`buildPostCompactMessages`, `truncateHeadForPTLRetry`, `stripImagesFromMessages`,
-`createPostCompactFileAttachments`, `shouldExcludeFromPostCompactRestore`, the
-`POST_COMPACT_*` and `ERROR_MESSAGE_*` constants; `src/utils/messages.ts` ->
-`createCompactBoundaryMessage`, `isCompactBoundaryMessage`, `findLastCompactBoundaryIndex`,
-`getMessagesAfterCompactBoundary`; `src/services/api/errors.ts` ->
-`PROMPT_TOO_LONG_ERROR_MESSAGE`, `parsePromptTooLongTokenCounts`, `getPromptTooLongTokenGap`.
-
-Upstream's full compaction **keeps no tail**: everything after the last boundary is
-summarized, and the context is rebuilt from the summary plus attachments — the files read
-most recently (re-read through `ReadFile`, as upstream re-reads through `FileReadTool`), then
-what the caller injects through `post_compact_attachments`. That injection is where the
-engine re-attaches the TDD state from the ledger and the last `RunTests` result: the summary
-is never trusted for it. Then SessionStart(`compact`) hook output, and PreCompact /
-PostCompact hooks around the whole thing.
-
-The boundary is a `SystemMessage` tagged `additional_kwargs["compact_boundary"]` (upstream's
-`compactMetadata`). Like upstream's `system` record it is history bookkeeping, not model
-input: a request builder must drop it (`normalizeMessagesForAPI` drops system records).
-
-*Divergences:* `FileState` carries no timestamp, so "most recently read" is the read-state's
-insertion order, newest last; an attachment's share of the restore budget is the rough token
-estimate of its messages, where upstream estimates its JSON record. The plan file and, in plan
-mode, the full plan-mode reminder follow the restored files (`createPlanAttachmentIfNeeded`,
-`createPlanModeAttachmentIfNeeded`). Not ported: the summary request's streaming retry
-(GrowthBook, default off; the forked summary is `summarizer.py`'s), invoked-skill /
-async-agent / deferred-tools attachments (no such subsystems yet; the deltas arrive through
-`post_compact_attachments`), session-memory and partial compaction, analytics, transcript
-re-append and cache-break notifications.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -65,14 +31,10 @@ from app.utils.tokens import (
 
 logger = logging.getLogger("TDDOrchestrator.Compact")
 
-#: `POST_COMPACT_MAX_FILES_TO_RESTORE`.
 POST_COMPACT_MAX_FILES_TO_RESTORE = 5
-#: `POST_COMPACT_TOKEN_BUDGET`: the restored files' combined budget.
 POST_COMPACT_TOKEN_BUDGET = 50_000
-#: `POST_COMPACT_MAX_TOKENS_PER_FILE`: a file over this becomes a reference, not content.
 POST_COMPACT_MAX_TOKENS_PER_FILE = 5_000
 
-#: `MAX_PTL_RETRIES`: how often the summary request is retried with its head truncated.
 MAX_PTL_RETRIES = 3
 PTL_RETRY_MARKER = "[earlier conversation truncated for compaction retry]"
 
@@ -86,37 +48,26 @@ ERROR_MESSAGE_NO_SUMMARY = "Failed to generate conversation summary - response d
 BOUNDARY_KEY = "compact_boundary"
 BOUNDARY_CONTENT = "Conversation compacted"
 
-#: The tool post-compact restoration re-reads through.
 READ_TOOL_NAME = "ReadFile"
 
 CompactTrigger = Literal["auto", "manual"]
 
 
 class CompactSummarizer(Protocol):
-    """The summary request: the history to summarize, the request, and the run's context."""
-
     def __call__(
         self, messages: Sequence[Message], summary_request: Message, context: Any, *, max_output_tokens: int
     ) -> Awaitable[Message]: ...
 
 
 class ForkCompactSummarizer(Protocol):
-    """
-    `streamCompactSummary`'s cache-sharing path (`runForkedAgent` with the main loop's
-    `cacheSafeParams`): the messages exactly as the main loop sends them, then the request.
-    """
-
     def __call__(self, messages: Sequence[Message], summary_request: Message, context: Any) -> Awaitable[Message]: ...
 
 
-#: What the engine re-attaches after the boundary (TDD state, deltas), given the context.
 PostCompactAttachments = Callable[[Any], Sequence[Message]]
 
 
 @dataclass
 class CompactionResult:
-    """`CompactionResult` (compact.ts)."""
-
     boundary_marker: Message
     summary_messages: list[Message]
     attachments: list[Message]
@@ -129,10 +80,7 @@ class CompactionResult:
     compaction_usage: dict[str, Any] | None = field(default=None)
 
 
-# ── boundary ──────────────────────────────────────────────────────────────────
-
 def create_compact_boundary_message(trigger: CompactTrigger, pre_tokens: int) -> Message:
-    """`createCompactBoundaryMessage`."""
     return SystemMessage(
         content=BOUNDARY_CONTENT,
         additional_kwargs={BOUNDARY_KEY: {"trigger": trigger, "preTokens": pre_tokens}},
@@ -140,13 +88,11 @@ def create_compact_boundary_message(trigger: CompactTrigger, pre_tokens: int) ->
 
 
 def is_compact_boundary_message(message: Any) -> bool:
-    """`isCompactBoundaryMessage`."""
     kwargs = getattr(message, "additional_kwargs", None)
     return getattr(message, "type", None) == "system" and isinstance(kwargs, dict) and BOUNDARY_KEY in kwargs
 
 
 def find_last_compact_boundary_index(messages: Sequence[Message]) -> int:
-    """`findLastCompactBoundaryIndex`: -1 when there is none."""
     for i in range(len(messages) - 1, -1, -1):
         if is_compact_boundary_message(messages[i]):
             return i
@@ -154,13 +100,11 @@ def find_last_compact_boundary_index(messages: Sequence[Message]) -> int:
 
 
 def get_messages_after_compact_boundary(messages: Sequence[Message]) -> list[Message]:
-    """`getMessagesAfterCompactBoundary`: from the last boundary on (boundary included)."""
     index = find_last_compact_boundary_index(messages)
     return list(messages) if index == -1 else list(messages[index:])
 
 
 def build_post_compact_messages(result: CompactionResult) -> list[Message]:
-    """`buildPostCompactMessages`: boundary, summary, kept tail, attachments, hook output."""
     return [
         result.boundary_marker,
         *result.summary_messages,
@@ -169,8 +113,6 @@ def build_post_compact_messages(result: CompactionResult) -> list[Message]:
         *result.hook_results,
     ]
 
-
-# ── the summary request ───────────────────────────────────────────────────────
 
 def _text_of(message: Any) -> str:
     content = getattr(message, "content", None)
@@ -186,16 +128,11 @@ def _text_of(message: Any) -> str:
 async def _forked_summary(
     fork: ForkCompactSummarizer | None, messages: Sequence[Message], summary_request: Message, context: Any
 ) -> Message | None:
-    """
-    `streamCompactSummary`'s cache-sharing branch (`tengu_compact_cache_prefix`, default true
-    for third-party builds): the fork's reply when it has text and is no API error, else `None`
-    so the caller falls back to the regular path, as upstream does after logging.
-    """
     if fork is None:
         return None
     try:
         reply = await fork(messages, summary_request, context)
-    except Exception:  # upstream logs the error and falls back to the streaming path
+    except Exception:
         logger.exception("Compact cache sharing failed; falling back to the regular summary request")
         return None
     kwargs = getattr(reply, "additional_kwargs", None) or {}
@@ -222,7 +159,6 @@ def _strip_media(blocks: list[Any]) -> tuple[list[Any], bool]:
 
 
 def strip_images_from_messages(messages: Sequence[Message]) -> list[Message]:
-    """`stripImagesFromMessages`: media in user turns and tool results becomes a text stub."""
     out: list[Message] = []
     for message in messages:
         content = getattr(message, "content", None)
@@ -239,7 +175,6 @@ _PTL_COUNTS = re.compile(r"prompt is too long[^0-9]*(\d+)\s*tokens?\s*>\s*(\d+)"
 
 
 def _is_prompt_too_long_message(message: Any) -> bool:
-    """`isPromptTooLongMessage`: an API-error message whose text starts with the PTL text."""
     kwargs = getattr(message, "additional_kwargs", None) or {}
     if kwargs.get("is_api_error_message") is not True:
         return False
@@ -247,7 +182,6 @@ def _is_prompt_too_long_message(message: Any) -> bool:
 
 
 def get_prompt_too_long_token_gap(message: Any) -> int | None:
-    """`getPromptTooLongTokenGap`: tokens over the limit, from the error details."""
     details = (getattr(message, "additional_kwargs", None) or {}).get("error_details")
     if not _is_prompt_too_long_message(message) or not details:
         return None
@@ -268,10 +202,6 @@ def _is_ptl_marker(message: Any) -> bool:
 
 
 def truncate_head_for_ptl_retry(messages: Sequence[Message], ptl_response: Any) -> list[Message] | None:
-    """
-    `truncateHeadForPTLRetry`: drop the oldest API rounds — enough to cover the reported
-    token gap, else a fifth of them — never all of them. `None` when nothing can go.
-    """
     source = list(messages[1:]) if messages and _is_ptl_marker(messages[0]) else list(messages)
     groups = group_messages_by_api_round(source)
     if len(groups) < 2:
@@ -295,15 +225,10 @@ def truncate_head_for_ptl_retry(messages: Sequence[Message], ptl_response: Any) 
     return sliced
 
 
-# ── post-compact file restoration ─────────────────────────────────────────────
-
-#: `shouldExcludeFromPostCompactRestore`: the memory files `getMemoryPath` names that can be
-#: read inside the workspace (the project file and the local one).
 _EXCLUDED_FROM_RESTORE = frozenset({MEMORY_FILE_NAME, LOCAL_MEMORY_FILE_NAME})
 
 
 def should_exclude_from_post_compact_restore(filename: str) -> bool:
-    """`shouldExcludeFromPostCompactRestore` (no plan files here: no plan mode)."""
     return filename in _EXCLUDED_FROM_RESTORE
 
 
@@ -317,12 +242,6 @@ def _read_tool(context: Any) -> Any:
 
 
 async def _generate_file_attachment(filename: str, context: Any, index: int) -> list[Message] | None:
-    """
-    `generateFileAttachment` in `compact` mode: the file re-read as a `ReadFile` call and
-    its result (`normalizeAttachmentForAPI`'s `file` case), or a reference note when it is
-    over `POST_COMPACT_MAX_TOKENS_PER_FILE` (`compact_file_reference`). `None` when the
-    read is refused or fails.
-    """
     tool = _read_tool(context)
     args = {"file_path": filename}
     try:
@@ -336,7 +255,6 @@ async def _generate_file_attachment(filename: str, context: Any, index: int) -> 
         return None
     content = str(result.content)
     if rough_token_count_estimation(content) > POST_COMPACT_MAX_TOKENS_PER_FILE:
-        # Upstream's read fails before recording the file, so the model must read it again.
         context.read_file_state.pop(filename, None)
         note = (
             f"Note: {filename} was read before the last conversation was summarized, but the contents are too "
@@ -351,7 +269,6 @@ async def _generate_file_attachment(filename: str, context: Any, index: int) -> 
 
 
 def create_plan_attachment_if_needed(context: Any) -> list[Message]:
-    """`createPlanAttachmentIfNeeded`: the session's plan file and its contents, when it has any."""
     from app.utils.attachments import Attachment, create_attachment_messages
 
     plans = getattr(context, "session_plans", None)
@@ -366,7 +283,6 @@ def create_plan_attachment_if_needed(context: Any) -> list[Message]:
 
 
 def create_plan_mode_attachment_if_needed(context: Any) -> list[Message]:
-    """`createPlanModeAttachmentIfNeeded`: in plan mode, the full reminder, so planning goes on."""
     from app.types.permissions import PermissionMode
     from app.utils.attachments import Attachment, create_attachment_messages
 
@@ -382,7 +298,6 @@ def create_plan_mode_attachment_if_needed(context: Any) -> list[Message]:
 async def create_post_compact_file_attachments(
     read_file_state: dict[str, Any], context: Any, max_files: int
 ) -> list[Message]:
-    """`createPostCompactFileAttachments`: the newest files, within count and token budgets."""
     recent = [name for name in reversed(list(read_file_state)) if not should_exclude_from_post_compact_restore(name)]
     attachments: list[list[Message]] = []
     for index, filename in enumerate(recent[:max_files]):
@@ -399,10 +314,7 @@ async def create_post_compact_file_attachments(
     return kept
 
 
-# ── compactConversation ───────────────────────────────────────────────────────
-
 def merge_hook_instructions(user_instructions: str | None, hook_instructions: str | None) -> str | None:
-    """`mergeHookInstructions`."""
     if not hook_instructions:
         return user_instructions or None
     if not user_instructions:
@@ -423,7 +335,6 @@ async def compact_conversation(
     transcript_path: str | None = None,
     fork_summarizer: ForkCompactSummarizer | None = None,
 ) -> CompactionResult:
-    """`compactConversation`: summarize everything; rebuild the context after the boundary."""
     from app.utils.hooks.hooks import (
         dispatcher_of,
         execute_post_compact_hooks,
@@ -445,8 +356,6 @@ async def compact_conversation(
     to_summarize = list(messages)
     attempts = 0
     while True:
-        # `streamCompactSummary`: the cache-sharing fork first, the regular path on its failure.
-        # Both get the PTL-truncated set (upstream threads it through `forkContextMessages`).
         response = await _forked_summary(fork_summarizer, to_summarize, summary_request, context)
         if response is None:
             prepared = strip_images_from_messages(get_messages_after_compact_boundary(to_summarize))

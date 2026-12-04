@@ -1,32 +1,3 @@
-"""
-The install gate: a built-in PreToolUse hook that asks the user before the agent's Bash changes the machine
-outside the project (installs software, elevates, unpacks a download, writes outside the project folder).
-
-TDDAgents-only; upstream has no install-specific gate. Each part is upstream's own code or classification:
-
-- the mechanism: a PreToolUse hook's `permissionDecision: "ask"` (`reference/claude-code/src/utils/hooks.ts`
-  `parseHookOutput`), turned by `services/tools/toolHooks.ts` `resolveHookPermissionDecision` into the
-  `forceDecision` that `hooks/useCanUseTool.tsx` and `cli/structuredIO.ts` use instead of
-  `hasPermissionsToUseTool`, so `bypassPermissions` cannot turn it into an allow;
-- the registration: a `HookCallback` with `internal: true` (`types/hooks.ts`), registered like
-  `utils/sessionFileAccessHooks.ts` `registerSessionFileAccessHooks` (`setup.ts`) through
-  `bootstrap/state.ts` `registerHookCallbacks`;
-- "writes outside the project": upstream's path validation, reused (`tools/BashTool/pathValidation.ts`
-  `COMMAND_OPERATION_TYPE`, `PATH_EXTRACTORS`, `validatePath` with `isPathAllowed`'s acceptEdits rule, and
-  `validateOutputRedirections` with `utils/bash/commands.ts` `extractOutputRedirections`); a path built from
-  shell expansion (`$HOME/.local`) counts as outside, as `validatePath` asks for it;
-- "Code from External" and "Security Weaken" (the auto-mode rules, `utils/permissions/yoloClassifier.ts`):
-  a download piped into a shell or an unpacker, elevation, and the system, global and runtime-manager
-  installs of `INSTALL_MANAGERS`, the one table of TDDAgents' own;
-- command analysis: `tools/BashTool/bashPermissions.ts` `stripSafeWrappers`, `stripAllLeadingEnvVars`,
-  `BARE_SHELL_PREFIXES` (shells and runners that run their arguments) and `utils/bash/commands.ts`
-  `splitCommand_DEPRECATED`.
-
-The project's own installs from its manifests (`pip install -r`, `npm ci`, `.venv/bin/pip …`) and writes inside
-it ask nothing. `setup` and the final run run outside the hook pipeline and are not gated; the user's approval
-of the plan's project configuration is their consent.
-"""
-
 from __future__ import annotations
 
 import itertools
@@ -54,32 +25,23 @@ from app.tools.bash_tool.sed_validation import sed_command_is_allowed_by_allowli
 from app.types.permissions import PermissionBehavior, PermissionMode, PermissionResult, ToolPermissionContext
 from app.utils.bash.commands import extract_output_redirections, get_pipe_segments, split_command
 
-#: `HookCallback.timeout` (seconds): the callback only reads the command.
 INSTALL_GATE_TIMEOUT = 1
 
-#: The reason's tail, after what the command does.
 REASON_SUFFIX = "this changes the machine outside the project"
 
-#: `BARE_SHELL_PREFIXES` (`bashPermissions.ts`): a shell run with `-c` executes its argument as a command.
 SHELLS = frozenset({"sh", "bash", "zsh", "fish", "csh", "tcsh", "ksh", "dash"})
-#: Commands that run the command they are given (`env`, `xargs`, and what `stripSafeWrappers` leaves behind).
 RUNNERS = frozenset({"env", "xargs", "command", "exec", "builtin", "setsid", "ionice", "chronic"})
-#: Elevation: always asked, whatever follows.
 ELEVATORS = frozenset({"sudo", "su", "doas", "pkexec"})
 
-#: Unpackers: a download piped into one installs whatever it unpacks.
 EXTRACTORS = frozenset({"tar", "bsdtar", "unzip", "7z", "7za", "gunzip", "gzip", "xz", "unxz", "bunzip2",
                         "zstd", "cpio", "unar"})
 
-#: The programs that download: the left side of a download pipe.
 DOWNLOADERS = frozenset({"curl", "wget", "fetch"})
 
-#: Verbs that install, per package manager (the first argument that is not an option).
 _INSTALL_VERBS = frozenset({"install", "add", "upgrade", "dist-upgrade", "full-upgrade", "reinstall", "i"})
 
 
 def _verbs(args: Sequence[str]) -> list[str]:
-    """The arguments that are not options, in order."""
     return [arg for arg in args if not arg.startswith("-")]
 
 
@@ -128,8 +90,6 @@ def _any_args(_args: Sequence[str]) -> bool:
     return True
 
 
-#: The command's name -> (what it installs, whether these arguments install). The match is on the name
-#: alone (a path is reduced to its last part), so `/usr/bin/apt install x` and `apt install x` are one.
 INSTALL_MANAGERS: dict[str, tuple[str, Callable[[Sequence[str]], bool]]] = {
     "apt": ("apt", _system_package_manager), "apt-get": ("apt", _system_package_manager),
     "aptitude": ("apt", _system_package_manager), "dnf": ("dnf", _system_package_manager),
@@ -160,8 +120,6 @@ INSTALL_MANAGERS: dict[str, tuple[str, Callable[[Sequence[str]], bool]]] = {
 }
 
 
-#: `splitCommand_DEPRECATED` leaves its newline placeholder at the start of a part that follows `&&` or `||`
-#: and a line break; it is not a word of the command.
 _NEW_LINE_PLACEHOLDER = re.compile(r"__NEW_LINE_[0-9a-f]+__")
 
 
@@ -173,12 +131,10 @@ def _tokens(command: str) -> list[str]:
 
 
 def _name(token: str) -> str:
-    """A command's name: its path reduced to the last part."""
     return os.path.basename(token)
 
 
 def _skip_runner_options(runner: str, args: list[str]) -> list[str]:
-    """What `env` / `xargs` / `exec` … runs: their own options and `VAR=value` assignments removed."""
     index = 0
     while index < len(args):
         arg = args[index]
@@ -186,7 +142,6 @@ def _skip_runner_options(runner: str, args: list[str]) -> list[str]:
             index += 1
         elif arg.startswith("-") and arg != "--":
             index += 1
-            # `env -u NAME`, `xargs -I {}`, `xargs -n 1`: the option takes the next word.
             if arg in ("-u", "-C", "-S", "-I", "-n", "-P", "-L", "-d", "-E") and index < len(args):
                 index += 1
         elif arg == "--":
@@ -197,7 +152,6 @@ def _skip_runner_options(runner: str, args: list[str]) -> list[str]:
     return args[index:]
 
 
-#: `python`, `python3`, `python3.12`: an interpreter that can run `-m pip`.
 _PYTHON = re.compile(r"python(?:\d+(?:\.\d+)*)?")
 
 
@@ -226,20 +180,12 @@ def _classify_tokens(tokens: list[str], depth: int, cwd: str | None) -> str | No
     return None
 
 
-#: The project's permission context for upstream's path validation: acceptEdits with no rules, so `isPathAllowed`
-#: (`utils/permissions/filesystem.ts`) allows a write inside the working directory and nothing else.
 _PROJECT_WRITES = ToolPermissionContext(mode=PermissionMode.ACCEPT_EDITS)
 
-#: `checkPathConstraints`' answer to a redirection target built from shell expansion (`pathValidation.ts`).
 SHELL_EXPANSION_REASON = "Shell expansion syntax in paths requires manual approval"
 
 
 def _verdict(result: PermissionResult) -> str | None:
-    """
-    An ask or a deny from upstream's path validation, as the gate's reason: the decision reason's own text when it
-    is an `other` (cd, glob, shell expansion), else the result's message ("… was blocked. For security, …"). A
-    `safetyCheck` (the protected `.tddagents/`, `.git`) is inside the project and is the normal flow's to ask.
-    """
     if result.behavior not in (PermissionBehavior.ASK, PermissionBehavior.DENY):
         return None
     reason = result.decision_reason or {}
@@ -250,19 +196,6 @@ def _verdict(result: PermissionResult) -> str | None:
 
 
 def _path_verdict(command: str, cwd: str) -> str | None:
-    """
-    Upstream's own verdict on the command's writes, as `bashToolHasPermission` reaches it
-    (`tools/BashTool/bashPermissions.ts`, `tools/BashTool/pathValidation.ts`):
-
-    1. the subcommands, without the `cd <cwd>` prefix models prepend (`filterCdCwdSubcommands`);
-    2. `compoundCommandHasCd`: any `cd`, `pushd` or `popd` among them (`isNormalizedCdCommand`), whatever the order;
-    3. the redirections (`checkPathConstraints` → `validateOutputRedirections`, which asks for any redirection with
-       a cd, and for a target outside the working directory);
-    4. each create/write subcommand (`COMMAND_OPERATION_TYPE`) through `validateSinglePathCommand` →
-       `createPathChecker` → `validateCommandPaths`, which asks for any write with a cd, for a glob or shell
-       expansion, and for a target outside the working directory. `cp`/`mv` with flags (`COMMAND_VALIDATOR`) asks
-       inside the project too and names no path, so it is left to the normal flow.
-    """
     subcommands = [s for s in split_command(command) if s.strip() != f"cd {cwd}"]
     compound_has_cd = any(is_normalized_cd_command(s) for s in subcommands)
     extraction = extract_output_redirections(command)
@@ -277,7 +210,7 @@ def _path_verdict(command: str, cwd: str) -> str | None:
         if not args or COMMAND_OPERATION_TYPE.get(args[0]) not in ("write", "create"):
             continue
         if args[0] == "sed" and sed_command_is_allowed_by_allowlist(stripped):
-            continue  # `validateSinglePathCommand`'s override: a read-only `sed` is a read
+            continue
         validator = COMMAND_VALIDATOR.get(args[0])
         if validator is not None and not validator(args[1:]):
             continue
@@ -288,13 +221,10 @@ def _path_verdict(command: str, cwd: str) -> str | None:
 
 
 def _words(subcommand: str) -> list[str]:
-    """A subcommand's words, its leading variables and safe wrappers stripped (`stripAllLeadingEnvVars`,
-    `stripSafeWrappers`) and `splitCommand_DEPRECATED`'s newline placeholder removed."""
     return _tokens(strip_safe_wrappers(strip_all_leading_env_vars(_NEW_LINE_PLACEHOLDER.sub(" ", subcommand).strip())))
 
 
 def _piped_program(words: list[str]) -> str | None:
-    """What the right side of a pipe runs: through `sudo [options]`, `busybox` and the runners (`env`, `xargs`)."""
     while words:
         name = _name(words[0])
         if name in ELEVATORS or name == "busybox":
@@ -309,13 +239,6 @@ def _piped_program(words: list[str]) -> str | None:
 
 
 def _download_pipe(command: str) -> str | None:
-    """
-    A download piped into a shell or an unpacker, read the way upstream reads a pipe: `getPipeSegments`
-    (`utils/bash/ParsedCommand.ts` l.53, over `utils/bash/commands.ts` `splitCommandWithOperators` l.85, which
-    keeps a quoted word whole, so `grep -E "a|curl|sh"` is no pipe), each segment split into its subcommands as
-    `segmentedCommandPermissionResult` does (`tools/BashTool/bashCommandHelpers.ts` l.59). The download is the
-    last subcommand of a segment, the program the first subcommand of the next.
-    """
     segments = get_pipe_segments(command)
     for left, right in itertools.pairwise(segments):
         left_subcommands, right_subcommands = split_command(left), split_command(right)
@@ -333,18 +256,6 @@ def _download_pipe(command: str) -> str | None:
 
 
 def classify_install(command: str, depth: int = 0, *, cwd: str | None = None) -> str | None:
-    """
-    What the command does that needs the user's permission, in a few words, or `None`:
-
-    * a download piped into a shell or an unpacker ("Code from External" in the auto-mode rules);
-    * elevation, or an install by a system, global or runtime package manager (`INSTALL_MANAGERS`);
-    * with the project folder `cwd`: a create or write target, or an output redirection, outside it, as
-      upstream's path validation classifies it.
-
-    Compound commands are split (`splitCommand_DEPRECATED`), wrappers and leading variables seen through
-    (`stripSafeWrappers`, `stripAllLeadingEnvVars`), and `bash -c '…'`, `env …`, `xargs …` classified by
-    what they run. The project's own installs from its manifests (`pip install -r`, `npm ci`) ask nothing.
-    """
     if not isinstance(command, str) or not command.strip() or depth > 8:
         return None
     found = _download_pipe(command)
@@ -358,13 +269,6 @@ def classify_install(command: str, depth: int = 0, *, cwd: str | None = None) ->
 
 
 def install_gate_reason(command: str, cwd: str | None) -> str | None:
-    """
-    The `permissionDecisionReason` the gate asks with, or `None`. The gate's own classifications (an install,
-    elevation, a download pipe) read "<what it does>: this changes the machine outside the project". A write
-    found by upstream's path validation is upstream's own message, verbatim, as a hook's reason is shown
-    (`services/tools/toolHooks.ts` `resolveHookPermissionDecision`): it is a full sentence already, and its
-    cd rule fires inside the project too.
-    """
     own = classify_install(command)
     if own is not None:
         return f"{own}: {REASON_SUFFIX}"
@@ -374,10 +278,6 @@ def install_gate_reason(command: str, cwd: str | None) -> str | None:
 async def install_gate_callback(
     hook_input: Mapping[str, Any], tool_use_id: str | None = None, signal: Any = None,
 ) -> dict[str, Any]:
-    """
-    The `HookCallback` (`handleSessionFileAccess`'s shape): a PreToolUse `ask` for an install, `{}` for
-    anything else, so the command takes the normal permission path.
-    """
     tool_input = hook_input.get("tool_input")
     command = tool_input.get("command") if isinstance(tool_input, Mapping) else None
     cwd = hook_input.get("cwd")
@@ -392,7 +292,6 @@ async def install_gate_callback(
     }}
 
 
-#: `registerSessionFileAccessHooks`' registration: an internal callback on one tool.
 INSTALL_GATE_HOOKS: dict[str, tuple[HookMatcher, ...]] = {
     "PreToolUse": (HookMatcher(
         matcher=BASH_TOOL_NAME,

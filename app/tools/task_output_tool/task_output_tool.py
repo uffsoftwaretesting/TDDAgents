@@ -1,14 +1,3 @@
-"""
-`TaskOutput` (Phase 8).
-
-Ported from `reference/claude-code/src/tools/TaskOutputTool/TaskOutputTool.tsx` ->
-`TaskOutputTool` (`validateInput`, `call`, `getTaskOutputData`, `waitForTaskCompletion`,
-`mapToolResultToToolResultBlockParam`). Enabled, as in upstream's external build. Only the
-`local_agent` task type exists here, so the shell and remote branches of `getTaskOutputData`
-have no subject. The block/timeout bounds (`max(600000)`, default 30000) are upstream's own
-schema and the 100 ms poll is upstream's `sleep(100)`.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -28,7 +17,6 @@ TASK_OUTPUT_TOOL_NAME = "TaskOutput"
 
 PROMPT_PATH = Path(__file__).with_name("prompt.md")
 
-#: `waitForTaskCompletion`'s poll interval, seconds.
 POLL_INTERVAL_S = 0.1
 
 TASK_OUTPUT_SCHEMA: dict[str, Any] = {
@@ -45,12 +33,6 @@ TASK_OUTPUT_SCHEMA: dict[str, Any] = {
 
 
 def _task_output_data(task: Any) -> dict[str, Any]:
-    """
-    `getTaskOutputData`. A shell task: its live output (`taskOutput.getStdout()`) while it runs,
-    the file's tail once it ended, and its exit code. A local agent: its result, else the output
-    file's tail. Upstream's `description` field feeds only its UI, never the model's result
-    block, so it is left out.
-    """
     if task.type == "local_bash":
         shell = getattr(task, "shell_command", None)
         output = shell.task_output.get_stdout() if shell is not None else get_task_output(Path(task.output_file))
@@ -72,7 +54,6 @@ def _task_output_data(task: Any) -> dict[str, Any]:
 
 
 async def _wait_for_task_completion(task_id: str, context: ToolContext, timeout_ms: float) -> Any:
-    """`waitForTaskCompletion`: the task once it stops running, or as it stands at the timeout."""
     deadline = time.monotonic() + timeout_ms / 1000
     while time.monotonic() < deadline:
         if context.cancel.cancelled:
@@ -87,7 +68,6 @@ async def _wait_for_task_completion(task_id: str, context: ToolContext, timeout_
 
 
 def _render(status: str, task: dict[str, Any] | None) -> str:
-    """`mapToolResultToToolResultBlockParam`."""
     parts = [f"<retrieval_status>{status}</retrieval_status>"]
     if task is not None:
         parts += [f"<task_id>{task['task_id']}</task_id>", f"<task_type>{task['task_type']}</task_type>",
@@ -107,8 +87,6 @@ def _mark_notified(task_id: str, context: ToolContext) -> None:
 
 
 def build_task_output_tool() -> BuiltTool:
-    """The `TaskOutput` tool."""
-
     def validate(args: dict[str, Any], context: ToolContext) -> ValidationResult:
         task_id = args.get("task_id")
         if not task_id:

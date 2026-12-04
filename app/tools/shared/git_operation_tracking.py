@@ -1,12 +1,3 @@
-"""
-Git operations in a shell command and its output, for the collapsed tool-use summary.
-
-Ported from `reference/claude-code/src/tools/shared/gitOperationTracking.ts` -> `gitCmdRe`,
-`GH_PR_ACTIONS`, `parsePrUrl`, `findPrInStdout`, `parseGitCommitId`, `parseGitPushBranch`,
-`parsePrNumberFromText`, `parseRefFromCommand`, `detectGitOperation`. Not ported:
-`trackGitOperations`, whose only job is upstream's OTLP counters and analytics events.
-"""
-
 from __future__ import annotations
 
 import re
@@ -19,7 +10,6 @@ PrAction = Literal["created", "edited", "merged", "commented", "closed", "ready"
 
 
 def git_cmd_re(subcmd: str, suffix: str = "") -> re.Pattern[str]:
-    """`gitCmdRe`: `git <subcmd>`, tolerating global options (`-c k=v`, `-C path`, `--x=y`)."""
     return re.compile(rf"\bgit(?:\s+-[cC]\s+\S+|\s+--\S+=\S+)*\s+{subcmd}\b{suffix}")
 
 
@@ -29,7 +19,6 @@ GIT_CHERRY_PICK_RE = git_cmd_re("cherry-pick")
 GIT_MERGE_RE = git_cmd_re("merge", "(?!-)")
 GIT_REBASE_RE = git_cmd_re("rebase")
 
-#: `GH_PR_ACTIONS`.
 GH_PR_ACTIONS: tuple[tuple[re.Pattern[str], PrAction], ...] = (
     (re.compile(r"\bgh\s+pr\s+create\b"), "created"),
     (re.compile(r"\bgh\s+pr\s+edit\b"), "edited"),
@@ -66,8 +55,6 @@ class PullRequest:
 
 @dataclass(frozen=True, slots=True)
 class GitOperation:
-    """`detectGitOperation`'s result: each part present when the command did it."""
-
     commit: Commit | None = None
     push: Push | None = None
     branch: BranchOp | None = None
@@ -75,7 +62,6 @@ class GitOperation:
 
 
 def parse_pr_url(url: str) -> tuple[int, str, str] | None:
-    """`parsePrUrl`: (number, url, `owner/repo`) of a GitHub PR URL."""
     match = re.search(r"https://github\.com/([^/]+/[^/]+)/pull/(\d+)", url)
     if match is None:
         return None
@@ -83,32 +69,27 @@ def parse_pr_url(url: str) -> tuple[int, str, str] | None:
 
 
 def find_pr_in_stdout(stdout: str) -> tuple[int, str, str] | None:
-    """`findPrInStdout`."""
     match = re.search(r"https://github\.com/[^/\s]+/[^/\s]+/pull/\d+", stdout)
     return parse_pr_url(match.group(0)) if match else None
 
 
 def parse_git_commit_id(stdout: str) -> str | None:
-    """`parseGitCommitId`: the sha of `[branch abc1234] message` (or `(root-commit)`)."""
     match = re.search(r"\[[\w./-]+(?: \(root-commit\))? ([0-9a-f]+)\]", stdout)
     return match.group(1) if match else None
 
 
 def parse_git_push_branch(output: str) -> str | None:
-    """`parseGitPushBranch`: the target of a push's ref-update line."""
     match = re.search(r"^\s*[+\-*!= ]?\s*(?:\[new branch\]|\S+\.\.+\S+)\s+\S+\s*->\s*(\S+)", output, re.MULTILINE)
     return match.group(1) if match else None
 
 
 def parse_pr_number_from_text(stdout: str) -> int | None:
-    """`parsePrNumberFromText`: `Pull request owner/repo#1234`."""
     match = re.search(r"[Pp]ull request (?:\S+#)?#?(\d+)", stdout)
     return int(match.group(1)) if match else None
 
 
 def parse_ref_from_command(command: str, verb: str) -> str | None:
-    """`parseRefFromCommand`: the first non-flag argument after `git <verb>`."""
-    parts = git_cmd_re(verb).split(command)  # `split(re)[1]`: up to the next match, as upstream
+    parts = git_cmd_re(verb).split(command)
     if len(parts) < 2 or not parts[1]:
         return None
     for token in parts[1].strip().split():
@@ -121,7 +102,6 @@ def parse_ref_from_command(command: str, verb: str) -> str | None:
 
 
 def detect_git_operation(command: str, output: str) -> GitOperation:
-    """`detectGitOperation`: what a command did, judged by the command and then its output."""
     commit = push = branch = pr = None
     is_cherry_pick = GIT_CHERRY_PICK_RE.search(command) is not None
     if GIT_COMMIT_RE.search(command) or is_cherry_pick:

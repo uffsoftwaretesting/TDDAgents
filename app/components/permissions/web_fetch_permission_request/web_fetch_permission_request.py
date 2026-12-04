@@ -1,12 +1,3 @@
-"""
-The WebFetch dialog.
-
-Ported from `reference/claude-code/src/components/permissions/WebFetchPermissionRequest/
-WebFetchPermissionRequest.tsx`: title `Fetch`, `renderToolUseMessage(input, verbose)` (the REPL is
-not verbose, so the URL alone), the description, `PermissionRuleExplanation` for a 'tool', and
-"Do you want to allow TDDAgents to fetch this content?" (product substitution).
-"""
-
 from __future__ import annotations
 
 from typing import Any

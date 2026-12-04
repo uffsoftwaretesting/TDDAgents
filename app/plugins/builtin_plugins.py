@@ -1,17 +1,3 @@
-"""
-The built-in plugin registry: plugins that ship with TDDAgents and that users enable or
-disable (`<name>@builtin`).
-
-Ported from `reference/claude-code/src/plugins/builtinPlugins.ts` -> `BUILTIN_MARKETPLACE_NAME`,
-`registerBuiltinPlugin`, `isBuiltinPluginId`, `getBuiltinPluginDefinition`, `getBuiltinPlugins`,
-`clearBuiltinPlugins`; `src/plugins/bundled/index.ts` -> `initBuiltinPlugins` (which, upstream as
-here, registers nothing yet).
-
-`get_builtin_plugins` reads the run's settings (`locations`) where upstream reads its
-process-wide settings. Not ported (stage 3, the skills integration): `getBuiltinPluginSkillCommands`
-and `skillDefinitionToCommand`, which turn a definition's `skills` into skill commands.
-"""
-
 from __future__ import annotations
 
 from typing import cast
@@ -26,25 +12,18 @@ _BUILTIN_PLUGINS: dict[str, BuiltinPluginDefinition] = {}
 
 
 def register_builtin_plugin(definition: BuiltinPluginDefinition) -> None:
-    """`registerBuiltinPlugin`."""
     _BUILTIN_PLUGINS[definition.name] = definition
 
 
 def is_builtin_plugin_id(plugin_id: str) -> bool:
-    """`isBuiltinPluginId`: ends with `@builtin`."""
     return plugin_id.endswith(f"@{BUILTIN_MARKETPLACE_NAME}")
 
 
 def get_builtin_plugin_definition(name: str) -> BuiltinPluginDefinition | None:
-    """`getBuiltinPluginDefinition`."""
     return _BUILTIN_PLUGINS.get(name)
 
 
 def get_builtin_plugins(locations: SettingsLocations) -> tuple[list[LoadedPlugin], list[LoadedPlugin]]:
-    """
-    `getBuiltinPlugins`: `(enabled, disabled)`; the user's `enabledPlugins` choice wins over the
-    definition's `default_enabled` (itself `True` when unset). Unavailable plugins are omitted.
-    """
     enabled_plugins = get_initial_settings(locations).get("enabledPlugins") or {}
     enabled: list[LoadedPlugin] = []
     disabled: list[LoadedPlugin] = []
@@ -76,12 +55,11 @@ def get_builtin_plugins(locations: SettingsLocations) -> tuple[list[LoadedPlugin
 
 
 def clear_builtin_plugins() -> None:
-    """`clearBuiltinPlugins` (for tests)."""
     _BUILTIN_PLUGINS.clear()
 
 
 def init_builtin_plugins() -> None:
-    """`initBuiltinPlugins` (`plugins/bundled/index.ts`): no built-in plugin is registered yet, as upstream."""
+    ...
 
 
 __all__ = [

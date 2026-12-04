@@ -1,59 +1,3 @@
-"""
-A skill command (Phase 8).
-
-Ported from `reference/claude-code/src/skills/loadSkillsDir.ts` -> `createSkillCommand` (the
-`PromptCommand` a `SKILL.md` becomes) and `skills/bundledSkills.ts` -> `registerBundledSkill`.
-TDDAgents' bundled skills are of two kinds. Most live as files under `app/prompts/skills/`. As
-upstream's `registerBundledSkill` with `files`, a bundled command's `skill_root` is its per-process
-extraction directory (`app/skills/bundled_skills.py`), its reference files are written there on
-first invocation, and `prependBaseDir` names it, so the model reads `references/` without a prompt.
-A skill whose prompt is computed in code is registered with `register_bundled_skill`
-(`app/skills/bundled_skills.py`); `create_bundled_skill_command` is the `Command` object
-upstream's `registerBundledSkill` builds, with its prompt function bound to the run's project
-directory (upstream's `getCwd()`).
-
-`getPromptForCommand` is `prompt_for_command`: the base-directory line, argument substitution,
-then the skill-dir and session placeholders, here `${TDDAGENTS_SKILL_DIR}` and
-`${TDDAGENTS_SESSION_ID}` (upstream's `CLAUDE_*`, renamed as every env name in this build).
-Not ported: the inline shell execution of `` !`cmd` `` blocks (`executeShellCommandsInPrompt`).
-
-Skill discovery (Phase 8).
-
-Ported from `reference/claude-code/src/skills/loadSkillsDir.ts` -> `parseSkillFrontmatterFields`,
-`parseSkillPaths`, `loadSkillsFromSkillsDir`, `getSkillDirCommands`,
-`activateConditionalSkillsForPaths`; `utils/markdownConfigLoader.ts` ->
-`getProjectDirsUpToHome`, `parseSlashCommandToolsFromFrontmatter`,
-`extractDescriptionFromMarkdown`; `utils/frontmatterParser.ts` -> `coerceDescriptionToString`,
-`parseBooleanFrontmatter`; `commands.ts` -> `loadAllCommands`, `getCommands`, `findCommand`,
-`getSkillToolCommands`.
-
-Sources, in upstream's `loadAllCommands` order — and `findCommand` takes the first match, so this
-order is the precedence:
-
-1. **bundled**: the code-built skills (`get_bundled_skills`, registered by
-   `app/skills/bundled/index.py::init_bundled_skills`), then TDDAgents' roster in
-   `app/prompts/skills/` (upstream's `getBundledSkills`). Never conditional, description always
-   user-specified, as `registerBundledSkill` makes them.
-2. **policy**: `<managed dir>/.tddagents/skills` (`TDDAGENTS_DISABLE_POLICY_SKILLS` turns it off).
-3. **user**: `<config home>/skills` (`~/.tddagents/skills`).
-4. **project**: every `.tddagents/skills` from the project directory up to its git root (or the
-   home directory, which is loaded as user, not project).
-
-The same file reached twice (a symlinked directory) is loaded once (`getFileIdentity`). A skill
-whose frontmatter has `paths` is *conditional*: withheld from the commands until a file tool
-touches a matching path (`activate_conditional_skills_for_paths`, called by `ReadFile`,
-`WriteFile` and `Edit` upstream).
-
-Upstream keeps this state in module globals memoized by cwd; here one `SkillRegistry` per run
-holds it, including the per-agent `sent_skill_names` of the skill-listing attachment.
-
-Plugin commands and skills (`app/utils/plugins/load_plugin_commands.py`) follow the skill
-directories (`loadAllCommands`' order); the run swaps them in with `set_plugin_commands`.
-
-Not ported: legacy `/commands/` directories, MCP skills, `--add-dir` skill dirs,
-dynamic skill-dir discovery (`discoverSkillDirsForPaths`), bare mode, effort and `shell`.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -86,14 +30,10 @@ SESSION_ID_PLACEHOLDER = "${TDDAGENTS_SESSION_ID}"
 
 @dataclass(frozen=True)
 class SkillCommand:
-    """`PromptCommand` for a skill (bundled or from a skills directory)."""
-
     name: str
     description: str
     markdown_content: str
-    #: `bundled`, `policySettings`, `userSettings`, `projectSettings` or `plugin`.
     source: str
-    #: `bundled`, `skills` or `plugin`; `None` for a plugin's `commands/` entry (upstream's `undefined`).
     loaded_from: str | None
     skill_root: str | None
     display_name: str | None = None
@@ -106,16 +46,12 @@ class SkillCommand:
     model: str | None = None
     disable_model_invocation: bool = False
     user_invocable: bool = True
-    #: `fork` runs the skill as a worker; `None` is inline.
     context: str | None = None
     agent: str | None = None
     paths: tuple[str, ...] | None = None
     hooks: dict[str, Any] | None = None
     progress_message: str = "running"
-    #: A bundled skill's own directory under `app/prompts/skills/`, whose reference files are
-    #: extracted to `skill_root` (the per-process `get_bundled_skill_extract_dir`) on first use.
     bundled_source_dir: str | None = None
-    #: A code-built skill's `getPromptForCommand`, as `(args, session_id) -> prompt`.
     get_prompt: Callable[[str, str], str] | None = None
 
     @property
@@ -130,11 +66,6 @@ class SkillCommand:
         return self.display_name or self.name
 
     def prompt_for_command(self, args: str, session_id: str = "") -> str:
-        """
-        `getPromptForCommand`: the skill's text as the model receives it. A bundled skill's files are
-        extracted on its first invocation (`registerBundledSkill`); if that fails it goes on without
-        its base directory. A code-built skill's prompt is its own function's.
-        """
         if self.get_prompt is not None:
             return self.get_prompt(args, session_id)
         root = self.skill_root
@@ -150,10 +81,6 @@ class SkillCommand:
 
 
 def create_bundled_skill_command(definition: BundledSkillDefinition, cwd: str) -> SkillCommand:
-    """
-    `registerBundledSkill`'s `Command` for a code-built skill, its prompt bound to `cwd`. With
-    `files`, they are extracted on the first invocation and the prompt names their directory.
-    """
     files = definition.files
 
     def get_prompt(args: str, session_id: str) -> str:
@@ -186,7 +113,6 @@ def create_bundled_skill_command(definition: BundledSkillDefinition, cwd: str) -
 
 logger = logging.getLogger(__name__)
 
-#: TDDAgents' bundled skills (upstream's `getBundledSkills`).
 BUNDLED_SKILLS_DIR = Path(__file__).resolve().parents[1] / "prompts" / "skills"
 
 SKILL_FILE = "SKILL.md"
@@ -198,7 +124,6 @@ _HEADING = re.compile(r"^#+\s+(.+)$")
 
 
 def parse_frontmatter(content: str) -> tuple[dict[str, Any], str]:
-    """`parseFrontmatter`: a leading `---` YAML block; invalid YAML is logged and ignored."""
     if not content.startswith("---"):
         return {}, content
     parts = content.split("---", 2)
@@ -214,7 +139,6 @@ def parse_frontmatter(content: str) -> tuple[dict[str, Any], str]:
 
 
 def coerce_description_to_string(value: Any, component_name: str) -> str | None:
-    """`coerceDescriptionToString`."""
     if value is None:
         return None
     if isinstance(value, str):
@@ -226,7 +150,6 @@ def coerce_description_to_string(value: Any, component_name: str) -> str | None:
 
 
 def extract_description_from_markdown(content: str, default_description: str = "Custom item") -> str:
-    """`extractDescriptionFromMarkdown`: the first non-blank line, a heading's text if a heading."""
     for line in content.split("\n"):
         trimmed = line.strip()
         if trimmed:
@@ -237,12 +160,10 @@ def extract_description_from_markdown(content: str, default_description: str = "
 
 
 def parse_boolean_frontmatter(value: Any) -> bool:
-    """`parseBooleanFrontmatter`."""
     return value is True or value == "true"
 
 
 def parse_slash_command_tools_from_frontmatter(value: Any) -> tuple[str, ...]:
-    """`parseSlashCommandToolsFromFrontmatter` over `parseToolListString`."""
     if not value:
         return ()
     if isinstance(value, str):
@@ -256,10 +177,8 @@ def parse_slash_command_tools_from_frontmatter(value: Any) -> tuple[str, ...]:
 
 
 def parse_skill_paths(frontmatter: Mapping[str, Any]) -> tuple[str, ...] | None:
-    """`parseSkillPaths`: a trailing `/**` is dropped; all-`**` means no paths."""
     if not frontmatter.get("paths"):
         return None
-    # Imported here: `app.tool` reaches the agents loader, which imports this module.
     from app.utils.claudemd import split_path_in_frontmatter
 
     patterns = [p.removesuffix("/**") for p in split_path_in_frontmatter(frontmatter["paths"])]
@@ -272,7 +191,6 @@ def parse_skill_paths(frontmatter: Mapping[str, Any]) -> tuple[str, ...] | None:
 def parse_skill_frontmatter_fields(
     frontmatter: Mapping[str, Any], markdown_content: str, resolved_name: str, fallback_label: str = "Skill"
 ) -> dict[str, Any]:
-    """`parseSkillFrontmatterFields`: every field shared by file skills (snake_case keys)."""
     validated = coerce_description_to_string(frontmatter.get("description"), resolved_name)
     model = frontmatter.get("model")
     return {
@@ -298,7 +216,6 @@ def parse_skill_frontmatter_fields(
 def load_skills_from_skills_dir(
     base_path: Path, source: str, loaded_from: str = "skills"
 ) -> list[tuple[SkillCommand, Path]]:
-    """`loadSkillsFromSkillsDir`: `<name>/SKILL.md` directories only; the name is the directory's."""
     try:
         entries = sorted(base_path.iterdir())
     except OSError:
@@ -330,7 +247,6 @@ def load_skills_from_skills_dir(
 
 
 def get_project_dirs_up_to_home(cwd: Path, home: Path | None = None) -> list[Path]:
-    """`getProjectDirsUpToHome`: each existing `.tddagents/skills` from `cwd` to the git root."""
     stop_at = (home if home is not None else Path.home()).resolve()
     current = cwd.resolve()
     dirs: list[Path] = []
@@ -345,7 +261,6 @@ def get_project_dirs_up_to_home(cwd: Path, home: Path | None = None) -> list[Pat
 
 
 def _file_identity(path: Path) -> str | None:
-    """`getFileIdentity`: the canonical path, or `None` when it cannot be resolved."""
     try:
         return str(path.resolve(strict=True))
     except OSError:
@@ -353,59 +268,34 @@ def _file_identity(path: Path) -> str | None:
 
 
 class SkillRegistry:
-    """One run's skills: the base commands, the conditional ones, and the listing's memory."""
-
     def __init__(self, commands: Iterable[SkillCommand], conditional: Iterable[SkillCommand] = (),
                  *, model: str | None = None) -> None:
         self._base = list(commands)
-        #: `getPluginCommands` + `getPluginSkills`: replaced as a whole by `set_plugin_commands`.
         self._plugin: list[SkillCommand] = []
         self._conditional = {c.name: c for c in conditional}
         self._dynamic: dict[str, SkillCommand] = {}
-        #: `COMMANDS()`' `prompt` commands (`/init`), last in `getCommands`; see `set_built_in_commands`.
         self._built_in: list[SkillCommand] = []
         self.model = model
-        #: `attachments.ts` -> `sentSkillNames`, keyed by agent id (`""` is the main thread).
         self.sent_skill_names: dict[str | None, set[str]] = {}
 
     def set_plugin_commands(self, commands: Iterable[SkillCommand]) -> None:
-        """
-        The enabled plugins' commands and skills (`loadAllCommands`' `pluginCommands`,
-        `pluginSkills`), swapped in whole: at startup and after every `refresh_active_plugins`
-        (`clearCommandsCache` + `getCommands`).
-        """
         self._plugin = list(commands)
 
     def set_built_in_commands(self, commands: Iterable[SkillCommand]) -> None:
-        """
-        The built-in `prompt` commands (`source: 'builtin'`, `app/commands/init.py`), which
-        `loadAllCommands` puts after every skill and plugin command: a skill of the same name wins.
-        """
         self._built_in = list(commands)
 
     def plugin_commands(self) -> list[SkillCommand]:
-        """The plugin commands and skills currently loaded."""
         return list(self._plugin)
 
     def commands(self) -> list[SkillCommand]:
-        """
-        `getCommands`: the base commands (bundled, then the skill directories), the plugin
-        commands and skills, activated skills no earlier command shadows, then the built-ins.
-        """
         base = [*self._base, *self._plugin]
         names = {c.name for c in base}
         return [*base, *(c for c in self._dynamic.values() if c.name not in names), *self._built_in]
 
     def find_command(self, name: str) -> SkillCommand | None:
-        """`findCommand`: the first command whose name or user-facing name matches."""
         return next((c for c in self.commands() if name in (c.name, c.user_facing_name())), None)
 
     def get_skill_tool_commands(self) -> list[SkillCommand]:
-        """
-        `getSkillToolCommands`: what the model may invoke. Never a built-in; bundled and
-        skills-directory entries always; a plugin command only with a description of its own or a
-        `when_to_use`.
-        """
         return [
             c for c in self.commands()
             if not c.disable_model_invocation
@@ -414,7 +304,6 @@ class SkillRegistry:
         ]
 
     def activate_conditional_skills_for_paths(self, file_paths: Iterable[str], cwd: str) -> list[str]:
-        """`activateConditionalSkillsForPaths`: gitignore-style matching, relative to `cwd`."""
         activated: list[str] = []
         for name, skill in list(self._conditional.items()):
             spec = pathspec.GitIgnoreSpec.from_lines(skill.paths or ())
@@ -439,7 +328,6 @@ def get_skill_registry(
     bundled_dir: Path | str = BUNDLED_SKILLS_DIR,
     model: str | None = None,
 ) -> SkillRegistry:
-    """`getSkills` + `getSkillDirCommands` for one run, as a registry."""
     home = Path(user_home) if user_home is not None else None
     user_dir = home / ".tddagents" / "skills" if home is not None else config_home() / "skills"
     policy_dir = Path(managed_dir if managed_dir is not None else MANAGED_DIR) / ".tddagents" / "skills"

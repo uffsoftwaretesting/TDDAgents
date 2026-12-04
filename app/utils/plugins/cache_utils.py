@@ -1,26 +1,3 @@
-"""
-Plugin cache maintenance: clearing the in-memory caches, and garbage-collecting orphaned plugin
-versions on disk.
-
-Ported from `reference/claude-code/src/utils/plugins/cacheUtils.ts` -> `ORPHANED_AT_FILENAME`,
-`CLEANUP_AGE_MS`, `clearAllPluginCaches`, `clearAllCaches`, `markPluginVersionOrphaned`,
-`cleanupOrphanedPluginVersionsInBackground`, `getOrphanedAtPath`, `removeOrphanedAtMarker`,
-`getInstalledVersionPaths`, `processOrphanedPluginVersion`, `removeIfEmpty`, `readSubdirs`.
-
-An updated or uninstalled version gets a `.orphaned_at` marker and is deleted once the marker
-is older than seven days (concurrent sessions may still use it); a version installed again
-loses its marker.
-
-`clear_all_plugin_caches` clears the loader's memo (`clearPluginCache`), the plugin commands,
-skills (`clearCommandsCache`'s plugin half), agents and hooks memos, starts the background
-`pruneRemovedPluginHooks`, and clears the plugin options. Not ported: `clearPluginOutputStyleCache`
-and `clearAllOutputStylesCache` (TDDAgents has no output styles), and `clear_all_caches`'
-`clearAgentDefinitionsCache`, `clearPromptCache` (SkillTool) and `resetSentSkillNames`: those
-have no process-wide state here (agent definitions are read from disk on each use; the skill
-registry and its `sent_skill_names` live per run, and the run resets them when it refreshes its
-plugins, `DevelopmentRun.refresh_plugins`).
-"""
-
 from __future__ import annotations
 
 import logging
@@ -46,23 +23,19 @@ from app.utils.plugins.zip_cache import is_plugin_zip_cache_enabled
 logger = logging.getLogger("TDDOrchestrator.Plugins")
 
 ORPHANED_AT_FILENAME = ".orphaned_at"
-#: `CLEANUP_AGE_MS`: seven days.
 CLEANUP_AGE_MS = 7 * 24 * 60 * 60 * 1000
 
 
 def clear_all_plugin_caches() -> None:
-    """`clearAllPluginCaches`."""
     clear_plugin_cache()
     clear_plugin_command_cache()
     clear_plugin_agent_cache()
     clear_plugin_hook_cache()
-    # Prune-only and fire-and-forget: disabled plugins' hooks stop at once, new ones wait for a reload.
     prune_removed_plugin_hooks_in_background()
     clear_plugin_options_cache()
 
 
 def clear_all_caches() -> None:
-    """`clearAllCaches`: the plugin caches, then `clearCommandsCache`'s plugin skills."""
     clear_all_plugin_caches()
     clear_plugin_skills_cache()
 
@@ -72,7 +45,6 @@ def _now_ms() -> float:
 
 
 async def mark_plugin_version_orphaned(version_path: str) -> None:
-    """`markPluginVersionOrphaned`: write the marker (the current time in ms); failures are logged."""
     try:
         Path(_get_orphaned_at_path(version_path)).write_text(str(int(_now_ms())), encoding="utf-8")
     except OSError as exc:
@@ -96,7 +68,7 @@ def _get_installed_version_paths() -> set[str] | None:
     try:
         data = load_installed_plugins_from_disk()
         return {e["installPath"] for entries in data["plugins"].values() for e in entries}
-    except Exception as exc:  # noqa: BLE001 - upstream skips the cleanup when the registry cannot load
+    except Exception as exc:
         logger.debug("Failed to load installed plugins: %s", exc)
         return None
 
@@ -137,11 +109,6 @@ async def _remove_if_empty(dir_path: str) -> None:
 
 
 async def cleanup_orphaned_plugin_versions_in_background() -> None:
-    """
-    `cleanupOrphanedPluginVersionsInBackground`: clear the markers of installed versions, then
-    mark (or, after seven days, delete) every cached version not installed, and remove plugin
-    and marketplace directories left without subdirectories. Skipped in zip-cache mode.
-    """
     if is_plugin_zip_cache_enabled():
         return
     try:
@@ -163,7 +130,7 @@ async def cleanup_orphaned_plugin_versions_in_background() -> None:
                     await _process_orphaned_plugin_version(version_path, now)
                 await _remove_if_empty(plugin_path)
             await _remove_if_empty(marketplace_path)
-    except Exception as exc:  # noqa: BLE001 - upstream's cleanup is best-effort
+    except Exception as exc:
         logger.debug("Plugin cache cleanup failed: %s", exc)
 
 

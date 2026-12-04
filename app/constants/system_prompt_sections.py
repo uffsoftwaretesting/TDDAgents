@@ -1,15 +1,3 @@
-"""
-System prompt section registry and boundary management.
-
-Ported from `reference/claude-code/src/constants/systemPromptSections.ts` and `prompts.ts`:
-- Two constructors: `systemPromptSection` (memoized) and
-  `DANGEROUS_uncachedSystemPromptSection` (volatile with required reason).
-- `SYSTEM_PROMPT_DYNAMIC_BOUNDARY` sentinel separating static cacheable prose from dynamic session prose.
-- Run-scoped section cache to isolate subagents and prevent cross-run cache pollution (§4.8).
-- `clearSystemPromptSections` as `invalidate_context_caches`: the section cache and the
-  memoized per-run context are cleared together after a compaction (§5 Part E8).
-"""
-
 from __future__ import annotations
 
 import inspect
@@ -19,16 +7,12 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True, slots=True)
 class SystemPromptSection:
-    """A named section of the system prompt."""
-
     name: str
     compute: Callable[[], str | None | Awaitable[str | None]]
     cache_break: bool = False
     reason: str | None = None
 
 
-# Boundary sentinel marking the transition from globally cacheable static instructions
-# to uncached, session-specific dynamic context.
 SYSTEM_PROMPT_DYNAMIC_BOUNDARY = SystemPromptSection(
     name="SYSTEM_PROMPT_DYNAMIC_BOUNDARY",
     compute=lambda: None,
@@ -40,11 +24,6 @@ def systemPromptSection(
     name: str,
     compute: Callable[[], str | None | Awaitable[str | None]],
 ) -> SystemPromptSection:
-    """
-    Define a memoized system prompt section.
-
-    Computed once per run and reused across all subsequent turns until the run cache is cleared.
-    """
     return SystemPromptSection(name=name, compute=compute, cache_break=False)
 
 
@@ -53,12 +32,6 @@ def DANGEROUS_uncachedSystemPromptSection(
     compute: Callable[[], str | None | Awaitable[str | None]],
     reason: str,
 ) -> SystemPromptSection:
-    """
-    Define a volatile system prompt section recomputed on every turn.
-
-    Requires a non-empty `reason` parameter to enforce explicit justification
-    for cache-busting behavior during review (§4.8).
-    """
     if not reason or not reason.strip():
         raise ValueError(
             f"DANGEROUS_uncachedSystemPromptSection('{name}') requires a non-empty 'reason' argument."
@@ -72,8 +45,6 @@ def DANGEROUS_uncachedSystemPromptSection(
 
 
 class PromptSectionCache:
-    """Run-scoped cache for resolved prompt sections."""
-
     def __init__(self) -> None:
         self._cache: dict[str, str | None] = {}
 
@@ -96,10 +67,6 @@ class PromptSectionCache:
 def split_system_prompt_sections(
     sections: Sequence[SystemPromptSection],
 ) -> tuple[list[SystemPromptSection], list[SystemPromptSection]]:
-    """
-    Split a list of sections into (static_sections, dynamic_sections)
-    around the SYSTEM_PROMPT_DYNAMIC_BOUNDARY sentinel.
-    """
     static_secs: list[SystemPromptSection] = []
     dynamic_secs: list[SystemPromptSection] = []
     found_boundary = False
@@ -120,11 +87,6 @@ def resolve_system_prompt_sections(
     sections: Sequence[SystemPromptSection],
     cache: PromptSectionCache | None = None,
 ) -> list[str]:
-    """
-    Resolve system prompt sections into concrete string blocks.
-
-    None is treated as a cached decision (omitted from output, not a cache miss).
-    """
     effective_cache = cache if cache is not None else PromptSectionCache()
     rendered: list[str] = []
 
@@ -132,19 +94,16 @@ def resolve_system_prompt_sections(
         if s.name == SYSTEM_PROMPT_DYNAMIC_BOUNDARY.name:
             continue
 
-        # Check cache if not volatile
         if not s.cache_break and effective_cache.has(s.name):
             cached_val = effective_cache.get(s.name)
             if cached_val is not None and cached_val.strip():
                 rendered.append(cached_val.strip())
             continue
 
-        # Compute
         val = s.compute()
         if inspect.isawaitable(val):
             if inspect.iscoroutine(val):
                 val.close()
-            # If called synchronously but returned a coroutine, raise or handle
             raise RuntimeError(
                 f"Section '{s.name}' returned an awaitable in synchronous resolve. "
                 "Use resolve_system_prompt_sections_async."
@@ -163,7 +122,6 @@ async def resolve_system_prompt_sections_async(
     sections: Sequence[SystemPromptSection],
     cache: PromptSectionCache | None = None,
 ) -> list[str]:
-    """Asynchronous variant of section resolution supporting async compute functions."""
     effective_cache = cache if cache is not None else PromptSectionCache()
     rendered: list[str] = []
 
@@ -193,17 +151,9 @@ def invalidate_context_caches(
     section_cache: PromptSectionCache | None = None,
     run_id: str | None = None,
 ) -> None:
-    """
-    Clear context caches at a named lifecycle point (post-compaction or session clear).
-
-    Both layers go together (§5 Part E8): the section cache, and the memoized per-run
-    context that wraps its own copy, so no caller observes a stale section.
-    """
     if section_cache is not None:
         section_cache.clear()
     if run_id is not None:
-        # Upstream clears getUserContext/getMemoryFiles after compaction; the memoized
-        # per-run context wraps its own section cache, so both layers go together.
         from app.context import reset_session_context
 
         reset_session_context(run_id)

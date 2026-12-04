@@ -1,17 +1,8 @@
-"""
-The verbs a busy REPL's status line picks from.
-
-Ported from `reference/claude-code/src/constants/spinnerVerbs.ts` -> `SPINNER_VERBS` (verbatim) and
-`getSpinnerVerbs`: the `spinnerVerbs` setting either replaces the list (`mode: "replace"`, when it names any
-verb) or adds to it.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Any
 
-#: `SPINNER_VERBS`.
 SPINNER_VERBS: tuple[str, ...] = (
     'Accomplishing',
     'Actioning',
@@ -204,7 +195,6 @@ SPINNER_VERBS: tuple[str, ...] = (
 
 
 def get_spinner_verbs(settings: Mapping[str, Any] | None = None) -> list[str]:
-    """`getSpinnerVerbs`: the list as the merged settings' `spinnerVerbs` shape it."""
     config = (settings or {}).get("spinnerVerbs")
     if not isinstance(config, Mapping):
         return list(SPINNER_VERBS)

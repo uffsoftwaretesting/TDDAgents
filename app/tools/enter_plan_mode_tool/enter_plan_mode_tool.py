@@ -1,15 +1,3 @@
-"""
-`EnterPlanMode`: the model moves the session into plan mode (the Analyst).
-
-Ported from `reference/claude-code/src/tools/EnterPlanModeTool/EnterPlanModeTool.ts`
-(`EnterPlanModeTool`, `call`, `mapToolResultToToolResultBlockParam`) and `prompt.ts`
-(`getEnterPlanModeToolPromptExternal`, `WHAT_HAPPENS_SECTION`). As upstream it has no permission
-check of its own, so the default allow applies, and a worker cannot use it. `call` stashes the
-current mode as `prePlanMode` and sets mode `plan` (`app/utils/permissions/permission_setup.py`).
-
-*Divergence:* the KAIROS-channels `isEnabled` gate has no equivalent (always enabled).
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -27,17 +15,14 @@ ENTER_PLAN_MODE_TOOL_NAME = "EnterPlanMode"
 PROMPT_PATH = Path(__file__).with_name("prompt.md")
 WHAT_HAPPENS_PATH = Path(__file__).with_name("what_happens.md")
 
-#: `call`'s message.
 ENTERED_MESSAGE = (
     "Entered plan mode. You should now focus on exploring the codebase and designing an implementation approach."
 )
 
-#: `mapToolResultToToolResultBlockParam` with the interview phase on.
 INTERVIEW_INSTRUCTIONS = (
     "DO NOT write or edit any files except the plan file. Detailed workflow instructions will follow."
 )
 
-#: `mapToolResultToToolResultBlockParam` otherwise.
 WORKFLOW_INSTRUCTIONS = """In plan mode, you should:
 1. Thoroughly explore the codebase to understand existing patterns
 2. Identify similar features and architectural approaches
@@ -52,14 +37,12 @@ AGENT_CONTEXT_ERROR = "EnterPlanMode tool cannot be used in agent contexts"
 
 
 def get_enter_plan_mode_tool_prompt() -> str:
-    """`getEnterPlanModeToolPromptExternal`: the "What Happens" section only without the interview phase."""
     what_happens = "" if is_plan_mode_interview_phase_enabled() else WHAT_HAPPENS_PATH.read_text(encoding="utf-8")
     body = parse_markdown_frontmatter(PROMPT_PATH.read_text(encoding="utf-8"))[1]
     return render_prompt(body, {"WHAT_HAPPENS": what_happens})
 
 
 def enter_plan_mode_result_text() -> str:
-    """`mapToolResultToToolResultBlockParam`."""
     instructions = INTERVIEW_INSTRUCTIONS if is_plan_mode_interview_phase_enabled() else WORKFLOW_INSTRUCTIONS
     return f"{ENTERED_MESSAGE}\n\n{instructions}"
 

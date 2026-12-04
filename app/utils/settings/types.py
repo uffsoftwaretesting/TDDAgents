@@ -1,41 +1,3 @@
-"""
-The settings schema, and its plugin keys.
-
-Ported from `reference/claude-code/src/utils/settings/types.ts` -> `SettingsSchema`, `PermissionsSchema`,
-`EnvironmentVariablesSchema`, `AllowedMcpServerEntrySchema`, `DeniedMcpServerEntrySchema`,
-`ExtraKnownMarketplaceSchema`, `CUSTOMIZATION_SURFACES` (the plugin fields `enabledPlugins`,
-`extraKnownMarketplaces` with its key = `source.name` check for settings-sourced marketplaces,
-`strictKnownMarketplaces`, `blockedMarketplaces`, `pluginConfigs` and `pluginTrustMessage` also as
-validators); `src/entrypoints/sandboxTypes.ts` -> `SandboxSettingsSchema`; `utils/settings/constants.ts` ->
-`CLAUDE_CODE_SETTINGS_SCHEMA_URL`.
-
-Upstream validates a whole settings file against `SettingsSchema`, and a failure ignores the file
-(`parseSettingsFileUncached` yields `settings: null`); so does this build, against `settings_json_schema`
-below (`app/utils/settings/schema_validator.py` -> `safe_parse_settings`). The plugin keys are checked by
-their own port here: `parse_plugin_settings` lists the issues and the parsed keys (unknown keys of
-nested objects stripped, as Zod returns them), and `safe_parse_settings` reports them with the rest.
-
-`settings_json_schema` is `SettingsSchema` (with `PermissionsSchema`, `SandboxSettingsSchema` from
-`entrypoints/sandboxTypes.ts`, `AllowedMcpServerEntrySchema`, `DeniedMcpServerEntrySchema`,
-`ExtraKnownMarketplaceSchema`, `EnvironmentVariablesSchema` and `CUSTOMIZATION_SURFACES`) as Zod's
-`toJSONSchema` prints it: **every key upstream declares** (`SETTINGS_KEYS`, user decision 2026-11-04), each
-with its type and upstream's `.describe()` text after the product substitutions ("Claude Code" / "Claude"
--> "TDDAgents", `CLAUDE.md` -> `TDDAGENTS.md`, `.claude/` -> `.tddagents/`, the plugin folder
-`.claude-plugin/` -> `.tddagents-plugin/`, `claude ssh` -> `CLI_COMMAND ssh`). It is the "Full Settings
-JSON Schema" the `update-config` skill prints and an Edit refusal shows
-(`app/utils/settings/schema_output.py`). A key this build does not act on (`UNREAD_UPSTREAM_SETTINGS_KEYS`:
-`env`, `model`, `statusLine`, ...) is declared and its value checked, so a wrongly typed `model` makes the
-file invalid as a whole, as upstream; nothing reads it.
-
-The external build's gates: `permissions.defaultMode` lists this build's modes (`PERMISSION_MODES`, `auto`
-included, as upstream's `TRANSCRIPT_CLASSIFIER` build), whose keys (`permissions.disableAutoMode`,
-`skipAutoPermissionPrompt`, `useAutoModeDuringPlan`, `autoMode` without the ant-only `deny` alias) are
-declared; `effortLevel` is the external enum. The keys behind other build or environment gates are declared
-when their code is in the reference snapshot, and left out otherwise (`GATED_OFF_SETTINGS_KEYS`). Text and
-values that name upstream's own services stay as written: `$schema`'s schemastore URL, the `claudeai`
-login method and "Claude Pro/Max", the `claude-cli://` protocol, the `claude/channel` MCP capability.
-"""
-
 from __future__ import annotations
 
 from typing import Annotated, Any, NotRequired, TypeAlias, TypedDict
@@ -54,30 +16,22 @@ _MarketplaceSourceField: TypeAlias = Annotated[MarketplaceSource, Field(discrimi
 
 @with_config(ConfigDict(strict=True))
 class ExtraKnownMarketplace(TypedDict):
-    """`ExtraKnownMarketplaceSchema`: a known marketplace without `lastUpdated`."""
-
     source: _MarketplaceSourceField
     installLocation: NotRequired[str]
     autoUpdate: NotRequired[bool]
 
 
-#: `z.union([z.string(), z.number(), z.boolean(), z.array(z.string())])`; an integer stays an int.
 _OptionValue: TypeAlias = str | int | float | bool | list[str]
 
 
 @with_config(ConfigDict(strict=True))
 class PluginConfig(TypedDict):
-    """One `pluginConfigs` entry."""
-
     mcpServers: NotRequired[dict[str, dict[str, _OptionValue]]]
     options: NotRequired[dict[str, _OptionValue]]
 
 
 @with_config(ConfigDict(strict=True))
 class PluginSettings(TypedDict):
-    """The plugin keys of `SettingsSchema` (the rest of the document passes through)."""
-
-    # `z.undefined()` is the in-memory deletion marker: JSON `null` is not accepted.
     enabledPlugins: NotRequired[dict[str, list[str] | bool]]
     extraKnownMarketplaces: NotRequired[dict[str, ExtraKnownMarketplace]]
     strictKnownMarketplaces: NotRequired[list[_MarketplaceSourceField]]
@@ -86,7 +40,6 @@ class PluginSettings(TypedDict):
     pluginTrustMessage: NotRequired[str]
 
 
-#: The settings keys this module validates.
 PLUGIN_SETTINGS_KEYS: frozenset[str] = frozenset(
     PluginSettings.__required_keys__ | PluginSettings.__optional_keys__
 )
@@ -95,7 +48,6 @@ SettingsPluginKeysSchema: Schema[PluginSettings] = Schema("PluginSettings", Plug
 
 
 def _extra_known_marketplace_name_issues(value: Any) -> list[str]:
-    """`extraKnownMarketplaces`'s `.check`: a settings source's name must equal its key."""
     if not isinstance(value, dict):
         return []
     issues: list[str] = []
@@ -110,10 +62,6 @@ def _extra_known_marketplace_name_issues(value: Any) -> list[str]:
 
 
 def parse_plugin_settings(data: Any) -> tuple[list[str], dict[str, Any]]:
-    """
-    The plugin keys of a settings document: their schema issues (each `path: message`, empty when
-    valid) and, when valid, the parsed keys.
-    """
     if not isinstance(data, dict):
         return [], {}
     present = {k: data[k] for k in PLUGIN_SETTINGS_KEYS if k in data}
@@ -121,7 +69,6 @@ def parse_plugin_settings(data: Any) -> tuple[list[str], dict[str, Any]]:
         return [], {}
     result = safe_parse(SettingsPluginKeysSchema, present)
     errors = [] if result.success else [format_issues([issue]) for issue in result.issues]
-    # The record's `.check` reads only the record itself, so it reports alongside other issues.
     errors.extend(_extra_known_marketplace_name_issues(present.get("extraKnownMarketplaces")))
     if errors or result.data is None:
         return errors, {}
@@ -129,21 +76,13 @@ def parse_plugin_settings(data: Any) -> tuple[list[str], dict[str, Any]]:
 
 
 def plugin_settings_schema_errors(data: Any) -> list[str]:
-    """The plugin keys' schema issues in a settings document, each as `path: message`; empty when valid."""
     return parse_plugin_settings(data)[0]
 
 
-#: `CUSTOMIZATION_SURFACES`: what `strictPluginOnlyCustomization` can lock.
 CUSTOMIZATION_SURFACES: tuple[str, ...] = ("skills", "agents", "hooks", "mcp")
 
-#: `CLAUDE_CODE_SETTINGS_SCHEMA_URL` (`utils/settings/constants.ts`): the one value `$schema` accepts.
 SETTINGS_SCHEMA_URL = "https://json.schemastore.org/claude-code-settings.json"
 
-#: `SettingsSchema`'s top-level keys, in its declaration order: the external build's, its
-#: `TRANSCRIPT_CLASSIFIER` keys (as `auto` mode is here), and the build- or environment-gated keys whose
-#: code is in the reference snapshot (`xaaIdp`: `services/mcp/xaaIdpLogin.ts`, `commands/mcp/xaaIdpCommand.ts`;
-#: `disableDeepLinkRegistration`: `utils/deepLink/registerProtocol.ts`; `voiceEnabled`: `commands/voice/`,
-#: `services/voice.ts`; `defaultView`: `tools/BriefTool/BriefTool.ts`, read in `main.tsx`).
 SETTINGS_KEYS: tuple[str, ...] = (
     "$schema",
     "apiKeyHelper",
@@ -229,12 +168,6 @@ SETTINGS_KEYS: tuple[str, ...] = (
     "pluginTrustMessage",
 )
 
-#: Upstream's gated keys whose code is absent from the reference snapshot, so this build does not declare
-#: them (a settings file may still hold them: the top-level object is `.passthrough()`):
-#: `classifierPermissionsEnabled` (ant-only; the external `utils/permissions/bashClassifier.ts` is a stub),
-#: `minSleepDurationMs` / `maxSleepDurationMs` (`PROACTIVE` / `KAIROS`; `tools/SleepTool/` has only its
-#: prompt, and nothing reads them), `assistant` / `assistantName` (`KAIROS`; `assistant/index.js` and
-#: `assistant/gate.js`, which `main.tsx` requires, are absent, and nothing reads `assistantName`).
 GATED_OFF_SETTINGS_KEYS: tuple[str, ...] = (
     "classifierPermissionsEnabled",
     "minSleepDurationMs",
@@ -243,7 +176,6 @@ GATED_OFF_SETTINGS_KEYS: tuple[str, ...] = (
     "assistantName",
 )
 
-#: The top-level settings keys this build reads, in `SettingsSchema`'s declaration order.
 SUPPORTED_SETTINGS_KEYS: tuple[str, ...] = (
     "permissions",
     "enableAllProjectMcpServers",
@@ -273,26 +205,18 @@ SUPPORTED_SETTINGS_KEYS: tuple[str, ...] = (
     "pluginTrustMessage",
 )
 
-#: The declared keys this build does not act on: their values are checked, but nothing reads them.
 UNREAD_UPSTREAM_SETTINGS_KEYS: tuple[str, ...] = tuple(k for k in SETTINGS_KEYS if k not in SUPPORTED_SETTINGS_KEYS)
 
-#: The top-level keys `SettingsSchema().strict()` accepts.
 STRICT_SETTINGS_KEYS: frozenset[str] = frozenset(SETTINGS_KEYS)
 
-#: `EnvironmentVariablesSchema`'s values are `z.coerce.string()`: any value is accepted and becomes `String(value)`.
 COERCED_STRING_RECORD_KEYS: tuple[str, ...] = ("env",)
 
-#: Keys declared `.catch(undefined)`: an invalid value drops the key instead of failing the document
-#: (`strictPluginOnlyCustomization`'s preprocess runs first, `app/utils/settings/schema_validator.py`).
 CATCH_SETTINGS_KEYS: tuple[str, ...] = ("strictPluginOnlyCustomization", "effortLevel")
 
-#: `z.number().nonnegative().int()`: Zod's JSON Schema prints `.int()`'s safe-integer bounds in place of the
-#: earlier `.nonnegative()`, which the parse still enforces (`app/utils/settings/schema_validator.py`).
 NONNEGATIVE_INTEGER_SETTINGS_KEYS: tuple[str, ...] = ("cleanupPeriodDays",)
 
 
 def _mcp_server_entry_json_schema(name: str, command: str, url: str) -> dict[str, Any]:
-    """`AllowedMcpServerEntrySchema` / `DeniedMcpServerEntrySchema` (the exactly-one `.refine` is not JSON Schema)."""
     from app.utils.settings.schema_builder import array, describe, obj, opt, string
 
     return obj({
@@ -303,7 +227,6 @@ def _mcp_server_entry_json_schema(name: str, command: str, url: str) -> dict[str
 
 
 def permissions_json_schema() -> dict[str, Any]:
-    """`PermissionsSchema()` as JSON Schema (`PermissionRuleSchema`'s `.superRefine` is not JSON Schema)."""
     from app.types.permissions import PERMISSION_MODES
     from app.utils.settings.schema_builder import array, describe, enum, obj, opt, string
 
@@ -322,7 +245,6 @@ def permissions_json_schema() -> dict[str, Any]:
 
 
 def sandbox_json_schema() -> dict[str, Any]:
-    """`SandboxSettingsSchema()` (`entrypoints/sandboxTypes.ts`, with its network and filesystem schemas)."""
     from app.utils.settings.schema_builder import array, boolean, describe, number, obj, opt, record, req, string
 
     network = obj({
@@ -382,7 +304,6 @@ def sandbox_json_schema() -> dict[str, Any]:
 
 
 def settings_json_schema() -> dict[str, Any]:
-    """`SettingsSchema()` as `toJSONSchema(..., {io: 'input'})` prints it."""
     from app.constants.product import CLI_COMMAND
     from app.schemas.hooks import hooks_json_schema
     from app.utils.plugins.schemas import marketplace_source_json_schema

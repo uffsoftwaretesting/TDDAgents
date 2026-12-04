@@ -1,29 +1,3 @@
-"""
-`SendMessage` (Phase 8), local agents only.
-
-Ported from `reference/claude-code/src/tools/SendMessageTool/SendMessageTool.ts` ->
-`SendMessageTool` (`validateInput`, `checkPermissions`, `isReadOnly`, `isEnabled`,
-`mapToolResultToToolResultBlockParam`, and `call`'s local-agent branches) and `prompt.ts`.
-A message to a **running** background agent is queued on its task (`queuePendingMessage`) and
-drained at the worker's next tool round (`utils/attachments.py`); a **stopped** agent,
-or one with no task, is resumed in the background from its sidechain transcript
-(`tools/agent_tool/resume_agent.py`, `resumeAgentBackground`).
-
-`isEnabled` is upstream's `isAgentSwarmsEnabled` for the external build: off unless
-`TDDAGENTS_EXPERIMENTAL_AGENT_TEAMS` (upstream `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS`) is truthy;
-the GrowthBook killswitch defaults on and has no counterpart here.
-
-**TDD.** A resumed agent runs async, so a phase agent is never resumed (`tools/agent_tool/resume_agent.py`).
-Queuing a message to a running agent cannot reach a phase agent either: only agents without a
-`phase` ever run as background tasks.
-
-Not ported, as their gates are off or their subsystems absent: teammates and the mailbox
-(`handleMessage`), broadcast (`"*"`), the structured shutdown/plan-approval protocol, the
-agent-name registry, and the UDS/bridge peers. So `to` must be an agent id (upstream
-`toAgentId`), which `validate_input` checks, and `message` is plain text only; the prompt keeps
-upstream's text minus the rows and sections for those features.
-"""
-
 from __future__ import annotations
 
 import json
@@ -55,10 +29,8 @@ from app.utils.frontmatter_parser import parse_markdown_frontmatter
 
 SEND_MESSAGE_TOOL_NAME = "SendMessage"
 
-#: Upstream's `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS`.
 AGENT_TEAMS_ENV = "TDDAGENTS_EXPERIMENTAL_AGENT_TEAMS"
 
-#: `types/ids.ts` -> `AGENT_ID_PATTERN`: `a` + optional `<label>-` + 16 hex digits.
 AGENT_ID_PATTERN = re.compile(r"^a(?:.+-)?[0-9a-f]{16}$")
 
 PROMPT_PATH = Path(__file__).with_name("prompt.md")
@@ -79,17 +51,14 @@ SEND_MESSAGE_SCHEMA: dict[str, Any] = {
 
 
 def is_agent_swarms_enabled() -> bool:
-    """`isAgentSwarmsEnabled`, external build: the env opt-in, read when called."""
     return os.environ.get(AGENT_TEAMS_ENV, "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def to_agent_id(value: str) -> str | None:
-    """`toAgentId`."""
     return value if AGENT_ID_PATTERN.match(value) else None
 
 
 def _prompt() -> str:
-    """`getPrompt()`, trimmed."""
     return parse_markdown_frontmatter(PROMPT_PATH.read_text(encoding="utf-8"))[1].strip()
 
 
@@ -105,8 +74,6 @@ def build_send_message_tool(
     deps: LoopDeps,
     now: Callable[[], float] = time.time,
 ) -> BuiltTool:
-    """The `SendMessage` tool; the resume arguments are the Agent tool's (`build_agent_tool`)."""
-
     def validate(args: dict[str, Any], context: ToolContext) -> ValidationResult:
         to = str(args.get("to", ""))
         if not to.strip():
@@ -145,7 +112,7 @@ def build_send_message_tool(
                     data = {"success": True, "message": (
                         f'Agent "{to}" was stopped ({task.status}); resumed it in the background with your '
                         f"message. You'll be notified when it finishes. Output: {output}")}
-                except Exception as exc:  # noqa: BLE001 - upstream's catch reports any failure
+                except Exception as exc:
                     data = {"success": False,
                             "message": f'Agent "{to}" is stopped ({task.status}) and could not be resumed: {exc}'}
         else:
@@ -154,11 +121,10 @@ def build_send_message_tool(
                 data = {"success": True, "message": (
                     f'Agent "{to}" had no active task; resumed from transcript in the background with your '
                     f"message. You'll be notified when it finishes. Output: {output}")}
-            except Exception as exc:  # noqa: BLE001 - upstream's catch reports any failure
+            except Exception as exc:
                 data = {"success": False, "message": (
                     f'Agent "{to}" is registered but has no transcript to resume. It may have been cleaned up. '
                     f"({exc})")}
-        # `mapToolResultToToolResultBlockParam`: `jsonStringify(data)`.
         return ToolResult(content=json.dumps(data, separators=(",", ":"), ensure_ascii=False))
 
     return build_tool(

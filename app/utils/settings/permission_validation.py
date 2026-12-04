@@ -1,12 +1,3 @@
-"""
-Checking a permission rule's format before it is loaded.
-
-Ported from `reference/claude-code/src/utils/settings/permissionValidation.ts` -> `isEscaped`,
-`countUnescapedChar`, `hasUnescapedEmptyParens`, `validatePermissionRule`, and the message
-`PermissionRuleSchema`'s `superRefine` builds from it (`permission_rule_issue_message`). Every text is
-upstream's.
-"""
-
 from __future__ import annotations
 
 import re
@@ -23,7 +14,6 @@ from app.utils.settings.tool_validation_config import (
 
 
 def _is_escaped(text: str, index: int) -> bool:
-    """`isEscaped`: preceded by an odd number of backslashes."""
     count = 0
     j = index - 1
     while j >= 0 and text[j] == "\\":
@@ -33,12 +23,10 @@ def _is_escaped(text: str, index: int) -> bool:
 
 
 def count_unescaped_char(text: str, char: str) -> int:
-    """`countUnescapedChar`."""
     return sum(1 for i, c in enumerate(text) if c == char and not _is_escaped(text, i))
 
 
 def has_unescaped_empty_parens(text: str) -> bool:
-    """`hasUnescapedEmptyParens`: an unescaped `(` directly followed by `)`."""
     return any(text[i] == "(" and text[i + 1] == ")" and not _is_escaped(text, i) for i in range(len(text) - 1))
 
 
@@ -46,12 +34,10 @@ def _capitalize(text: str) -> str:
     return text[:1].upper() + text[1:]
 
 
-#: A file pattern's wildcard at a path boundary.
 _BOUNDARY_WILDCARD = re.compile(r"^\*|\*$|\*\*|/\*|\*\.|\*\)")
 
 
 def validate_permission_rule(rule: str) -> RuleValidation:
-    """`validatePermissionRule`."""
     if not rule or rule.strip() == "":
         return RuleValidation(False, "Permission rule cannot be empty")
     if count_unescaped_char(rule, "(") != count_unescaped_char(rule, ")"):
@@ -109,7 +95,6 @@ def validate_permission_rule(rule: str) -> RuleValidation:
 
 
 def permission_rule_issue_message(result: RuleValidation) -> str:
-    """`PermissionRuleSchema`'s issue message: the error, its suggestion, then its examples."""
     message = result.error or ""
     if result.suggestion:
         message += f". {result.suggestion}"

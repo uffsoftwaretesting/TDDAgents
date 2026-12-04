@@ -1,21 +1,3 @@
-"""
-The `/mcp` command: the MCP dialog, or one of its argument forms.
-
-Ported from `reference/claude-code/src/commands/mcp/mcp.tsx` -> `call`, `MCPToggle`, and
-`commands/mcp/index.ts` (the command's description and argument hint, registered in
-`app/commands/commands.py`). Upstream keeps it in `src/commands/mcp/`; here the command's body
-lives beside the dialog it opens.
-
-* `/mcp` (and `/mcp no-redirect`): the dialog (`app/components/mcp/mcp_settings.py`);
-* `/mcp reconnect <server>`: that server reconnected (`mcp_reconnect.py`);
-* `/mcp enable [server|all]`, `/mcp disable [server|all]`: with `all` (the default), every server
-  not already in that state is toggled; with a name, that server is toggled, as upstream's
-  `toggleMcpServer` does whatever its current state (so `/mcp enable x` on an enabled `x`
-  disables it).
-
-The result is the text the REPL shows when the command ends.
-"""
-
 from __future__ import annotations
 
 from typing import Any
@@ -30,7 +12,6 @@ ARGUMENT_HINT = "[enable|disable [server-name]]"
 
 
 async def mcp_toggle(mcp: Any, action: str, target: str) -> str:
-    """`MCPToggle`: the servers toggled, and what happened."""
     enabling = action == "enable"
     clients = [c for c in mcp.all_clients() if c.name != "ide"]
     if target == "all":
@@ -52,7 +33,6 @@ async def mcp_toggle(mcp: Any, action: str, target: str) -> str:
 
 
 async def call(io: DialogIO, context: McpPanelContext, args: str = "") -> str:
-    """`call(onDone, context, args)`: the command's result."""
     parts = args.split()
     if parts:
         if parts[0] == "no-redirect":

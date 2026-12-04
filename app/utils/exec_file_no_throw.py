@@ -1,26 +1,3 @@
-"""
-Run a program without a shell and never raise: the result carries the exit code and output.
-
-Ported from `reference/claude-code/src/utils/execFileNoThrow.ts` -> `execFileNoThrow`,
-`execFileNoThrowWithCwd`, `getErrorMessage`.
-
-Upstream runs through execa with `reject: false`; here `asyncio.create_subprocess_exec`, with
-execa's defaults where they matter: `env` extends the process environment (`extendEnv`), one
-final newline is stripped from each stream (`stripFinalNewline`), and the timeout (upstream's
-default, ten minutes) kills the process and returns at once with the output read so far, even
-when a grandchild still holds the pipes. A failed run's `error` is execa's `shortMessage`
-(`Command failed with exit code N: <command>`, `Command timed out after N milliseconds:
-<command>`, `Command was killed with SIGNAL: <command>`, `Command failed with ENOENT: <command>`
-for a program or directory that does not exist); a run killed by a signal has code 1, as
-`exitCode ?? 1`.
-
-Divergences: `execFileNoThrow` (`useCwd`) runs in the process directory: this repository has no
-process-wide working directory (`app/bootstrap/state.py`), so a caller that needs one passes
-`cwd`. `maxBuffer`, `shell` and `abortSignal` are not ported. Without `input` the default stdin
-is the null device rather than execa's open pipe (nothing here writes to it). The timeout
-sends SIGKILL at once, where execa sends SIGTERM and SIGKILL five seconds later.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -35,15 +12,12 @@ from typing import Literal
 
 MS_IN_SECOND = 1000
 SECONDS_IN_MINUTE = 60
-#: The default timeout, `10 * SECONDS_IN_MINUTE * MS_IN_SECOND`.
 DEFAULT_TIMEOUT_MS = 10 * SECONDS_IN_MINUTE * MS_IN_SECOND
 _READ_CHUNK = 64 * 1024
 
 
 @dataclass(frozen=True)
 class ExecResult:
-    """`{stdout, stderr, code, error?}`."""
-
     stdout: str
     stderr: str
     code: int
@@ -63,7 +37,6 @@ def _short_message(command: str, code: int, timed_out: bool, timeout_ms: int) ->
 
 
 def _strip_final_newline(text: str) -> str:
-    """execa's `stripFinalNewline`: one trailing `\\n` (or `\\r\\n`)."""
     if text.endswith("\r\n"):
         return text[:-2]
     return text.removesuffix("\n")
@@ -100,7 +73,6 @@ async def exec_file_no_throw_with_cwd(
     stdin: Literal["ignore", "inherit", "pipe"] | None = None,
     input: str | None = None,
 ) -> ExecResult:
-    """`execFileNoThrowWithCwd`: always resolves, never raises."""
     command = shlex.join([file, *args])
     stdin_mode: int | None
     if input is not None or stdin == "pipe":
@@ -120,7 +92,6 @@ async def exec_file_no_throw_with_cwd(
             env={**os.environ, **env} if env is not None else None,
         )
     except OSError as exc:
-        # execa resolves a spawn failure as a failed result (`reject: false`).
         if not preserve_output_on_error:
             return ExecResult(stdout="", stderr="", code=1)
         name = errno.errorcode.get(exc.errno or 0, str(exc))
@@ -140,12 +111,10 @@ async def exec_file_no_throw_with_cwd(
         with contextlib.suppress(ProcessLookupError):
             process.kill()
         await process.wait()
-        # A grandchild may still hold the pipes: keep what was read and stop reading.
         for task in (*readers, feeder):
             task.cancel()
         await asyncio.gather(everything, return_exceptions=True)
     elif everything.exception() is not None:
-        # A pipe failed while the program ran: kill it and report what was read.
         with contextlib.suppress(ProcessLookupError):
             process.kill()
         await process.wait()
@@ -175,7 +144,6 @@ async def exec_file_no_throw(
     stdin: Literal["ignore", "inherit", "pipe"] | None = None,
     input: str | None = None,
 ) -> ExecResult:
-    """`execFileNoThrow`: `exec_file_no_throw_with_cwd` in the process directory."""
     try:
         cwd: str | None = os.getcwd()
     except OSError:

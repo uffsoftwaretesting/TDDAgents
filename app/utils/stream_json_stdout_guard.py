@@ -1,25 +1,13 @@
-"""
-Keep stdout pure NDJSON under `--output-format stream-json`.
-
-Ported from `reference/claude-code/src/utils/streamJsonStdoutGuard.ts` ->
-`installStreamJsonStdoutGuard`, `STDOUT_GUARD_MARKER`: writes to stdout are buffered to the
-newline, and each complete line that is not JSON goes to stderr behind the marker instead, so a
-stray `print` never breaks an SDK client's parser. An empty line counts as JSON. Uninstalling
-flushes what is left (upstream's `registerCleanup`).
-"""
-
 from __future__ import annotations
 
 import json
 import sys
 from typing import Any, TextIO
 
-#: `STDOUT_GUARD_MARKER`.
 STDOUT_GUARD_MARKER = "[stdout-guard]"
 
 
 def is_json_line(line: str) -> bool:
-    """`isJsonLine`."""
     if not line:
         return True
     try:
@@ -30,8 +18,6 @@ def is_json_line(line: str) -> bool:
 
 
 class GuardedStdout:
-    """The wrapped `process.stdout.write`."""
-
     def __init__(self, original: TextIO, stderr: TextIO) -> None:
         self.original = original
         self.stderr = stderr
@@ -51,7 +37,6 @@ class GuardedStdout:
         self.original.flush()
 
     def drain(self) -> None:
-        """The cleanup: a last unterminated line goes where a whole one would."""
         if self.buffer:
             if is_json_line(self.buffer):
                 self.original.write(self.buffer + "\n")
@@ -65,7 +50,6 @@ class GuardedStdout:
 
 
 def install_stream_json_stdout_guard() -> GuardedStdout:
-    """`installStreamJsonStdoutGuard`; installing twice returns the guard already in place."""
     if isinstance(sys.stdout, GuardedStdout):
         return sys.stdout
     guard = GuardedStdout(sys.stdout, sys.stderr)
@@ -74,7 +58,6 @@ def install_stream_json_stdout_guard() -> GuardedStdout:
 
 
 def uninstall_stream_json_stdout_guard() -> None:
-    """The cleanup `installStreamJsonStdoutGuard` registers: flush, then the real stdout back."""
     current: Any = sys.stdout
     if isinstance(current, GuardedStdout):
         current.drain()

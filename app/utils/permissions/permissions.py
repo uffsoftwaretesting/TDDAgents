@@ -1,106 +1,3 @@
-"""
-The full runtime permission gate (Part C3), with the TDD phase rules as its managed tier.
-
-Ported from `reference/claude-code/src/utils/permissions/permissions.ts` ->
-`hasPermissionsToUseTool` (outer) and `hasPermissionsToUseToolInner` (inner), step for step.
-
-**The TDD managed tier sits above step 1a.** `check_tdd_phase_permission` runs before any
-rule, mode or hook, keyed on the ledger rather than on settings, so nothing loaded from a
-settings file — not a project `allow`, not `bypassPermissions` — can reach past it. That is
-the equivalent of upstream's managed-rules-only option, built into code. It **fails
-closed**: if the check itself raises, the call is denied.
-
-Upstream steps not ported, each because the mechanism is absent here: the auto-mode classifier
-and denial tracking in the outer gate, and the PowerShell guard. Step 1b's sandbox exception is
-ported (`can_sandbox_auto_allow`): a tool-wide Bash ask rule lets a command the run's sandbox holds
-through to Bash's own check when `autoAllowBashIfSandboxed` is on.
-
-Rule-based permission evaluation (Part C2).
-
-Ported from:
-- `reference/claude-code/src/utils/permissions/permissions.ts`
-  -> `checkRuleBasedPermissions`, `getDenyRuleForTool`, `getAskRuleForTool`
-
-Auto mode: an 'ask' is answered by the YOLO classifier instead of a person.
-
-Ported from `reference/claude-code/src/utils/permissions/permissions.ts` ->
-`hasPermissionsToUseTool` (the `mode === 'auto'` branch and the denial reset on allow),
-`persistDenialState`, `handleDenialLimitExceeded`.
-
-The branch runs only on an 'ask' that `dontAsk` did not already deny, and **before** the
-headless deny — upstream checks it first precisely so a classifier works where no prompt can
-be shown. In order:
-
-1. A safety check the classifier may not approve (`classifierApprovable: false`) stays an
-   ask — a headless run denies it outright.
-2. A tool that requires user interaction keeps its ask.
-3. **acceptEdits fast path:** if the tool's own `check_permissions` would allow the call in
-   `acceptEdits`, it is allowed without a classifier call.
-4. **Allowlisted tools** (`classifier_decision.py`) are allowed without a classifier call.
-5. Otherwise the classifier judges the action against the transcript. A block records a
-   denial; after `DENIAL_LIMITS` a headless run aborts. An unavailable classifier fails
-   **closed** (upstream's `tengu_iron_gate_closed` default). A transcript too long for the
-   classifier aborts a headless run and falls back to the ask otherwise.
-
-**TDD:** the phase tier runs inside the inner gate, before any of this. A phase-forbidden
-write is already a deny when this branch would see it, so no classifier verdict — and no
-fast path — can open one.
-
-A headless run that hits the denial limits, or whose transcript the classifier cannot read,
-raises `AutoModeAbortError` — upstream's `AbortError`. As upstream, `run_tool_use`'s outer
-handler turns it into the call's `<tool_use_error>`, and the loop continues (the stop hook
-still guards termination). Not ported: the PowerShell
-guard (no PowerShell tool), `plan` mode with auto active (`autoModeState`; a headless run
-never transitions modes), the ant-only error-dump notification, analytics.
-
-PermissionRequest hooks for a context that cannot show a prompt.
-
-Ported from `reference/claude-code/src/utils/permissions/permissions.ts` ->
-`runPermissionRequestHooksForHeadlessAgent`, and the decision shape of
-`src/types/hooks.ts` (`PermissionRequest` `decision`) / `src/utils/hooks.ts` ->
-`processHookJSONOutput`.
-
-Upstream runs these hooks only when the gate's answer is still 'ask' and no one can be
-asked. The first hook that states a decision wins:
-
-* `allow` — the call runs, on the hook's `updatedInput` if it gave one, and the hook's
-  `updatedPermissions` are persisted (`persistPermissionUpdates`) and applied to the run's
-  context (`applyPermissionUpdates`);
-* `deny` — refused with the hook's message, and `interrupt: true` aborts the turn;
-* no decision, an invalid one, or a hook that fails — fall through to the headless deny.
-
-A hook allow approves a call no rule covers, and overrides an ask rule or a safety check:
-that is upstream's v2.1.88 behaviour, kept. Two TDD guards are added, each recorded as a
-divergence:
-
-* **A rewritten input is re-checked.** The phase tier ran on the input the gate saw; a hook
-  `updatedInput` could swap `tests/test_x.py` for `calc.py` after that. The TDD tier and the
-  deny rules (`check_rule_based_permissions`, deny results only — the re-check v2.1.110
-  later added upstream) run on it, and a deny there refuses the call without applying the
-  hook's updates.
-* **Applied updates are re-stripped.** `strip_dangerous_permissions` runs on the context the
-  updates produce, so a hook cannot re-open the interpreter loophole with
-  `addRules: Bash(python:*)`. `setMode` is applied unguarded, as v2.1.88 does; the phase
-  tier sits above `bypassPermissions` regardless.
-
-The permission layer's user-facing wording, in one place.
-
-Ported from claude-code v2.1.88:
-
-* `src/utils/permissions/permissions.ts` -> `createPermissionRequestMessage`,
-  `permissionRuleSourceDisplayString`
-* `src/utils/permissions/permissionRuleParser.ts` -> `permissionRuleValueToString`
-* `src/utils/settings/constants.ts` -> `getSettingSourceDisplayNameLowercase`
-* `src/utils/permissions/PermissionMode.ts` -> `permissionModeTitle`
-* `src/utils/messages.ts` -> `DENIAL_WORKAROUND_GUIDANCE`, `AUTO_REJECT_MESSAGE`,
-  `DONT_ASK_REJECT_MESSAGE`
-
-These strings are the model's only feedback about why a call did not run, so they are
-ported verbatim, except that the agent is named where upstream names Claude / Claude Code.
-The classifier, permission-prompt-tool and sandbox-override reasons are not ported: none of
-those mechanisms exists in this loop.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -153,13 +50,6 @@ async def has_permissions_to_use_tool(
     context: ToolContext,
     tool_use_id: str = "",
 ) -> PermissionResult:
-    """
-    `hasPermissionsToUseTool`, the outer gate: the inner decision; in auto mode an allow
-    resets the denial streak and an 'ask' (not denied by `dontAsk`) goes to the classifier
-    (`utils/permissions/permissions.py`) before the headless deny; any other 'ask' is resolved by
-    `resolve_ask_without_prompt`.
-    """
-
     result = await _has_permissions_to_use_tool_inner(tool, input_args, context)
     perm_ctx = extract_permission_context(context)
     if result.behavior == PermissionBehavior.ALLOW:
@@ -177,13 +67,6 @@ async def resolve_ask_without_prompt(
     context: ToolContext,
     tool_use_id: str = "",
 ) -> PermissionResult:
-    """
-    The outer gate's handling of an 'ask', split out so a PreToolUse hook's own 'ask'
-    (upstream's `forceDecision`) goes through it too. Only an 'ask' is transformed, in this
-    order: `dontAsk` denies; a context that cannot prompt (`should_avoid_permission_prompts`)
-    gives PermissionRequest hooks the first word and otherwise denies. Anything else is
-    returned unchanged — an interactive caller shows its prompt.
-    """
     if result.behavior != PermissionBehavior.ASK:
         return result
     perm_ctx = extract_permission_context(context)
@@ -208,21 +91,15 @@ async def resolve_ask_without_prompt(
 
 
 def _updated_input_or_fallback(result: PermissionResult, input_args: dict[str, Any]) -> dict[str, Any]:
-    """`getUpdatedInputOrFallback`."""
     return result.updated_input if result.updated_input is not None else input_args
 
 
 def can_sandbox_auto_allow(tool: Tool, input_args: Mapping[str, Any], context: Any) -> bool:
-    """
-    Step 1b's `canSandboxAutoAllow`: Bash, the run's sandbox enabled with `autoAllowBashIfSandboxed`, and
-    this command sandboxed (`shouldUseSandbox`): its tool-wide ask rule then gives way to Bash's own check.
-    """
     if tool.name != "Bash":
         return False
     sandbox = getattr(context, "sandbox_manager", None)
     if sandbox is None or not sandbox.is_sandboxing_enabled() or not sandbox.is_auto_allow_bash_if_sandboxed_enabled():
         return False
-    # Imported here: the Bash tool's modules import this one.
     from app.tools.bash_tool.should_use_sandbox import should_use_sandbox
 
     return should_use_sandbox(input_args, sandbox)
@@ -233,18 +110,6 @@ async def _has_permissions_to_use_tool_inner(
     input_args: dict[str, Any],
     context: ToolContext,
 ) -> PermissionResult:
-    """
-    `hasPermissionsToUseToolInner`, after the TDD tier:
-
-    1a. a tool-wide deny rule denies; 1b. a tool-wide ask rule asks;
-    1c. the tool's own `check_permissions` (an exception leaves it at passthrough);
-    1d. its deny stands; 1e. an ask from a tool that requires interaction stands;
-    1f. an ask from a content ask rule stands; 1g. an ask from a safety check stands —
-        all four before any mode, so bypass cannot skip them;
-    2a. `bypassPermissions` (or `plan` when bypass is available) allows;
-    2b. a tool-wide allow rule allows;
-    3.  passthrough becomes ask.
-    """
     if context.cancel.cancelled:
         return PermissionResult(
             behavior=PermissionBehavior.DENY,
@@ -304,8 +169,6 @@ async def _has_permissions_to_use_tool_inner(
         )
 
     if tool_perm_res.behavior == PermissionBehavior.PASSTHROUGH:
-        # `{...toolPermissionResult, behavior: 'ask', message}`: every other field, the
-        # suggestions among them, carries over.
         return replace(
             tool_perm_res,
             behavior=PermissionBehavior.ASK,
@@ -318,11 +181,6 @@ logger = logging.getLogger("TDDOrchestrator.Permissions")
 
 
 def mcp_info_from_string(tool_string: str) -> tuple[str, str | None] | None:
-    """
-    `mcpStringUtils.ts` -> `mcpInfoFromString`: `mcp__server__tool` -> ("server", "tool").
-
-    Everything after the server name is the tool name, double underscores preserved.
-    """
     parts = tool_string.split("__")
     if len(parts) < 2 or parts[0] != "mcp" or not parts[1]:
         return None
@@ -331,11 +189,6 @@ def mcp_info_from_string(tool_string: str) -> tuple[str, str | None] | None:
 
 
 def tool_name_matches_rule(rule_tool_name: str, tool_name: str) -> bool:
-    """
-    The name half of upstream `toolMatchesRule`: an exact name, or an MCP server rule
-    (`mcp__server` or `mcp__server__*`) matching every tool on that server. A plain prefix
-    is not a match: a `Bash` rule must not cover `BashOutput`.
-    """
     if rule_tool_name == tool_name:
         return True
     rule_info = mcp_info_from_string(rule_tool_name)
@@ -349,17 +202,10 @@ def tool_name_matches_rule(rule_tool_name: str, tool_name: str) -> bool:
 
 
 def rule_matches(rule: PermissionRule, tool_name: str, input_content: str | None = None) -> bool:
-    """
-    Check if a permission rule matches a tool call.
-
-    The tool name must match as `tool_name_matches_rule` defines it. If rule.rule_content
-    is defined, input_content must match (exact match or glob-style prefix with '*').
-    """
     if not tool_name_matches_rule(rule.tool_name, tool_name):
         return False
 
     if rule.rule_content is None:
-        # Blanket rule for the entire tool
         return True
 
     if input_content is None:
@@ -377,9 +223,6 @@ def get_rule_for_tool(
     tool_name: str,
     input_content: str | None = None,
 ) -> PermissionRule | None:
-    """
-    Find the first rule in the sequence that matches the tool and optional content.
-    """
     for rule in rules:
         if rule_matches(rule, tool_name, input_content):
             return rule
@@ -391,7 +234,6 @@ def get_deny_rule_for_tool(
     tool_name: str,
     input_content: str | None = None,
 ) -> PermissionRule | None:
-    """Check if the tool or content is matched by an always-deny rule."""
     return get_rule_for_tool(context.always_deny_rules, tool_name, input_content)
 
 
@@ -400,7 +242,6 @@ def get_ask_rule_for_tool(
     tool_name: str,
     input_content: str | None = None,
 ) -> PermissionRule | None:
-    """Check if the tool or content is matched by an always-ask rule."""
     return get_rule_for_tool(context.always_ask_rules, tool_name, input_content)
 
 
@@ -409,14 +250,10 @@ def get_allow_rule_for_tool(
     tool_name: str,
     input_content: str | None = None,
 ) -> PermissionRule | None:
-    """Check if the tool or content is matched by an always-allow rule."""
     return get_rule_for_tool(context.always_allow_rules, tool_name, input_content)
 
 
 def extract_permission_context(context: ToolContext) -> ToolPermissionContext:
-    """
-    Extract ToolPermissionContext from ToolContext or AppState, falling back to default.
-    """
     if hasattr(context, "permission_context") and isinstance(context.permission_context, ToolPermissionContext):
         return context.permission_context
 
@@ -427,31 +264,20 @@ def extract_permission_context(context: ToolContext) -> ToolPermissionContext:
                 app_state.tool_permission_context, ToolPermissionContext
             ):
                 return app_state.tool_permission_context
-        except Exception:  # noqa: BLE001, S110 - an unreadable app state falls back to the default context
+        except Exception:
             pass
 
     from app.tool import (
-        get_empty_tool_permission_context,  # app.tool imports this module
+        get_empty_tool_permission_context,
     )
 
     return get_empty_tool_permission_context()
 
 
 def tdd_phase_denial(tool: Tool, input_args: dict[str, Any], context: ToolContext) -> PermissionResult | None:
-    """
-    The TDD managed tier: a deny when the ledger's phase forbids this call, else `None`. It
-    applies only while the plan has a current sub-requirement.
-
-    It runs before every rule, mode and hook — in the gate and in the rule-only re-check of
-    a hook verdict alike — so that no allow path can reach past it. It fails closed: a check
-    that raises is a refusal, because a phase rule that silently stops applying is barrier 2
-    switched off.
-    """
     try:
         app_state = context.get_app_state()
         ledger = getattr(app_state, "phase_ledger", None)
-        # The tier guards the current sub-requirement's cycle: with none current (an empty or a
-        # finished plan) the normal permission rules govern (user decision 2026-10-31).
         if ledger is None or app_state.tdd_plan.current is None:
             return None
         from app.tdd.phase_permissions import check_tdd_phase_permission
@@ -467,7 +293,6 @@ def tdd_phase_denial(tool: Tool, input_args: dict[str, Any], context: ToolContex
         from app.utils.cwd import get_original_cwd_for
         from app.utils.path import tracked_cwd_offset
 
-        # Which files are tests is the project's declaration (2026-11-03); none fails closed.
         config = getattr(app_state, "project_config", None)
         permitted, reason = check_tdd_phase_permission(
             tool, input_args, ledger, rules=config.rules if config is not None else None,
@@ -495,7 +320,6 @@ def tdd_phase_denial(tool: Tool, input_args: dict[str, Any], context: ToolContex
 
 
 def requires_user_interaction(tool: Tool, input_args: dict[str, Any]) -> bool:
-    """`tool.requiresUserInteraction?.()`, for predicates with or without the input."""
     fn = getattr(tool, "requires_user_interaction", None)
     if not callable(fn):
         return False
@@ -506,7 +330,6 @@ def requires_user_interaction(tool: Tool, input_args: dict[str, Any]) -> bool:
 
 
 def is_ask_rule_reason(result: PermissionResult) -> bool:
-    """Step 1f's test: an 'ask' whose reason is a rule whose own behavior is 'ask'."""
     reason = result.decision_reason or {}
     rule = reason.get("rule")
     return (
@@ -518,15 +341,10 @@ def is_ask_rule_reason(result: PermissionResult) -> bool:
 
 
 def is_safety_check_ask(result: PermissionResult) -> bool:
-    """Step 1g's test: an 'ask' raised by a bypass-immune safety check."""
     return result.behavior == PermissionBehavior.ASK and (result.decision_reason or {}).get("type") == "safetyCheck"
 
 
 async def tool_permission_result(tool: Tool, input_args: dict[str, Any], context: ToolContext) -> PermissionResult:
-    """
-    Step 1c: the tool's own `check_permissions`. Upstream seeds a passthrough and keeps it
-    when the check throws (logged, not a deny); cancellation propagates.
-    """
     result = PermissionResult(behavior=PermissionBehavior.PASSTHROUGH)
     try:
         res = tool.check_permissions(input_args, context)
@@ -546,22 +364,6 @@ async def check_rule_based_permissions(
     input_args: dict[str, Any],
     context: ToolContext,
 ) -> PermissionResult | None:
-    """
-    `checkRuleBasedPermissions`: only the rule-based steps of the pipeline — the subset
-    `bypassPermissions` respects — preceded by the TDD managed tier.
-
-    Returns a deny or an ask, or `None` when no rule objects. It deliberately does **not**
-    run step 1e (the caller checks `requires_user_interaction`), any mode step, always-allow
-    rules, passthrough-to-ask, dontAsk, the headless deny or PermissionRequest hooks. It is
-    what a PreToolUse hook's verdict is re-checked against.
-
-    0.  TDD phase tier -> deny
-    1a. tool-wide deny rule -> deny
-    1b. tool-wide ask rule -> ask
-    1c. the tool's own check; 1d. its deny -> deny
-    1f. an ask from a content ask rule -> ask
-    1g. an ask from a safety check -> ask
-    """
     phase_denial = tdd_phase_denial(tool, input_args, context)
     if phase_denial is not None:
         return phase_denial
@@ -608,7 +410,6 @@ DENIAL_LIMIT_ABORT = "Agent aborted: too many classifier denials in headless mod
 
 
 def current_denial_state(context: ToolContext) -> DenialTrackingState:
-    """`context.localDenialTracking ?? appState.denialTracking ?? createDenialTrackingState()`."""
     local = getattr(context, "local_denial_tracking", None)
     if local is not None:
         local_state: DenialTrackingState = local.state
@@ -618,7 +419,6 @@ def current_denial_state(context: ToolContext) -> DenialTrackingState:
 
 
 def persist_denial_state(context: ToolContext, new_state: DenialTrackingState) -> None:
-    """`persistDenialState`: the worker's local box, else the app state (unchanged: no write)."""
     local = getattr(context, "local_denial_tracking", None)
     if local is not None:
         local.state = new_state
@@ -633,7 +433,6 @@ def persist_denial_state(context: ToolContext, new_state: DenialTrackingState) -
 
 
 def reset_denials_on_allow(context: ToolContext, perm_ctx: ToolPermissionContext) -> None:
-    """An allowed call in auto mode — by any route — breaks the consecutive-denial streak."""
     if perm_ctx.mode != PermissionMode.AUTO:
         return
     state = getattr(context, "local_denial_tracking", None)
@@ -643,15 +442,10 @@ def reset_denials_on_allow(context: ToolContext, perm_ctx: ToolPermissionContext
 
 
 class AutoModeAbortError(Exception):
-    """
-    Upstream's `AbortError` thrown from `hasPermissionsToUseTool` in a headless run. Like
-    upstream's, it is caught by the tool pipeline's outer handler (`runToolUse`'s `catch`),
-    which reports it as the call's `<tool_use_error>`; the turn goes on.
-    """
+    ...
 
 
 def _with_accept_edits(context: ToolContext) -> ToolContext:
-    """The context a tool sees for the acceptEdits fast path: same state, mode `acceptEdits`."""
     perm_ctx = extract_permission_context(context)
     accept = replace(perm_ctx, mode=PermissionMode.ACCEPT_EDITS)
     get_state = context.get_app_state
@@ -670,7 +464,6 @@ def handle_denial_limit_exceeded(
     result: PermissionResult,
     context: ToolContext,
 ) -> PermissionResult | None:
-    """`handleDenialLimitExceeded`: `None` below the limits."""
     if not should_fallback_to_prompting(denial_state):
         return None
     hit_total = denial_state.total_denials >= MAX_TOTAL_DENIALS
@@ -708,7 +501,6 @@ async def auto_mode_decision(
     context: ToolContext,
     perm_ctx: ToolPermissionContext,
 ) -> PermissionResult:
-    """The `mode === 'auto'` branch of `hasPermissionsToUseTool`, for an 'ask'."""
     from app.utils.permissions.yolo_classifier import (
         build_classifier_unavailable_message,
         build_yolo_rejection_message,
@@ -735,7 +527,7 @@ async def auto_mode_decision(
         try:
             pending = tool.check_permissions(input_args, _with_accept_edits(context))
             fast = await pending if inspect.isawaitable(pending) else pending
-        except Exception:  # noqa: BLE001 - a failing fast path falls through to the classifier
+        except Exception:
             fast = None
         if fast is not None and fast.behavior == PermissionBehavior.ALLOW:
             persist_denial_state(context, record_success(denial_state))
@@ -800,11 +592,6 @@ PERMISSION_REQUEST_EVENT = "PermissionRequest"
 
 
 def permission_request_decision(outcome: Any) -> Mapping[str, Any] | None:
-    """
-    The hook decision carried by a dispatcher outcome, if it is a valid one. An allow whose
-    `updatedPermissions` fail the schema is no decision at all, as upstream's Zod parse
-    rejects the whole hook output.
-    """
     decision = getattr(outcome, "permission_request_result", None)
     if not isinstance(decision, Mapping) or decision.get("behavior") not in ("allow", "deny"):
         return None
@@ -816,20 +603,10 @@ def permission_request_decision(outcome: Any) -> Mapping[str, Any] | None:
 
 
 def apply_hook_permission_updates(updates: Any, context: ToolContext) -> None:
-    """Persist, then apply and re-strip, a hook's `updatedPermissions`."""
     persist_permissions(parse_permission_updates(updates) or (), context)
 
 
 def persist_permissions(updates: Sequence[Any], context: ToolContext) -> bool:
-    """
-    `PermissionContext.persistPermissions`: write the persistable updates to their settings
-    files, apply all of them to the run's context — re-stripped of dangerous allows, the TDD
-    managed tier — and say whether any of them persisted.
-
-    Upstream applies them through the REPL's own `setToolPermissionContext`, the root store, whoever
-    asked (`hooks/toolPermission/PermissionContext.ts`); here that is `root_set_app_state`, so a
-    background agent's answer (its `set_app_state` keeps only its tasks) reaches the session too.
-    """
     if not updates:
         return False
     current = extract_permission_context(context)
@@ -841,7 +618,7 @@ def persist_permissions(updates: Sequence[Any], context: ToolContext) -> bool:
         updated = strip_dangerous_permissions(apply_permission_updates(state.tool_permission_context, updates))
         return replace(state, tool_permission_context=updated)
 
-    from app.tool import root_set_app_state  # app.tool imports this module
+    from app.tool import root_set_app_state
 
     root_set_app_state(context)(apply)
     return any(supports_persistence(update.destination) for update in updates)
@@ -854,7 +631,6 @@ async def run_permission_request_hooks_for_headless_agent(
     context: ToolContext,
     permission_mode: PermissionMode | str,
 ) -> PermissionResult | None:
-    """`runPermissionRequestHooksForHeadlessAgent`: the first hook decision, or `None`."""
     from app.utils.hooks.hooks import execute_permission_request_hooks
 
     try:
@@ -867,7 +643,6 @@ async def run_permission_request_hooks_for_headless_agent(
                 continue
             return await _apply_decision(decision, tool, input_args, context)
     except Exception:
-        # If hooks fail, fall through to the auto-deny rather than crashing.
         logger.exception("PermissionRequest hook failed for headless agent")
     return None
 
@@ -900,7 +675,6 @@ async def _apply_decision(
 
 
 def permission_rule_source_display_string(source: PermissionRuleSource | str) -> str:
-    """`permissionRuleSourceDisplayString`."""
     try:
         return SOURCE_DISPLAY_NAMES[PermissionRuleSource(source)]
     except ValueError:
@@ -915,7 +689,6 @@ def _subcommand_message(tool_name: str, reasons: Any) -> str:
         for cmd, result in reasons.items():
             if getattr(result, "behavior", None) in ("ask", "passthrough"):
                 if tool_name == "Bash":
-                    # Strip output redirections for display, so filenames do not read as commands.
                     extraction = extract_output_redirections(cmd)
                     needs.append(extraction.command_without_redirections if extraction.redirections else cmd)
                 else:
@@ -934,7 +707,6 @@ def create_permission_request_message(
     tool_name: str,
     decision_reason: Mapping[str, Any] | None = None,
 ) -> str:
-    """`createPermissionRequestMessage`: why a call needs approval, per reason type."""
     if decision_reason:
         reason_type = decision_reason.get("type")
         if reason_type == "hook":

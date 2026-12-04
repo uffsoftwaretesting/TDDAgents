@@ -1,19 +1,3 @@
-"""
-The answer an SDK host (or a permission prompt tool) gives to a permission question.
-
-Ported from `reference/claude-code/src/utils/permissions/PermissionPromptToolResultSchema.ts` ->
-`outputSchema` (`PermissionAllowResultSchema` | `PermissionDenyResultSchema`, with
-`decisionClassificationField`), `inputSchema` and
-`permissionPromptToolResultToPermissionDecision`.
-
-`allow` carries `updatedInput` (an empty object means "the original input": a client answering
-from a notification has no copy of it) and may carry `updatedPermissions`, applied to the run and
-persisted; malformed permission updates and an unknown `decisionClassification` are dropped, never
-a rejection of the whole answer (anthropics/claude-code#29440). `deny` carries `message`, and with
-`interrupt` aborts the turn. The decision's reason is `permissionPromptTool`, naming the tool asked
-about.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -24,16 +8,14 @@ from app.types.permissions import PermissionBehavior, PermissionResult
 
 logger = logging.getLogger(__name__)
 
-#: `decisionClassificationField`'s enum.
 DECISION_CLASSIFICATIONS = ("user_temporary", "user_permanent", "user_reject")
 
 
 class PermissionPromptOutputError(ValueError):
-    """The answer is neither an `allow` nor a `deny` (`outputSchema.parse` failed)."""
+    ...
 
 
 def parse_permission_prompt_output(raw: Any) -> dict[str, Any]:
-    """`outputSchema().parse(raw)`: the validated answer, or `PermissionPromptOutputError`."""
     if not isinstance(raw, Mapping):
         raise PermissionPromptOutputError("Expected object")
     behavior = raw.get("behavior")
@@ -69,7 +51,6 @@ def parse_permission_prompt_output(raw: Any) -> dict[str, Any]:
 
 
 def _updated_permissions(raw: Any) -> list[Any] | None:
-    """`z.array(permissionUpdateSchema()).optional().catch(undefined)`."""
     from app.utils.permissions.permission_update import parse_permission_updates
 
     if raw is None:
@@ -84,7 +65,6 @@ def _updated_permissions(raw: Any) -> list[Any] | None:
 def permission_prompt_tool_result_to_permission_decision(
     result: Mapping[str, Any], tool: Any, input_args: dict[str, Any], context: Any
 ) -> PermissionResult:
-    """`permissionPromptToolResultToPermissionDecision`."""
     from app.utils.permissions.permissions import persist_permissions
 
     reason = {"type": "permissionPromptTool", "permissionPromptToolName": tool.name, "toolResult": dict(result)}

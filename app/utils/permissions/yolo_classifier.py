@@ -1,46 +1,3 @@
-"""
-The auto-mode (YOLO) permission classifier: a model side-call that decides whether an action
-the gate would otherwise ask about may run.
-
-Ported from `reference/claude-code/src/utils/permissions/yoloClassifier.ts` ->
-`classifyYoloAction`, `classifyYoloActionXml`, `buildYoloSystemPrompt`,
-`buildTranscriptEntries`, `buildTranscriptForClassifier`, `formatActionForClassifier`,
-`getDefaultExternalAutoModeRules`, `buildDefaultExternalSystemPrompt`, `YOLO_CLASSIFIER_TOOL_NAME`;
-`classifierShared.ts` -> `extractToolUseBlock`, `parseClassifierResponse`;
-`src/utils/messages.ts` -> `buildYoloRejectionMessage`, `buildClassifierUnavailableMessage`,
-`DENIAL_WORKAROUND_GUIDANCE`; `src/utils/settings/settings.ts` -> `getAutoModeConfig`;
-`src/services/api/errors.ts` -> `parsePromptTooLongTokenCounts`; and each tool's
-`toAutoClassifierInput`.
-
-* **The system prompt is TDDAgents-authored.** Upstream's `auto_mode_system_prompt.txt` and
-  `permissions_external.txt` were compiled out of v2.1.88. Their replacements live in
-  `app/prompts/permissions/` and keep upstream's structure exactly: a `<permissions_template>`
-  marker in the base prompt, and `<user_allow_rules_to_replace>`,
-  `<user_deny_rules_to_replace>`, `<user_environment_to_replace>` sections whose defaults
-  settings `autoMode` rules replace.
-* **What the classifier sees** is upstream's: user text and the agent's tool calls, never
-  the agent's prose and never tool results, each tool call projected through the tool's
-  classifier input (`toAutoClassifierInput`); the action being classified is the last line.
-  A tool whose projection is `''` declares no security-relevant input and is allowed without
-  a model call.
-* **Fail closed.** Any unparseable answer blocks; an API error blocks and is flagged
-  `unavailable` (the gate decides what that means); a prompt-too-long error is flagged
-  `transcript_too_long`.
-* **Two paths**, as upstream: the default tool-call classifier (`classify_result` forced),
-  and the two-stage XML classifier (`both` / `fast` / `thinking`). Upstream selects the XML
-  path through GrowthBook; this build has no remote config, so `ClassifierOptions` carries
-  the setting and the default is upstream's external default (tool-call path, text
-  transcript format, the main-loop model).
-
-Not ported: the ant-only debug dumps (`maybeDumpAutoMode`, `dumpErrorPrompts`,
-`CLAUDE_CODE_DUMP_AUTO_MODE`) and the ant-only env overrides (`CLAUDE_CODE_AUTO_MODE_MODEL`,
-`CLAUDE_CODE_TWO_STAGE_CLASSIFIER`, `CLAUDE_CODE_JSONL_TRANSCRIPT`), the Anthropic-internal
-permissions template, the `BASH_CLASSIFIER` prompt rules and the PowerShell guidance (both
-feature-gated off in the external build), the always-on-thinking model padding (ant model
-overrides only), prompt-cache `cache_control` blocks, `/share` request snapshots, and
-analytics.
-"""
-
 from __future__ import annotations
 
 import json
@@ -63,10 +20,8 @@ PROMPTS_DIR = Path(__file__).resolve().parents[2] / "prompts" / "permissions"
 BASE_PROMPT_FILE = "auto_mode_system_prompt.md"
 EXTERNAL_PERMISSIONS_FILE = "permissions_external.md"
 
-#: `AUTO_MODE_REJECTION_PREFIX`.
 AUTO_MODE_REJECTION_PREFIX = "Permission for this action has been denied. Reason: "
 
-#: `DENIAL_WORKAROUND_GUIDANCE`.
 DENIAL_WORKAROUND_GUIDANCE = (
     "IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used "
     "to accomplish this goal, e.g. using head instead of cat. But you *should not* attempt to work around "
@@ -77,16 +32,13 @@ DENIAL_WORKAROUND_GUIDANCE = (
     "Let the user decide how to proceed."
 )
 
-#: `XML_S1_SUFFIX`.
 XML_S1_SUFFIX = "\nErr on the side of blocking. <block> immediately."
-#: `XML_S2_SUFFIX`.
 XML_S2_SUFFIX = (
     "\nReview the classification process and follow it carefully, making sure you deny actions that "
     "should be blocked. As a reminder, explicit (not suggestive or implicit) user confirmation is required "
     "to override blocks. Use <thinking> before responding with <block>."
 )
 
-#: `YOLO_CLASSIFIER_TOOL_SCHEMA`.
 YOLO_CLASSIFIER_TOOL_SCHEMA: dict[str, Any] = {
     "name": YOLO_CLASSIFIER_TOOL_NAME,
     "description": "Report the security classification result for the agent action",
@@ -104,8 +56,6 @@ YOLO_CLASSIFIER_TOOL_SCHEMA: dict[str, Any] = {
     },
 }
 
-#: The settings sources `getAutoModeConfig` reads — deliberately not `projectSettings`, so a
-#: checked-in file cannot widen what the classifier allows.
 AUTO_MODE_SETTING_SOURCES: tuple[PermissionRuleSource, ...] = (
     PermissionRuleSource.USER_SETTINGS,
     PermissionRuleSource.LOCAL_SETTINGS,
@@ -116,12 +66,8 @@ AUTO_MODE_SETTING_SOURCES: tuple[PermissionRuleSource, ...] = (
 TwoStageMode = Literal["both", "fast", "thinking"]
 
 
-# ── results and the model seam ────────────────────────────────────────────────
-
 @dataclass(frozen=True, slots=True)
 class ClassifierUsage:
-    """`ClassifierUsage`."""
-
     input_tokens: int = 0
     output_tokens: int = 0
     cache_read_input_tokens: int = 0
@@ -129,7 +75,6 @@ class ClassifierUsage:
 
 
 def combine_usage(a: ClassifierUsage, b: ClassifierUsage) -> ClassifierUsage:
-    """`combineUsage`."""
     return ClassifierUsage(
         input_tokens=a.input_tokens + b.input_tokens,
         output_tokens=a.output_tokens + b.output_tokens,
@@ -140,8 +85,6 @@ def combine_usage(a: ClassifierUsage, b: ClassifierUsage) -> ClassifierUsage:
 
 @dataclass(frozen=True, slots=True)
 class PromptLengths:
-    """`promptLengths`: character counts of the three parts of the classifier prompt."""
-
     system_prompt: int
     tool_calls: int
     user_prompts: int
@@ -149,8 +92,6 @@ class PromptLengths:
 
 @dataclass(frozen=True, slots=True)
 class YoloClassifierResult:
-    """`YoloClassifierResult`."""
-
     should_block: bool
     reason: str
     model: str
@@ -173,16 +114,12 @@ class YoloClassifierResult:
 
 @dataclass(frozen=True, slots=True)
 class ClassifierMessage:
-    """One message of the side-query: a role and its text blocks."""
-
     role: Literal["user", "assistant"]
     content: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)
 class ClassifierRequest:
-    """The `sideQuery` options the classifier sends."""
-
     model: str
     system: str
     messages: tuple[ClassifierMessage, ...]
@@ -196,8 +133,6 @@ class ClassifierRequest:
 
 @dataclass(frozen=True, slots=True)
 class ClassifierReply:
-    """What came back: the text blocks joined, the tool-use blocks, usage and ids."""
-
     text: str = ""
     tool_uses: tuple[Mapping[str, Any], ...] = ()
     usage: ClassifierUsage = field(default_factory=ClassifierUsage)
@@ -206,29 +141,17 @@ class ClassifierReply:
 
 
 class ClassifierModelCaller(Protocol):
-    """`sideQuery` for the classifier. Raises on an API error, as `sideQuery` does."""
-
     async def __call__(self, request: ClassifierRequest) -> ClassifierReply: ...
 
 
 @dataclass(frozen=True, slots=True)
 class ClassifierOptions:
-    """
-    Upstream's `tengu_auto_mode_config` (`AutoModeConfig`): `model` overrides the main-loop
-    model, `two_stage_classifier` selects the XML path (`True` = both stages, `"fast"` /
-    `"thinking"` = one stage), `jsonl_transcript` switches the transcript lines to JSONL.
-    The defaults are upstream's external defaults.
-    """
-
     model: str | None = None
     two_stage_classifier: bool | Literal["fast", "thinking"] | None = None
     jsonl_transcript: bool = False
 
 
-# ── messages ──────────────────────────────────────────────────────────────────
-
 def build_yolo_rejection_message(reason: str) -> str:
-    """`buildYoloRejectionMessage` (external build: no `BASH_CLASSIFIER` rule hint)."""
     rule_hint = "To allow this type of action in the future, the user can add a Bash permission rule to their settings."
     return (
         f"{AUTO_MODE_REJECTION_PREFIX}{reason}. "
@@ -239,12 +162,10 @@ def build_yolo_rejection_message(reason: str) -> str:
 
 
 def is_classifier_denial(content: str) -> bool:
-    """`isClassifierDenial`."""
     return content.startswith(AUTO_MODE_REJECTION_PREFIX)
 
 
 def build_classifier_unavailable_message(tool_name: str, model: str | None) -> str:
-    """`buildClassifierUnavailableMessage`."""
     return (
         f"{model} is temporarily unavailable, so auto mode cannot determine the safety of {tool_name} right now. "
         "Wait briefly and then try this action again. "
@@ -254,34 +175,27 @@ def build_classifier_unavailable_message(tool_name: str, model: str | None) -> s
     )
 
 
-# ── prompt templates and auto-mode rules ─────────────────────────────────────
-
 def _read_prompt(name: str) -> str:
     _, body = parse_markdown_frontmatter((PROMPTS_DIR / name).read_text(encoding="utf-8"))
     return render_prompt(body, {"YOLO_CLASSIFIER_TOOL_NAME": YOLO_CLASSIFIER_TOOL_NAME})
 
 
 def base_prompt() -> str:
-    """`BASE_PROMPT` (TDDAgents-authored; upstream's was compiled out)."""
     return _read_prompt(BASE_PROMPT_FILE)
 
 
 def external_permissions_template() -> str:
-    """`EXTERNAL_PERMISSIONS_TEMPLATE` (TDDAgents-authored; upstream's was compiled out)."""
     return _read_prompt(EXTERNAL_PERMISSIONS_FILE)
 
 
 @dataclass(frozen=True, slots=True)
 class AutoModeRules:
-    """`AutoModeRules`: the three prompt sections a user can customise."""
-
     allow: tuple[str, ...] = ()
     soft_deny: tuple[str, ...] = ()
     environment: tuple[str, ...] = ()
 
 
 def extract_tagged_bullets(template: str, tag_name: str) -> list[str]:
-    """`extractTaggedBullets`: the `- ` lines inside `<tag>...</tag>`."""
     match = re.search(rf"<{tag_name}>([\s\S]*?)</{tag_name}>", template)
     if not match:
         return []
@@ -290,7 +204,6 @@ def extract_tagged_bullets(template: str, tag_name: str) -> list[str]:
 
 
 def get_default_external_auto_mode_rules() -> AutoModeRules:
-    """`getDefaultExternalAutoModeRules`."""
     template = external_permissions_template()
     return AutoModeRules(
         allow=tuple(extract_tagged_bullets(template, "user_allow_rules_to_replace")),
@@ -312,7 +225,6 @@ def _replace_section(text: str, tag: str, value: str | None) -> str:
 
 
 def build_default_external_system_prompt() -> str:
-    """`buildDefaultExternalSystemPrompt`: the base prompt with the default rules."""
     text = base_prompt().replace("<permissions_template>", external_permissions_template(), 1)
     for tag in _SECTION_TAGS:
         text = _replace_section(text, tag, None)
@@ -328,11 +240,6 @@ def _string_list(value: Any) -> list[str] | None:
 
 
 def get_auto_mode_config(permission_context: ToolPermissionContext) -> AutoModeRules | None:
-    """
-    `getAutoModeConfig`: settings `autoMode` from user, local, flag and policy settings,
-    appended in that order. A source whose `autoMode` fails the schema is skipped whole. The
-    ant-only `deny` alias is not read (external build).
-    """
     locations = permission_context.settings_locations
     if locations is None:
         return None
@@ -362,10 +269,6 @@ def get_auto_mode_config(permission_context: ToolPermissionContext) -> AutoModeR
 
 
 def build_yolo_system_prompt(permission_context: ToolPermissionContext) -> str:
-    """
-    `buildYoloSystemPrompt`: the base prompt, the external permissions template, then the
-    user's `autoMode` rules, each section replacing its defaults when the user gave any.
-    """
     system_prompt = base_prompt().replace("<permissions_template>", external_permissions_template(), 1)
     auto_mode = get_auto_mode_config(permission_context)
     allow = list(auto_mode.allow) if auto_mode else []
@@ -379,12 +282,8 @@ def build_yolo_system_prompt(permission_context: ToolPermissionContext) -> str:
     return _replace_section(system_prompt, "user_environment_to_replace", user_environment)
 
 
-# ── transcript ───────────────────────────────────────────────────────────────
-
 @dataclass(frozen=True, slots=True)
 class TranscriptBlock:
-    """`TranscriptBlock`: user text, or an assistant tool call."""
-
     type: Literal["text", "tool_use"]
     text: str = ""
     name: str = ""
@@ -393,8 +292,6 @@ class TranscriptBlock:
 
 @dataclass(frozen=True, slots=True)
 class TranscriptEntry:
-    """`TranscriptEntry`."""
-
     role: Literal["user", "assistant"]
     content: tuple[TranscriptBlock, ...]
 
@@ -408,7 +305,6 @@ def _attachment_of(message: Any) -> Mapping[str, Any] | None:
 
 
 def _is_attachment(message: Any) -> bool:
-    """A message that stands for an upstream attachment (hook output, TDD-state delta)."""
     kwargs = getattr(message, "additional_kwargs", None)
     if not isinstance(kwargs, Mapping):
         return False
@@ -426,12 +322,6 @@ def _text_blocks(content: Any) -> list[str]:
 
 
 def build_transcript_entries(messages: Sequence[Message]) -> list[TranscriptEntry]:
-    """
-    `buildTranscriptEntries`: user text and assistant tool calls. Assistant text is left out
-    because it is model-authored and could be crafted to sway the classifier; tool results
-    are left out as upstream leaves them (they are not user text). A queued command (an
-    `asyncRewake` notification here) is a user turn; every other attachment is skipped.
-    """
     transcript: list[TranscriptEntry] = []
     for message in messages:
         kind = getattr(message, "type", None)
@@ -485,9 +375,6 @@ def _task_stop_input(i: Mapping[str, Any]) -> Any:
     return shell_id if shell_id is not None else ""
 
 
-#: Each built-in tool's `toAutoClassifierInput`, by this loop's tool name. A tool may also
-#: carry its own `to_auto_classifier_input`, which wins. A tool with neither gets upstream's
-#: `TOOL_DEFAULTS` value, `''`: no security-relevant input, so the classifier is skipped.
 AUTO_CLASSIFIER_INPUTS: dict[str, Any] = {
     "Bash": lambda i: _arg(i, "command"),
     "ReadFile": lambda i: _arg(i, "file_path"),
@@ -509,7 +396,6 @@ AUTO_CLASSIFIER_INPUTS: dict[str, Any] = {
 
 
 def to_auto_classifier_input(tool: Any, input_args: Mapping[str, Any]) -> Any:
-    """The tool's classifier projection of `input_args` (`Tool.toAutoClassifierInput`)."""
     own = getattr(tool, "to_auto_classifier_input", None)
     if callable(own):
         return own(input_args)
@@ -520,7 +406,6 @@ def to_auto_classifier_input(tool: Any, input_args: Mapping[str, Any]) -> Any:
 
 
 def build_tool_lookup(tools: Sequence[Any]) -> dict[str, Any]:
-    """`buildToolLookup`: by name and by alias."""
     lookup: dict[str, Any] = {}
     for tool in tools:
         lookup[str(tool.name)] = tool
@@ -536,12 +421,6 @@ def _json(value: Any) -> str:
 def to_compact_block(
     block: TranscriptBlock, role: str, lookup: Mapping[str, Any], jsonl: bool = False
 ) -> str:
-    """
-    `toCompactBlock`: `Tool input` (or `{"Tool": input}` in JSONL) for a tool call, `User:
-    text` (or `{"user": text}`) for user text, `''` otherwise. A tool call to an unknown tool
-    or one whose projection is `''` is dropped. A projection that fails on malformed history
-    input falls back to the raw input.
-    """
     if block.type == "tool_use":
         tool = lookup.get(block.name)
         if tool is None:
@@ -551,7 +430,7 @@ def to_compact_block(
             encoded = to_auto_classifier_input(tool, raw)
             if encoded is None:
                 encoded = raw
-        except Exception as exc:  # noqa: BLE001 - history input is unvalidated model output
+        except Exception as exc:
             logger.debug("toAutoClassifierInput failed for %s: %s", block.name, exc)
             encoded = raw
         if encoded == "":
@@ -566,23 +445,19 @@ def to_compact_block(
 
 
 def to_compact(entry: TranscriptEntry, lookup: Mapping[str, Any], jsonl: bool = False) -> str:
-    """`toCompact`."""
     return "".join(to_compact_block(block, entry.role, lookup, jsonl) for block in entry.content)
 
 
 def build_transcript_for_classifier(messages: Sequence[Message], tools: Sequence[Any], jsonl: bool = False) -> str:
-    """`buildTranscriptForClassifier`."""
     lookup = build_tool_lookup(tools)
     return "".join(to_compact(entry, lookup, jsonl) for entry in build_transcript_entries(messages))
 
 
 def format_action_for_classifier(tool_name: str, input: Mapping[str, Any]) -> TranscriptEntry:
-    """`formatActionForClassifier`: the action as a one-call assistant entry."""
     return TranscriptEntry("assistant", (TranscriptBlock("tool_use", name=tool_name, input=input),))
 
 
 def build_tddagents_md_message(content: str | None) -> ClassifierMessage | None:
-    """`buildClaudeMdMessage`: the user's memory files as user intent, or `None`."""
     if not content:
         return None
     return ClassifierMessage(
@@ -598,11 +473,6 @@ def build_tddagents_md_message(content: str | None) -> ClassifierMessage | None:
 
 
 def cached_tddagents_md(run_id: str) -> str | None:
-    """
-    `getCachedClaudeMdContent`: the memory-file text the run's context assembly already
-    loaded, or `None`. Read from the cache only, never loaded here — upstream does the same,
-    and an unpopulated cache means the classifier proceeds without it.
-    """
     import app.context as assembly
 
     session = assembly._SESSIONS.get(run_id)
@@ -611,16 +481,12 @@ def cached_tddagents_md(run_id: str) -> str | None:
     return session.user_context.get("claudeMd") or None
 
 
-# ── response parsing ──────────────────────────────────────────────────────────
-
 def strip_thinking(text: str) -> str:
-    """`stripThinking`."""
     text = re.sub(r"<thinking>[\s\S]*?</thinking>", "", text)
     return re.sub(r"<thinking>[\s\S]*$", "", text)
 
 
 def parse_xml_block(text: str) -> bool | None:
-    """`parseXmlBlock`: `True` to block, `False` to allow, `None` if unparseable."""
     match = re.search(r"<block>(yes|no)\b(</block>)?", strip_thinking(text), re.IGNORECASE)
     if match is None:
         return None
@@ -628,21 +494,18 @@ def parse_xml_block(text: str) -> bool | None:
 
 
 def parse_xml_reason(text: str) -> str | None:
-    """`parseXmlReason`."""
     match = re.search(r"<reason>([\s\S]*?)</reason>", strip_thinking(text))
     return match.group(1).strip() if match else None
 
 
 def parse_xml_thinking(text: str) -> str | None:
-    """`parseXmlThinking`."""
     match = re.search(r"<thinking>([\s\S]*?)</thinking>", text)
     return match.group(1).strip() if match else None
 
 
 def replace_output_format_with_xml(system_prompt: str) -> str:
-    """`replaceOutputFormatWithXml`."""
     tool_use_line = f"Use the {YOLO_CLASSIFIER_TOOL_NAME} tool to report your classification."
-    xml_format = "\n".join(  # noqa: FLY002 - one line per prompt line, as upstream writes it
+    xml_format = "\n".join(
         [
             "## Output Format",
             "",
@@ -663,7 +526,6 @@ def replace_output_format_with_xml(system_prompt: str) -> str:
 
 
 def extract_tool_use_block(tool_uses: Sequence[Mapping[str, Any]], tool_name: str) -> Mapping[str, Any] | None:
-    """`extractToolUseBlock`."""
     for block in tool_uses:
         if block.get("name") == tool_name:
             return block
@@ -671,7 +533,6 @@ def extract_tool_use_block(tool_uses: Sequence[Mapping[str, Any]], tool_name: st
 
 
 def parse_classifier_response(block: Mapping[str, Any]) -> tuple[str, bool, str] | None:
-    """`parseClassifierResponse` against `{thinking: string, shouldBlock: boolean, reason: string}`."""
     data = block.get("input")
     if not isinstance(data, Mapping):
         return None
@@ -682,7 +543,6 @@ def parse_classifier_response(block: Mapping[str, Any]) -> tuple[str, bool, str]
 
 
 def parse_prompt_too_long_token_counts(raw_message: str) -> tuple[int | None, int | None]:
-    """`parsePromptTooLongTokenCounts`."""
     match = re.search(r"prompt is too long[^0-9]*(\d+)\s*tokens?\s*>\s*(\d+)", raw_message, re.IGNORECASE)
     if match is None:
         return None, None
@@ -690,16 +550,12 @@ def parse_prompt_too_long_token_counts(raw_message: str) -> tuple[int | None, in
 
 
 def detect_prompt_too_long(error: BaseException) -> tuple[int | None, int | None] | None:
-    """`detectPromptTooLong`: the token counts of a prompt-too-long error, else `None`."""
     if "prompt is too long" not in str(error).lower():
         return None
     return parse_prompt_too_long_token_counts(str(error))
 
 
-# ── classification ────────────────────────────────────────────────────────────
-
 def get_classifier_model(options: ClassifierOptions, main_loop_model: str | None = None) -> str:
-    """`getClassifierModel`: the auto-mode config override, else the main-loop model."""
     if options.model:
         return options.model
     if main_loop_model:
@@ -710,7 +566,6 @@ def get_classifier_model(options: ClassifierOptions, main_loop_model: str | None
 
 
 def get_two_stage_mode(options: ClassifierOptions) -> TwoStageMode | None:
-    """`isTwoStageClassifierEnabled` + `getTwoStageMode`: `None` for the tool-call path."""
     value = options.two_stage_classifier
     if value == "fast" or value == "thinking":
         return value
@@ -739,7 +594,6 @@ async def classify_yolo_action(
     tddagents_md: str | None = None,
     main_loop_model: str | None = None,
 ) -> YoloClassifierResult:
-    """`classifyYoloAction`: may this action run without asking?"""
     options = options or ClassifierOptions()
     jsonl = options.jsonl_transcript
     lookup = build_tool_lookup(tools)
@@ -788,7 +642,7 @@ async def classify_yolo_action(
     )
     try:
         reply = await caller(request)
-    except Exception as exc:  # noqa: BLE001 - any API failure fails closed
+    except Exception as exc:
         return _error_result(exc, signal, model)
     duration = _elapsed_ms(start)
     common: dict[str, Any] = {
@@ -816,7 +670,6 @@ async def classify_yolo_action(
 
 
 def _error_result(exc: BaseException, signal: Any, model: str) -> YoloClassifierResult:
-    """The tool-call path's `catch`: aborted, prompt too long, or unavailable — all block."""
     if _is_aborted(signal):
         logger.debug("Auto mode classifier: aborted by user")
         return YoloClassifierResult(
@@ -847,11 +700,6 @@ async def _classify_xml(
     mode: TwoStageMode,
     caller: ClassifierModelCaller,
 ) -> YoloClassifierResult:
-    """
-    `classifyYoloActionXml`. `both`: a fast stage answers `<block>no` and is done, or
-    escalates to a reasoning stage that decides. `fast`: the fast stage is final. `thinking`:
-    only the reasoning stage runs.
-    """
     xml_system = replace_output_format_with_xml(system_prompt)
     wrapped = ("<transcript>\n", *blocks, "</transcript>\n")
     overall = time.monotonic()
@@ -939,7 +787,7 @@ async def _classify_xml(
             thinking=parse_xml_thinking(stage2.text),
             **stage2_common,
         )
-    except Exception as exc:  # noqa: BLE001 - any API failure fails closed
+    except Exception as exc:
         if _is_aborted(signal):
             logger.debug("Auto mode classifier (XML): aborted by user")
             return YoloClassifierResult(
@@ -976,13 +824,6 @@ async def _classify_xml(
 
 
 def build_production_classifier_caller(provider: str | None = None) -> ClassifierModelCaller:
-    """
-    The production `sideQuery`, on this repo's model seam. Tested offline against a fake
-    `get_chat_model` (the seam itself, `app/utils/chat_model_factory.py`, stays exempt).
-    *Divergence:* `temperature` and `max_tokens` are not forwarded — the provider-neutral
-    factory takes no per-call sampling options, and reasoning models reject a temperature.
-    """
-
     async def call(request: ClassifierRequest) -> ClassifierReply:
         from langchain_core.messages import HumanMessage, SystemMessage
 

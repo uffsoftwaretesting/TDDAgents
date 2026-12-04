@@ -1,17 +1,3 @@
-"""
-Which plugins are enabled, which scope owns each, which are missing, and installing the selected
-ones.
-
-Ported from `reference/claude-code/src/utils/plugins/pluginStartupCheck.ts` -> `checkEnabledPlugins`,
-`getPluginEditableScopes`, `isPersistableScope`, `settingSourceToScope`, `getInstalledPlugins`,
-`findMissingPlugins`, `PluginInstallResult`, `installSelectedPlugins`.
-
-Settings come from the run's `SettingsLocations`; upstream's `getCwd()` (the project path of a
-project/local installation) is `locations.project_root`. `installSelectedPlugins` writes only the
-`enabledPlugins` key (`update_settings_for_source` merges it into the file), the same result as
-upstream's rewrite of the whole document with that key replaced.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -45,15 +31,10 @@ from app.utils.settings.settings import SettingsLocations, get_initial_settings,
 
 logger = logging.getLogger("TDDOrchestrator.Plugins")
 
-#: The fire-and-forget `migrateFromEnabledPlugins` tasks, kept referenced.
 _BACKGROUND: set[asyncio.Task[None]] = set()
 
 
 async def check_enabled_plugins(locations: SettingsLocations) -> list[str]:
-    """
-    `checkEnabledPlugins`: the enabled `plugin@marketplace` ids, `--add-dir` ones first, then the
-    merged settings (policy highest), whose `false` removes an `--add-dir` enable.
-    """
     settings = get_initial_settings(locations)
     enabled: list[str] = []
     for plugin_id, value in get_add_dir_enabled_plugins(locations).items():
@@ -80,11 +61,6 @@ _SCOPE_SOURCES: tuple[tuple[ExtendedPluginScope, PermissionRuleSource], ...] = (
 
 
 def get_plugin_editable_scopes(locations: SettingsLocations) -> dict[str, ExtendedPluginScope]:
-    """
-    `getPluginEditableScopes`: the user-editable scope owning each enabled plugin, lowest
-    precedence first (`--add-dir` as `flag`, managed, user, project, local, flag); `false`
-    removes. Not the authoritative "is it enabled" check (that is `check_enabled_plugins`).
-    """
     result: dict[str, ExtendedPluginScope] = {}
     add_dir_plugins = get_add_dir_enabled_plugins(locations)
     for plugin_id, value in add_dir_plugins.items():
@@ -115,24 +91,18 @@ def get_plugin_editable_scopes(locations: SettingsLocations) -> dict[str, Extend
 
 
 def is_persistable_scope(scope: ExtendedPluginScope) -> bool:
-    """`isPersistableScope`: every scope but the session-only `flag`."""
     return scope != "flag"
 
 
 def setting_source_to_scope(source: PermissionRuleSource) -> ExtendedPluginScope:
-    """`settingSourceToScope` (`SETTING_SOURCE_TO_SCOPE`)."""
     return SETTING_SOURCE_TO_SCOPE[source]
 
 
 async def get_installed_plugins(locations: SettingsLocations) -> list[str]:
-    """
-    `getInstalledPlugins`: the installed plugin ids, from the session snapshot; the sync from
-    `enabledPlugins` (`migrateFromEnabledPlugins`) starts in the background, as upstream.
-    """
     async def sync() -> None:
         try:
             await migrate_from_enabled_plugins(locations)
-        except Exception as exc:  # noqa: BLE001 - upstream's `.catch(logError)`
+        except Exception as exc:
             logger.error("Failed to sync installed plugins: %s", exc)
 
     task = asyncio.ensure_future(sync())
@@ -144,7 +114,6 @@ async def get_installed_plugins(locations: SettingsLocations) -> list[str]:
 
 
 async def find_missing_plugins(enabled_plugins: list[str], locations: SettingsLocations) -> list[str]:
-    """`findMissingPlugins`: the enabled, not installed ids that some marketplace lists, in order."""
     try:
         installed = await get_installed_plugins(locations)
         not_installed = [p for p in enabled_plugins if p not in installed]
@@ -152,29 +121,25 @@ async def find_missing_plugins(enabled_plugins: list[str], locations: SettingsLo
         async def lookup(plugin_id: str) -> bool:
             try:
                 return await get_plugin_by_id(plugin_id) is not None
-            except Exception as exc:  # noqa: BLE001 - an unknown plugin is simply not found
+            except Exception as exc:
                 logger.debug("Failed to check plugin %s in marketplace: %s", plugin_id, exc)
                 return False
 
         found = await asyncio.gather(*(lookup(p) for p in not_installed))
         return [p for p, ok in zip(not_installed, found, strict=True) if ok]
-    except Exception as exc:  # noqa: BLE001 - upstream logs and reports nothing missing
+    except Exception as exc:
         logger.error("%s", exc)
         return []
 
 
 @dataclass
 class PluginInstallFailure:
-    """One `PluginInstallResult.failed` entry."""
-
     name: str
     error: str
 
 
 @dataclass
 class PluginInstallResult:
-    """`PluginInstallResult`."""
-
     installed: list[str] = field(default_factory=list)
     failed: list[PluginInstallFailure] = field(default_factory=list)
 
@@ -185,10 +150,6 @@ async def install_selected_plugins(
     on_progress: Callable[[str, int, int], None] | None = None,
     scope: InstallableScope = "user",
 ) -> PluginInstallResult:
-    """
-    `installSelectedPlugins`: cache and register each external plugin (register a local one in
-    place), enable them all in the scope's settings file, and report what failed.
-    """
     project_path = str(locations.project_root) if scope != "user" else None
     setting_source = scope_to_setting_source(scope)
     settings = get_settings_for_source(setting_source, locations) or {}
@@ -222,7 +183,7 @@ async def install_selected_plugins(
                 )
             updated_enabled_plugins[plugin_id] = True
             result.installed.append(plugin_id)
-        except Exception as exc:  # noqa: BLE001 - one failed install must not stop the others
+        except Exception as exc:
             result.failed.append(PluginInstallFailure(name=plugin_id, error=str(exc)))
             logger.error("%s", exc)
     update_settings_for_source(setting_source, locations, {"enabledPlugins": updated_enabled_plugins})

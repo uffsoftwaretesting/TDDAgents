@@ -1,51 +1,3 @@
-"""
-Marketplace manager: known marketplaces, their caches, and adding / removing / refreshing them.
-
-Ported from `reference/claude-code/src/utils/plugins/marketplaceManager.ts` -> `LoadedPluginMarketplace`,
-`getKnownMarketplacesFile`, `getMarketplacesCacheDir`, `clearMarketplacesCache`,
-`KnownMarketplacesConfig`, `DeclaredMarketplace`, `getDeclaredMarketplaces`,
-`getMarketplaceDeclaringSource`, `saveMarketplaceToSettings`, `loadKnownMarketplacesConfig`,
-`loadKnownMarketplacesConfigSafe`, `saveKnownMarketplacesConfig`, `registerSeedMarketplaces`,
-`readSeedKnownMarketplaces`, `findSeedMarketplaceLocation`, `seedDirFor`, `GIT_NO_PROMPT_ENV`,
-`DEFAULT_PLUGIN_GIT_TIMEOUT_MS`, `getPluginGitTimeoutMs`, `gitPull`, `gitSubmoduleUpdate`,
-`enhanceGitPullErrorMessages`, `isGitHubSshLikelyConfigured`, `isAuthenticationError`,
-`extractSshHost`, `gitClone`, `MarketplaceProgressCallback`, `safeCallProgress`,
-`reconcileSparseCheckout`, `cacheMarketplaceFromGit`, `redactHeaders`, `redactUrlCredentials`,
-`cacheMarketplaceFromUrl`, `getCachePathForSource`, `parseFileWithSchema`,
-`loadAndCacheMarketplace`, `addMarketplaceSource`, `removeMarketplaceSource`,
-`readCachedMarketplace`, `getMarketplaceCacheOnly`, `getMarketplace`, `getPluginByIdCacheOnly`,
-`getPluginById`, `refreshAllMarketplaces`, `refreshMarketplace`, `setMarketplaceAutoUpdate`.
-
-Layout, under the plugins directory (`<config home>/plugins`, upstream `~/.claude/plugins`):
-`known_marketplaces.json` (the state layer) and `marketplaces/<name>` (a git checkout or local
-copy holding `<PLUGIN_PACKAGE_DIR>/marketplace.json`, or the downloaded `marketplace.json` itself for
-a `url` source). The package folder is upstream's `.claude-plugin/` renamed `.tddagents-plugin/`
-(recorded divergence, see `PLUGIN_PACKAGE_DIR` in `plugin_directories.py`).
-
-Functions that read settings take the run's `locations` (upstream reads its process-wide
-settings): `get_declared_marketplaces`, `get_marketplace_declaring_source`,
-`save_marketplace_to_settings`, `add_marketplace_source` (the policy check),
-`remove_marketplace_source` and `set_marketplace_auto_update`.
-
-Product substitutions: `CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS` and `CLAUDE_CODE_REMOTE` are
-`TDDAGENTS_PLUGIN_GIT_TIMEOUT_MS` and `TDDAGENTS_REMOTE`; the user agent is
-`TDDAgents-Plugin-Manager`; "Claude Code" in messages is "TDDAgents".
-
-Not ported: fetch telemetry (`logPluginFetch`, `classifyFetchError`) and the official
-marketplace's GCS mirror (`fetchOfficialMarketplaceFromGcs`; user decision 2026-11-01: the official
-marketplace is constants only). For the
-official marketplace the refresh therefore always takes the git path, which is where upstream goes
-when the GCS fetch fails and `tengu_plugin_official_mkt_git_fallback` is at its default (true).
-
-`get_marketplace` memoizes the load per name as a task, as lodash's memoize keeps the promise:
-concurrent first calls share one load, and a failed load keeps failing until the memo is cleared.
-
-Divergences: the HTTP download uses httpx (axios upstream) with axios's settings (10 s timeout,
-five redirects, anything outside 2xx rejected); a non-JSON body is kept as text, as axios does,
-and fails the schema. axios's error codes are read off the exception chain (`ECONNREFUSED`,
-`ENOTFOUND`, an OS-level `ETIMEDOUT`); httpx's own timeout is axios's `ECONNABORTED`.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -121,25 +73,18 @@ from app.utils.settings.settings import (
 
 logger = logging.getLogger("TDDOrchestrator.Plugins")
 
-#: `KnownMarketplacesConfig`.
 KnownMarketplacesConfig = KnownMarketplacesFile
 
-#: `MarketplaceProgressCallback`.
 MarketplaceProgressCallback = Callable[[str], None]
 
 KNOWN_MARKETPLACES_FILENAME = "known_marketplaces.json"
 MARKETPLACES_DIRNAME = "marketplaces"
-#: The manifest's place inside a marketplace repository.
 MARKETPLACE_MANIFEST_RELATIVE = f"{PLUGIN_PACKAGE_DIR}/marketplace.json"
 PLUGIN_GIT_TIMEOUT_ENV = "TDDAGENTS_PLUGIN_GIT_TIMEOUT_MS"
 REMOTE_ENV = "TDDAGENTS_REMOTE"
-#: `GIT_NO_PROMPT_ENV`: no terminal credential prompts, no askpass GUI.
 GIT_NO_PROMPT_ENV: Mapping[str, str] = {"GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": ""}
-#: `DEFAULT_PLUGIN_GIT_TIMEOUT_MS`.
 DEFAULT_PLUGIN_GIT_TIMEOUT_MS = 120 * 1000
-#: The URL download timeout (axios `timeout: 10000`).
 URL_FETCH_TIMEOUT_MS = 10000
-#: axios's default `maxRedirects`.
 AXIOS_MAX_REDIRECTS = 5
 USER_AGENT = "TDDAgents-Plugin-Manager"
 _SSH_COMMAND = "core.sshCommand=ssh -o BatchMode=yes -o StrictHostKeyChecking=yes"
@@ -157,11 +102,6 @@ _EDITABLE_SOURCES: tuple[PermissionRuleSource, ...] = (
 
 
 class DeclaredMarketplace(TypedDict):
-    """
-    `DeclaredMarketplace` (intent layer): a settings `extraKnownMarketplaces` entry plus
-    `sourceIsFallback`, set only in code for the implicit official marketplace (presence suffices).
-    """
-
     source: dict[str, Any]
     installLocation: NotRequired[str]
     autoUpdate: NotRequired[bool]
@@ -170,16 +110,12 @@ class DeclaredMarketplace(TypedDict):
 
 @dataclass(frozen=True)
 class LoadedPluginMarketplace:
-    """`LoadedPluginMarketplace`."""
-
     marketplace: PluginMarketplace
     cache_path: str
 
 
 @dataclass(frozen=True)
 class AddMarketplaceResult:
-    """`addMarketplaceSource`'s result."""
-
     name: str
     already_materialized: bool
     resolved_source: dict[str, Any]
@@ -187,8 +123,6 @@ class AddMarketplaceResult:
 
 @dataclass(frozen=True)
 class PluginByIdResult:
-    """`getPluginById`'s result: the entry and its marketplace's install location."""
-
     entry: PluginMarketplaceEntry
     marketplace_install_location: str
 
@@ -206,7 +140,6 @@ def _json(data: Any) -> str:
 
 
 def _rm(path: str) -> None:
-    """`fs.rm(path, {recursive: true, force: true})`."""
     if os.path.isdir(path) and not os.path.islink(path):
         shutil.rmtree(path, ignore_errors=False)
     elif os.path.lexists(path):
@@ -214,22 +147,14 @@ def _rm(path: str) -> None:
 
 
 def get_known_marketplaces_file() -> str:
-    """`getKnownMarketplacesFile`."""
     return os.path.join(get_plugins_directory(), KNOWN_MARKETPLACES_FILENAME)
 
 
 def get_marketplaces_cache_dir() -> str:
-    """`getMarketplacesCacheDir`."""
     return os.path.join(get_plugins_directory(), MARKETPLACES_DIRNAME)
 
 
-# ── intent layer (settings) ───────────────────────────────────────────────────
-
 def get_declared_marketplaces(locations: SettingsLocations) -> dict[str, DeclaredMarketplace]:
-    """
-    `getDeclaredMarketplaces`: what SHOULD exist. Precedence: the implicit official marketplace
-    (when an enabled plugin references it) < `--add-dir` settings < the merged settings.
-    """
     implicit: dict[str, DeclaredMarketplace] = {}
     settings = get_initial_settings(locations)
     merged_enabled = settings.get("enabledPlugins")
@@ -238,7 +163,6 @@ def get_declared_marketplaces(locations: SettingsLocations) -> dict[str, Declare
         **(merged_enabled if isinstance(merged_enabled, dict) else {}),
     }
     for plugin_id, value in enabled_plugins.items():
-        # JS truthiness: `true` or a version-constraint array (even an empty one).
         enabled = value is True or isinstance(value, list)
         if enabled and parse_plugin_identifier(plugin_id).marketplace == OFFICIAL_MARKETPLACE_NAME:
             implicit[OFFICIAL_MARKETPLACE_NAME] = {
@@ -255,7 +179,6 @@ def get_declared_marketplaces(locations: SettingsLocations) -> dict[str, Declare
 
 
 def get_marketplace_declaring_source(name: str, locations: SettingsLocations) -> PermissionRuleSource | None:
-    """`getMarketplaceDeclaringSource`: the highest-precedence editable source declaring `name`."""
     for source in _EDITABLE_SOURCES_BY_PRECEDENCE:
         settings = get_settings_for_source(source, locations) or {}
         extra = settings.get("extraKnownMarketplaces")
@@ -270,20 +193,13 @@ def save_marketplace_to_settings(
     locations: SettingsLocations,
     setting_source: PermissionRuleSource = PermissionRuleSource.USER_SETTINGS,
 ) -> None:
-    """`saveMarketplaceToSettings`: the intent layer only; known_marketplaces.json is untouched."""
     existing = get_settings_for_source(setting_source, locations) or {}
     current = dict(existing.get("extraKnownMarketplaces") or {})
     current[name] = dict(entry)
     update_settings_for_source(setting_source, locations, {"extraKnownMarketplaces": current})
 
 
-# ── state layer (known_marketplaces.json) ─────────────────────────────────────
-
 async def load_known_marketplaces_config() -> KnownMarketplacesConfig:
-    """
-    `loadKnownMarketplacesConfig`: `{}` when the file is missing; a schema failure raises
-    `ConfigParseError`; unreadable or malformed JSON raises with a helpful message.
-    """
     config_file = get_known_marketplaces_file()
     try:
         content = Path(config_file).read_text(encoding="utf-8", errors="replace")
@@ -308,18 +224,13 @@ async def load_known_marketplaces_config() -> KnownMarketplacesConfig:
 
 
 async def load_known_marketplaces_config_safe() -> KnownMarketplacesConfig:
-    """
-    `loadKnownMarketplacesConfigSafe`: `{}` on any error. Read-only paths only: a
-    load-mutate-save path must use the raising variant, or a corrupted file would be overwritten.
-    """
     try:
         return await load_known_marketplaces_config()
-    except Exception:  # noqa: BLE001 - a corrupted user config degrades to no marketplaces here
+    except Exception:
         return {}
 
 
 async def save_known_marketplaces_config(config: Mapping[str, Any]) -> None:
-    """`saveKnownMarketplacesConfig`: validated, then written with two-space indentation."""
     parsed = safe_parse(KnownMarketplacesFileSchema, dict(config))
     config_file = get_known_marketplaces_file()
     if not parsed.success:
@@ -330,15 +241,7 @@ async def save_known_marketplaces_config(config: Mapping[str, Any]) -> None:
     Path(config_file).write_text(_json(parsed.data), encoding="utf-8")
 
 
-# ── seed directories ──────────────────────────────────────────────────────────
-
 async def register_seed_marketplaces() -> bool:
-    """
-    `registerSeedMarketplaces`: register the read-only seed directories' marketplaces into the
-    primary known_marketplaces.json. Seed entries win; the first seed claiming a name wins;
-    `installLocation` is recomputed under the seed and `autoUpdate` forced off. True when
-    anything was written.
-    """
     seed_dirs = get_plugin_seed_dirs()
     if not seed_dirs:
         return False
@@ -400,26 +303,22 @@ async def _find_seed_marketplace_location(seed_dir: str, name: str) -> str | Non
         try:
             await read_cached_marketplace(candidate)
             return candidate
-        except Exception as exc:  # noqa: BLE001 - any failure means "try the next candidate"
+        except Exception as exc:
             logger.debug("Seed marketplace candidate %s is unusable: %s", candidate, exc)
     return None
 
 
 def seed_dir_for(install_location: str) -> str | None:
-    """`seedDirFor`: the seed directory an install location lies in (admin-managed), or `None`."""
     for seed in get_plugin_seed_dirs():
         if install_location == seed or install_location.startswith(seed + os.sep):
             return seed
     return None
 
 
-# ── git ───────────────────────────────────────────────────────────────────────
-
 _LEADING_INT = re.compile(r"^\s*([+-]?\d+)", re.ASCII)
 
 
 def get_plugin_git_timeout_ms() -> int:
-    """`getPluginGitTimeoutMs`: the env override (a positive `parseInt`), else 120 s."""
     value = os.environ.get(PLUGIN_GIT_TIMEOUT_ENV)
     if value:
         match = _LEADING_INT.match(value)
@@ -441,7 +340,6 @@ async def git_pull(
     disable_credential_helper: bool = False,
     sparse_paths: Sequence[str] | None = None,
 ) -> ExecResult:
-    """`gitPull`: fetch + checkout + pull of `ref`, or `pull origin HEAD`; then the submodules."""
     logger.debug("git pull: cwd=%s ref=%s", cwd, ref or "default")
     env = _git_env()
     credential_args = ["-c", "credential.helper="] if disable_credential_helper else []
@@ -472,7 +370,6 @@ async def git_pull(
 async def _git_submodule_update(
     cwd: str, credential_args: Sequence[str], env: Mapping[str, str], sparse_paths: Sequence[str] | None
 ) -> None:
-    """`gitSubmoduleUpdate`: only when `.gitmodules` exists and the clone is not sparse; non-fatal."""
     if sparse_paths:
         return
     if not os.path.exists(os.path.join(cwd, ".gitmodules")):
@@ -490,7 +387,6 @@ async def _git_submodule_update(
 
 
 def enhance_git_pull_error_messages(result: ExecResult) -> ExecResult:
-    """`enhanceGitPullErrorMessages`."""
     if result.code == 0:
         return result
     stderr = result.stderr
@@ -526,7 +422,6 @@ def enhance_git_pull_error_messages(result: ExecResult) -> ExecResult:
 
 
 async def is_github_ssh_likely_configured() -> bool:
-    """`isGitHubSshLikelyConfigured`: a 2 s BatchMode probe; unknown host keys fail closed."""
     try:
         result = await exec_file_no_throw(
             "ssh",
@@ -534,7 +429,7 @@ async def is_github_ssh_likely_configured() -> bool:
              "git@github.com"],
             timeout_ms=3000,
         )
-    except Exception as exc:  # noqa: BLE001 - any failure means SSH is not configured
+    except Exception as exc:
         logger.warning("SSH configuration check failed: %s", exc)
         return False
     configured = result.code == 1 and (
@@ -545,7 +440,6 @@ async def is_github_ssh_likely_configured() -> bool:
 
 
 def is_authentication_error(stderr: str) -> bool:
-    """`isAuthenticationError`."""
     return any(marker in stderr for marker in (
         "Authentication failed", "could not read Username", "terminal prompts disabled", "403", "401",
     ))
@@ -555,7 +449,6 @@ _SSH_HOST = re.compile(r"^[^@]+@([^:]+):")
 
 
 def extract_ssh_host(git_url: str) -> str | None:
-    """`extractSshHost`: the host of `user@host:path`."""
     match = _SSH_HOST.match(git_url)
     return match.group(1) if match else None
 
@@ -563,10 +456,6 @@ def extract_ssh_host(git_url: str) -> str | None:
 async def git_clone(
     git_url: str, target_path: str, ref: str | None = None, sparse_paths: Sequence[str] | None = None
 ) -> ExecResult:
-    """
-    `gitClone`: a shallow clone (`--depth 1`; partial and sparse with `sparse_paths`, else with
-    shallow submodules), credentials redacted from the result, common failures explained.
-    """
     use_sparse = bool(sparse_paths)
     args = ["-c", _SSH_COMMAND, "clone", "--depth", "1"]
     if use_sparse:
@@ -665,20 +554,15 @@ async def git_clone(
 
 
 def safe_call_progress(on_progress: MarketplaceProgressCallback | None, message: str) -> None:
-    """`safeCallProgress`: a progress callback's exception is logged, never raised."""
     if on_progress is None:
         return
     try:
         on_progress(message)
-    except Exception as exc:  # noqa: BLE001 - a progress callback must not abort the operation
+    except Exception as exc:
         logger.warning("Progress callback error: %s", exc)
 
 
 async def reconcile_sparse_checkout(cwd: str, sparse_paths: Sequence[str] | None) -> ExecResult:
-    """
-    `reconcileSparseCheckout`: set the cone when sparse paths are configured; a sparse repository
-    whose config dropped them returns non-zero so the caller re-clones (never `disable`).
-    """
     env = _git_env()
     if sparse_paths:
         return await exec_file_no_throw_with_cwd(
@@ -686,7 +570,6 @@ async def reconcile_sparse_checkout(cwd: str, sparse_paths: Sequence[str] | None
             cwd=cwd, timeout_ms=get_plugin_git_timeout_ms(), stdin="ignore", env=env,
         )
     if not os.path.isdir(cwd):
-        # execa reports a missing cwd as a failed spawn; the caller then re-clones.
         return ExecResult(stdout="", stderr="", code=1)
     check = await exec_file_no_throw_with_cwd(
         git_exe(), ["config", "--get", "core.sparseCheckout"], cwd=cwd, stdin="ignore", env=env
@@ -709,7 +592,6 @@ async def cache_marketplace_from_git(
     *,
     disable_credential_helper: bool = False,
 ) -> None:
-    """`cacheMarketplaceFromGit`: pull in place; on any failure remove the directory and clone once."""
     timeout_sec = round(get_plugin_git_timeout_ms() / 1000)
     safe_call_progress(on_progress, f"Refreshing marketplace cache (timeout: {timeout_sec}s)…")
     reconcile = await reconcile_sparse_checkout(cache_path, sparse_paths)
@@ -749,12 +631,10 @@ async def cache_marketplace_from_git(
 
 
 def redact_headers(headers: Mapping[str, str]) -> dict[str, str]:
-    """`redactHeaders`."""
     return {key: "***REDACTED***" for key in headers}
 
 
 def redact_url_credentials(url_string: str) -> str:
-    """`redactUrlCredentials`: http(s) userinfo becomes `***`; anything else passes through."""
     try:
         parts = urlsplit(url_string)
     except ValueError:
@@ -771,14 +651,11 @@ def redact_url_credentials(url_string: str) -> str:
 
 @dataclass(frozen=True)
 class HttpResponse:
-    """The part of a response `cache_marketplace_from_url` reads."""
-
     status: int
     data: Any
 
 
 def _network_error_code(exc: BaseException) -> str | None:
-    """The Node error code axios would carry: refused, DNS failure or an OS-level connect timeout."""
     seen: BaseException | None = exc
     while seen is not None:
         if isinstance(seen, ConnectionRefusedError):
@@ -792,16 +669,11 @@ def _network_error_code(exc: BaseException) -> str | None:
 
 
 async def http_get(url: str, headers: Mapping[str, str], timeout_ms: int) -> HttpResponse:
-    """
-    `axios.get(url, {timeout, headers})`: follows redirects, raises on a non-2xx status, parses
-    a JSON body (else keeps the text). The seam tests replace.
-    """
     async with httpx.AsyncClient(
         timeout=timeout_ms / 1000, follow_redirects=True, max_redirects=AXIOS_MAX_REDIRECTS
     ) as client:
         response = await client.get(url, headers=dict(headers))
     if not 200 <= response.status_code < 300:
-        # axios's `validateStatus` rejects anything outside 2xx.
         raise httpx.HTTPStatusError(
             f"Request failed with status code {response.status_code}", request=response.request, response=response
         )
@@ -818,7 +690,6 @@ async def cache_marketplace_from_url(
     custom_headers: Mapping[str, str] | None = None,
     on_progress: MarketplaceProgressCallback | None = None,
 ) -> None:
-    """`cacheMarketplaceFromUrl`: download marketplace.json, validate it, write it to `cache_path`."""
     redacted_url = redact_url_credentials(url)
     safe_call_progress(on_progress, f"Downloading marketplace from {redacted_url}")
     logger.debug("Downloading marketplace from URL: %s", redacted_url)
@@ -828,7 +699,6 @@ async def cache_marketplace_from_url(
     try:
         response = await http_get(url, headers, URL_FETCH_TIMEOUT_MS)
     except httpx.TimeoutException as exc:
-        # axios reports its own timeout as ECONNABORTED, which takes the generic message.
         raise RuntimeError(
             f"Failed to download marketplace from {redacted_url}: timeout of {URL_FETCH_TIMEOUT_MS}ms exceeded"
         ) from exc
@@ -866,7 +736,6 @@ async def cache_marketplace_from_url(
 
 
 def get_cache_path_for_source(source: Mapping[str, Any]) -> str:
-    """`getCachePathForSource`: a temporary cache name (JavaScript's first-occurrence `replace`)."""
     kind = source.get("source")
     if kind == "github":
         return str(source["repo"]).replace("/", "-", 1)
@@ -880,7 +749,6 @@ def get_cache_path_for_source(source: Mapping[str, Any]) -> str:
 
 
 async def parse_file_with_schema(file_path: str, schema: Schema[Any]) -> Any:
-    """`parseFileWithSchema`: read (I/O errors propagate), parse JSON, validate; `ConfigParseError` otherwise."""
     content = Path(file_path).read_text(encoding="utf-8", errors="replace")
     try:
         data = json.loads(content)
@@ -895,7 +763,6 @@ async def parse_file_with_schema(file_path: str, schema: Schema[Any]) -> Any:
 async def _clone_github(
     source: Mapping[str, Any], cache_path: str, on_progress: MarketplaceProgressCallback | None
 ) -> None:
-    """The `github` arm of `loadAndCacheMarketplace`: the likely protocol first, the other as fallback."""
     repo = source["repo"]
     ssh_url = f"git@github.com:{repo}.git"
     https_url = f"https://github.com/{repo}.git"
@@ -912,7 +779,7 @@ async def _clone_github(
     try:
         await cache_marketplace_from_git(primary, cache_path, source.get("ref"), source.get("sparsePaths"), on_progress)
         return
-    except Exception as exc:  # noqa: BLE001 - the other protocol is tried before giving up
+    except Exception as exc:
         logger.error("GitHub clone failed via %s: %s", "SSH" if ssh_configured else "HTTPS", exc)
         safe_call_progress(on_progress, retry_message)
         logger.info("Clone failed for %s, falling back to %s", repo, "HTTPS" if ssh_configured else "SSH")
@@ -923,11 +790,6 @@ async def _clone_github(
 async def load_and_cache_marketplace(
     source: Mapping[str, Any], on_progress: MarketplaceProgressCallback | None = None
 ) -> LoadedPluginMarketplace:
-    """
-    `loadAndCacheMarketplace`: fetch the source into the cache, validate marketplace.json, and
-    rename the cache entry to the marketplace's own name (remote sources only). A temporary
-    cache is removed on failure; a user's local path never is.
-    """
     cache_dir = get_marketplaces_cache_dir()
     os.makedirs(cache_dir, exist_ok=True)
     temporary_cache_path: str | None = None
@@ -1016,8 +878,6 @@ async def load_and_cache_marketplace(
         raise
 
 
-# ── add / remove ──────────────────────────────────────────────────────────────
-
 def _policy_block_message(source: Mapping[str, Any], locations: SettingsLocations) -> str:
     if is_source_in_blocklist(source, locations):
         return f"Marketplace source '{format_source_for_display(source)}' is blocked by enterprise policy."
@@ -1046,11 +906,6 @@ async def add_marketplace_source(
     locations: SettingsLocations,
     on_progress: MarketplaceProgressCallback | None = None,
 ) -> AddMarketplaceResult:
-    """
-    `addMarketplaceSource`: policy first (before any network or disk work), then source
-    idempotency (an identical source already materialized is not re-cloned), then fetch,
-    reserved-name check, and the config entry under the marketplace's own name.
-    """
     resolved: dict[str, Any] = dict(source)
     if is_local_marketplace_source(source) and not os.path.isabs(str(source["path"])):
         resolved["path"] = os.path.abspath(str(source["path"]))
@@ -1100,12 +955,6 @@ async def add_marketplace_source(
 
 
 async def remove_marketplace_source(name: str, locations: SettingsLocations) -> None:
-    """
-    `removeMarketplaceSource`: the config entry, both cache formats, the settings declarations
-    and enabled plugins in every editable source, then the installed plugins (orphaned paths
-    marked, options and data directories deleted).
-    """
-    # Function-level: cache_utils and installed_plugins_manager import this module.
     from app.utils.plugins.cache_utils import mark_plugin_version_orphaned
     from app.utils.plugins.installed_plugins_manager import (
         remove_all_plugins_for_marketplace,
@@ -1157,13 +1006,7 @@ async def remove_marketplace_source(name: str, locations: SettingsLocations) -> 
     logger.debug("Removed marketplace source: %s", name)
 
 
-# ── reading ───────────────────────────────────────────────────────────────────
-
 async def read_cached_marketplace(install_location: str) -> PluginMarketplace:
-    """
-    `readCachedMarketplace`: `<location>/<PLUGIN_PACKAGE_DIR>/marketplace.json`, else the location
-    itself when it is a file (ENOTDIR) or the nested file is missing (ENOENT).
-    """
     nested = os.path.join(install_location, PLUGIN_PACKAGE_DIR, "marketplace.json")
     try:
         return cast(PluginMarketplace, await parse_file_with_schema(nested, PluginMarketplaceSchema))
@@ -1173,13 +1016,11 @@ async def read_cached_marketplace(install_location: str) -> PluginMarketplace:
 
 
 def _read_raw_known_marketplaces() -> dict[str, Any]:
-    """The config file parsed without the schema (upstream's `jsonParse(content) as ...` on cache-only paths)."""
     data = json.loads(Path(get_known_marketplaces_file()).read_text(encoding="utf-8", errors="replace"))
     return data if isinstance(data, dict) else {}
 
 
 async def get_marketplace_cache_only(name: str) -> PluginMarketplace | None:
-    """`getMarketplaceCacheOnly`: from the cache only, never the network; `None` when missing or broken."""
     try:
         entry = _read_raw_known_marketplaces().get(name)
         if not entry:
@@ -1187,7 +1028,7 @@ async def get_marketplace_cache_only(name: str) -> PluginMarketplace | None:
         return await read_cached_marketplace(entry["installLocation"])
     except FileNotFoundError:
         return None
-    except Exception as exc:  # noqa: BLE001 - a broken cache reads as absent on startup paths
+    except Exception as exc:
         logger.warning("Failed to read cached marketplace %s: %s", name, exc)
         return None
 
@@ -1196,7 +1037,6 @@ _marketplace_cache: dict[str, asyncio.Future[PluginMarketplace]] = {}
 
 
 def clear_marketplaces_cache() -> None:
-    """`clearMarketplacesCache`."""
     _marketplace_cache.clear()
 
 
@@ -1216,7 +1056,7 @@ async def _get_marketplace_uncached(name: str) -> PluginMarketplace:
         )
     try:
         return await read_cached_marketplace(entry["installLocation"])
-    except Exception as exc:  # noqa: BLE001 - a missing or corrupt cache falls back to the source
+    except Exception as exc:
         logger.warning("Cache corrupted or missing for marketplace %s, re-fetching from source: %s", name, exc)
     try:
         loaded = await load_and_cache_marketplace(source)
@@ -1228,15 +1068,10 @@ async def _get_marketplace_uncached(name: str) -> PluginMarketplace:
 
 
 async def get_marketplace(name: str) -> PluginMarketplace:
-    """
-    `getMarketplace` (memoized per name): the disk cache, else a fetch from the source (which
-    updates `lastUpdated`). `refresh_marketplace` / `clear_marketplaces_cache` forget the memo.
-    """
     task = _marketplace_cache.get(name)
     if task is None or (not task.done() and task.get_loop() is not asyncio.get_running_loop()):
         task = asyncio.ensure_future(_get_marketplace_uncached(name))
         _marketplace_cache[name] = task
-    # Shielded: one caller's cancellation must not cancel the load the others share.
     return await asyncio.shield(task)
 
 
@@ -1248,7 +1083,6 @@ def _find_plugin(marketplace: PluginMarketplace, plugin_name: str) -> PluginMark
 
 
 async def get_plugin_by_id_cache_only(plugin_id: str) -> PluginByIdResult | None:
-    """`getPluginByIdCacheOnly`: no network; `None` when anything is missing."""
     parsed = parse_plugin_identifier(plugin_id)
     if not parsed.name or not parsed.marketplace:
         return None
@@ -1263,12 +1097,11 @@ async def get_plugin_by_id_cache_only(plugin_id: str) -> PluginByIdResult | None
         if plugin is None:
             return None
         return PluginByIdResult(entry=plugin, marketplace_install_location=marketplace_config["installLocation"])
-    except Exception:  # noqa: BLE001 - cache-only lookups never raise
+    except Exception:
         return None
 
 
 async def get_plugin_by_id(plugin_id: str) -> PluginByIdResult | None:
-    """`getPluginById`: the cache first, then the source on a miss; `None` when not found."""
     cached = await get_plugin_by_id_cache_only(plugin_id)
     if cached is not None:
         return cached
@@ -1285,18 +1118,12 @@ async def get_plugin_by_id(plugin_id: str) -> PluginByIdResult | None:
         if plugin is None:
             return None
         return PluginByIdResult(entry=plugin, marketplace_install_location=marketplace_config["installLocation"])
-    except Exception as exc:  # noqa: BLE001 - "not found" covers every failure here, as upstream
+    except Exception as exc:
         logger.debug("Could not find plugin %s: %s", plugin_id, exc)
         return None
 
 
-# ── refresh ───────────────────────────────────────────────────────────────────
-
 async def refresh_all_marketplaces() -> None:
-    """
-    `refreshAllMarketplaces`: re-fetch every marketplace except seed-managed and settings-sourced
-    ones; a failure is logged and the rest continue.
-    """
     config: dict[str, Any] = dict(await load_known_marketplaces_config())
     for name, entry in list(config.items()):
         if seed_dir_for(entry["installLocation"]):
@@ -1307,7 +1134,7 @@ async def refresh_all_marketplaces() -> None:
         try:
             loaded = await load_and_cache_marketplace(_source(entry))
             config[name] = {**entry, "lastUpdated": _now_iso(), "installLocation": loaded.cache_path}
-        except Exception as exc:  # noqa: BLE001 - one marketplace's failure must not stop the others
+        except Exception as exc:
             logger.error("Failed to refresh marketplace %s: %s", name, exc)
     await save_known_marketplaces_config(config)
 
@@ -1318,7 +1145,6 @@ async def refresh_marketplace(
     *,
     disable_credential_helper: bool = False,
 ) -> None:
-    """`refreshMarketplace`: an in-place update from the source, then `lastUpdated`."""
     config: dict[str, Any] = dict(await load_known_marketplaces_config())
     entry = config.get(name)
     if not entry:
@@ -1366,7 +1192,7 @@ async def refresh_marketplace(
                             primary, install_location, source.get("ref"), source.get("sparsePaths"), on_progress,
                             disable_credential_helper=disable_credential_helper,
                         )
-                    except Exception:  # noqa: BLE001 - the other protocol is tried before giving up
+                    except Exception:
                         logger.info(
                             "Marketplace refresh failed with %s for %s, falling back to %s",
                             "SSH" if ssh_configured else "HTTPS", repo, "HTTPS" if ssh_configured else "SSH",
@@ -1410,7 +1236,6 @@ async def refresh_marketplace(
 
 
 async def set_marketplace_auto_update(name: str, auto_update: bool, locations: SettingsLocations) -> None:
-    """`setMarketplaceAutoUpdate`: the state entry, and the declaring settings source's intent."""
     config: dict[str, Any] = dict(await load_known_marketplaces_config())
     entry = config.get(name)
     if not entry:

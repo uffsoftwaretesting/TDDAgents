@@ -1,22 +1,3 @@
-"""
-The run's cost and usage totals (Phase 6).
-
-Ported from `reference/claude-code/src/cost-tracker.ts` -> `addToTotalSessionCost`,
-`addToTotalModelUsage`, `formatCost`, `formatTotalCost`, over the counters upstream keeps in
-`bootstrap/state.ts` (`getTotalCostUSD`, `getModelUsage`, `getTotalAPIDuration`,
-`hasUnknownModelCost`).
-
-Upstream's totals are session-global state fed by `claude.ts` after each API response. Here
-a session is a run, so the totals are a `CostTracker` per run, carried on
-`ToolContext.cost_tracker` (a worker inherits it: its API calls count toward the run, as a
-subagent's count toward upstream's session) and fed as a LangChain callback on the model
-call: `on_llm_end` sees the whole response's `usage_metadata`, streamed or not. The framed
-per-block messages the loop receives are not read — framing does not preserve usage.
-
-LangChain's `input_tokens` *includes* cache reads and writes; Anthropic's excludes them.
-`usage_from_langchain` converts to Anthropic's shape, which is the one prices are quoted in.
-"""
-
 from __future__ import annotations
 
 import time
@@ -33,8 +14,6 @@ from app.utils.model_cost import Usage, calculate_usd_cost
 
 @dataclass
 class ModelUsage:
-    """`ModelUsage`: one model's accumulated tokens and cost."""
-
     input_tokens: int = 0
     output_tokens: int = 0
     cache_read_input_tokens: int = 0
@@ -44,7 +23,6 @@ class ModelUsage:
 
 
 def usage_from_langchain(usage: Mapping[str, Any] | None) -> Usage | None:
-    """A LangChain `usage_metadata` in Anthropic's shape: uncached input split from the cache."""
     if not usage:
         return None
     details = usage.get("input_token_details") or {}
@@ -66,8 +44,6 @@ def _response_message(response: LLMResult) -> Any:
 
 
 class CostTracker(BaseCallbackHandler):
-    """One run's totals; `model` names who answered when a response does not say."""
-
     def __init__(self, model: str) -> None:
         self.model = model
         self.total_cost_usd = 0.0
@@ -77,7 +53,6 @@ class CostTracker(BaseCallbackHandler):
         self._started: dict[UUID, float] = {}
 
     def add_to_total_session_cost(self, usage: Usage, model: str) -> float:
-        """`addToTotalSessionCost` + `addToTotalModelUsage`: returns the cost added."""
         cost, known = calculate_usd_cost(model, usage)
         if not known:
             self.has_unknown_model_cost = True
@@ -92,11 +67,9 @@ class CostTracker(BaseCallbackHandler):
         return cost
 
     def model_usage(self) -> dict[str, ModelUsage]:
-        """`getModelUsage`."""
         return dict(self._model_usage)
 
     def total_usage(self) -> dict[str, int]:
-        """The run's tokens summed over every model (`QueryEngine.totalUsage`'s token fields)."""
         entries = self._model_usage.values()
         return {
             "input_tokens": sum(e.input_tokens for e in entries),
@@ -136,12 +109,10 @@ class CostTracker(BaseCallbackHandler):
 
 
 def format_cost(cost: float, max_decimal_places: int = 4) -> str:
-    """`formatCost`: two decimals above half a dollar, four below."""
     return f"${cost:.2f}" if cost > 0.5 else f"${cost:.{max_decimal_places}f}"
 
 
 def format_total_cost(tracker: CostTracker) -> str:
-    """`formatTotalCost`'s cost line, with upstream's unknown-model caveat."""
     caveat = " (costs may be inaccurate due to usage of unknown models)" if tracker.has_unknown_model_cost else ""
     return f"Total cost: {format_cost(tracker.total_cost_usd)}{caveat}"
 

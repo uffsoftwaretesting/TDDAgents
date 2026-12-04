@@ -1,22 +1,3 @@
-"""
-ReadFile: a file's lines, numbered, from a 1-based offset; images, PDFs and notebooks natively.
-
-Ported from `reference/claude-code/src/tools/FileReadTool/FileReadTool.ts` -> `FileReadTool`
-(`validateInput`, `callInner`, `readImageWithTokenBudget`, `createImageResponse`,
-`mapToolResultToToolResultBlockParam`); input contract `FileReadInput` (`sdk-tools.d.ts`).
-
-- **Images** are the tool result's content: an image block (`ToolResult.content_blocks`), plus a
-  meta message with the dimensions when the image was resized. A provider whose tool messages
-  cannot carry images gets the block moved to a meta user message at the request
-  (`move_tool_result_media_to_user`).
-- **PDFs** are a short text result plus a meta user message: the whole document as a `file`
-  block, or with `pages` the range rendered to images by `pdftoppm`.
-- **Notebooks** are their cells as text and image blocks (`utils/notebook.py`).
-
-Binary formats are read from the project's host path (`LocalWorkspace.resolve`), as upstream
-reads its filesystem; a workspace without one (E2B) reads text only.
-"""
-
 from __future__ import annotations
 
 import base64
@@ -82,25 +63,19 @@ from app.workspace.base import workspace_path
 
 PROMPT_PATH = Path(__file__).with_name("prompt.md")
 
-#: `FileReadTool.validateInput`'s refusal of a Read-denied path (errorCode 1).
 READ_DENIED_MESSAGE = "File is in a directory that is denied by your permission settings."
 
-#: `FileReadTool/prompt.ts` -> `MAX_LINES_TO_READ`.
 MAX_LINES_TO_READ = 2000
 
-#: `FileReadTool.ts` -> `IMAGE_EXTENSIONS`.
 IMAGE_EXTENSIONS = frozenset({"png", "jpg", "jpeg", "gif", "webp"})
-#: `limits.ts` -> `DEFAULT_MAX_OUTPUT_TOKENS`: the token budget an image or notebook must fit.
 DEFAULT_MAX_OUTPUT_TOKENS = 25000
-#: `utils/file.ts` -> `MAX_OUTPUT_SIZE`: the largest notebook content read.
 MAX_OUTPUT_SIZE = 256 * 1024
-#: Upstream's `pages` description (`FileReadTool.ts` input schema).
 PAGES_DESCRIPTION = (f'Page range for PDF files (e.g., "1-5", "3", "10-20"). Only applicable to PDF files. '
                      f"Maximum {PDF_MAX_PAGES_PER_READ} pages per request.")
 
 
 class ReadFileError(Exception):
-    """An error `callInner` throws: reported as the call's error result."""
+    ...
 
 
 def _extension(file_path: str) -> str:
@@ -108,7 +83,6 @@ def _extension(file_path: str) -> str:
 
 
 def _host_file(context: ToolContext, file_path: str) -> Path:
-    """The file on the host, for the binary formats (`read_host_path`, else `LocalWorkspace.resolve`)."""
     outside = read_host_path(context, file_path)
     if outside is not None:
         if not outside.is_file():
@@ -124,7 +98,6 @@ def _host_file(context: ToolContext, file_path: str) -> Path:
 
 
 def _trigger_nested_memory(context: ToolContext, file_path: str) -> None:
-    """`nestedMemoryAttachmentTriggers`: a project file's directories may hold nested memory."""
     if read_host_path(context, file_path) is None:
         context.nested_memory_attachment_triggers.add(workspace_path(context.workspace, file_path))
 
@@ -139,7 +112,6 @@ def _image_block(data: str, media_type: str) -> dict[str, Any]:
 
 def read_image_with_token_budget(path: Path, max_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS
                                  ) -> tuple[str, str, int, ImageDimensions | None]:
-    """`readImageWithTokenBudget`: (base64, media type, original size, dimensions)."""
     buffer = path.read_bytes()
     original_size = len(buffer)
     if original_size == 0:
@@ -151,7 +123,7 @@ def read_image_with_token_budget(path: Path, max_tokens: int = DEFAULT_MAX_OUTPU
         data, media, dims = base64.b64encode(resized.buffer).decode("ascii"), resized.media_type, resized.dimensions
     except ImageResizeError:
         raise
-    except Exception:  # noqa: BLE001 - upstream logs and sends the original
+    except Exception:
         data, media, dims = base64.b64encode(buffer).decode("ascii"), detected_format, None
     if math.ceil(len(data) * 0.125) > max_tokens:
         compressed = compress_image_buffer_with_token_limit(buffer, max_tokens, detected)
@@ -239,7 +211,6 @@ def _read_pdf(context: ToolContext, file_path: str, pages: str | None) -> ToolRe
 
 
 def _memory_freshness_prefix(context: ToolContext, file_path: str) -> str:
-    """`memoryFileFreshnessPrefix`: the staleness note when the file is an auto-memory file."""
     from app.memdir.memory_age import memory_freshness_note
     from app.utils.memory_file_detection import auto_memory_target
 
@@ -254,7 +225,6 @@ def _memory_freshness_prefix(context: ToolContext, file_path: str) -> str:
 
 def build_read_file_tool() -> BuiltTool:
     def validate_read(input_args: dict[str, Any], context: ToolContext) -> ValidationResult:
-        # `FileReadTool.validateInput`: a Read-deny match is refused before any I/O.
         cwd = permission_cwd(context)
         target = workspace_absolute_path(str(input_args.get("file_path") or ""), cwd)
         if matching_rule_for_input(target, extract_permission_context(context), "read", "deny", cwd) is not None:
@@ -297,19 +267,19 @@ def build_read_file_tool() -> BuiltTool:
                 return _read_pdf(context, file_path, input_args.get("pages"))
             except FileNotFoundError:
                 return ToolResult(content=f"File does not exist. {FILE_NOT_FOUND_CWD_NOTE}", is_error=True)
-            except Exception as e:  # noqa: BLE001 - deliberate catch-all (upstream's call throws)
+            except Exception as e:
                 return ToolResult(content=f"Error reading file: {e}", is_error=True)
 
         try:
             content = read_text(ws, file_path, context)
-        except Exception as e:  # noqa: BLE001 - deliberate catch-all (fail-closed / upstream catch)
+        except Exception as e:
             return ToolResult(content=f"Error reading file: {e}", is_error=True)
         if content is None:
             return ToolResult(content=f"File does not exist. {FILE_NOT_FOUND_CWD_NOTE}", is_error=True)
         if ext == "ipynb":
             try:
                 return _read_notebook(context, file_path, content)
-            except Exception as e:  # noqa: BLE001 - deliberate catch-all (upstream's call throws)
+            except Exception as e:
                 return ToolResult(content=f"Error reading file: {e}", is_error=True)
 
         all_lines = content.splitlines()
@@ -321,12 +291,10 @@ def build_read_file_tool() -> BuiltTool:
             offset=offset if partial else None,
             limit=limit if partial else None,
         )
-        # `FileReadTool`: the file's directories may hold nested memory to attach next turn.
         _trigger_nested_memory(context, file_path)
         activate_conditional_skills(context, file_path)
 
         if window:
-            # `memoryFileFreshnessPrefix`: a stale auto-memory file is read with its age.
             data = {"type": "text", "file": {"filePath": file_path, "content": "\n".join(window),
                                              "numLines": len(window), "startLine": max(offset, 1),
                                              "totalLines": len(all_lines)}}
@@ -352,11 +320,8 @@ def build_read_file_tool() -> BuiltTool:
         is_search_or_read_command=lambda args: SearchOrRead(is_search=False, is_read=True),
         backfill_observable_input=backfill_path("file_path"),
         name="ReadFile",
-        # `renderPromptTemplate` with the default limits: no max-size line, the default offset line.
         prompt=render_prompt(get_prompt(PROMPT_PATH, "Reads a file."), {"MAX_LINES_TO_READ": MAX_LINES_TO_READ},
                              strip_comments=False),
-        # `FileReadTool.ts`: Infinity, because persisting a read would create a
-        # ReadFile -> file -> ReadFile loop and the tool already bounds its own output.
         max_result_size_chars=math.inf,
         input_schema={
             "type": "object",

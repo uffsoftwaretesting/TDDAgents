@@ -1,14 +1,3 @@
-"""
-Settings validation errors, grouped by file and drawn as a tree of their fields.
-
-Ported from `reference/claude-code/src/components/ValidationErrorsList.tsx` -> `buildNestedTree`,
-`ValidationErrorsList`: the files in alphabetical order (`(file not specified)` for an error without
-one), each file's errors sorted by path and set into a tree by their dotted path (lodash `setWith`: a
-later error at the same path replaces an earlier one; a trailing array index shows the invalid value
-instead), drawn with `treeify` one column in, then each distinct suggestion (and its documentation
-link) under the file. Lines instead of Ink boxes: the REPL prints them.
-"""
-
 from __future__ import annotations
 
 import re
@@ -18,7 +7,6 @@ from typing import Any
 from app.utils.settings.validation import ValidationError
 from app.utils.treeify import treeify
 
-#: What `parseInt(part, 10)` reads a number from (it is not `NaN`): optional blanks and sign, then a digit.
 _PARSES_AS_INT = re.compile(r"\s*[+-]?\d")
 
 
@@ -35,7 +23,6 @@ def _display_value(value: Any) -> str:
 
 
 def _set_with(tree: dict[str, Any], path: str, value: str) -> None:
-    """lodash `setWith(tree, path, value, Object)`: every missing (or non-object) step becomes an object."""
     parts = path.split(".")
     node = tree
     for part in parts[:-1]:
@@ -48,7 +35,6 @@ def _set_with(tree: dict[str, Any], path: str, value: str) -> None:
 
 
 def build_nested_tree(errors: Sequence[ValidationError]) -> dict[str, Any]:
-    """`buildNestedTree`."""
     tree: dict[str, Any] = {}
     for error in errors:
         if not error.path:
@@ -71,7 +57,6 @@ def build_nested_tree(errors: Sequence[ValidationError]) -> dict[str, Any]:
 
 
 def render_validation_errors(errors: Sequence[ValidationError]) -> list[str]:
-    """`ValidationErrorsList`'s lines."""
     by_file: dict[str, list[ValidationError]] = {}
     for error in errors:
         by_file.setdefault(error.file or "(file not specified)", []).append(error)

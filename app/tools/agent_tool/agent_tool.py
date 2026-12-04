@@ -1,39 +1,3 @@
-"""
-The Agent tool (Phase 7): delegation to a worker that runs its own loop.
-
-Ported from `reference/claude-code/src/tools/AgentTool/AgentTool.tsx` -> `AgentTool`
-(`call`, `checkPermissions`, `isReadOnly`, `isConcurrencySafe`,
-`mapToolResultToToolResultBlockParam`) and `agentToolUtils.ts` -> `finalizeAgentTool`,
-`countToolUses`. Teammates, worktree and remote isolation are not ported, so `name`,
-`team_name`, `mode`, `isolation` and `cwd` are absent from the schema — upstream omits them the
-same way when their gates are off.
-
-**Background agents (Phase 8)** follow the async branch of `call`: `run_in_background`, a
-definition's `background: true`, or coordinator mode (`isCoordinator`) start the worker as a
-background task (`tasks/local_agent_task/local_agent_task.py`) and return at once; `TDDAGENTS_DISABLE_BACKGROUND_TASKS`
-(upstream's `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`, read when the tool is built) removes the field
-and runs everything in the foreground. **TDD:** only agents without a `phase` may run in the
-background. An async worker's app-state writes are discarded upstream (`shareSetAppState:
-!isAsync`), so a background tester could never end RED; asking for a phase agent in the
-background is refused before anything runs, and coordinator mode's forced async applies to agents
-without a phase only — forcing it on the TDD agents would make the cycle uncompletable.
-
-Where this diverges, each by decision:
-
-* **`subagent_type` is required.** Upstream defaults an omitted type to `general-purpose`,
-  or to the fork path when forking is enabled; forking is off in a headless session
-  (`isForkSubagentEnabled`) and TDDAgents ships no general-purpose agent.
-* **`model` accepts the Claude aliases and an OpenAI table** (`utils/model/model.py`).
-* **Phase-on-spawn (TDD, `app/tdd/phase_on_spawn.py`).** Before the worker starts, the shared ledger moves to the
-  agent's declared `phase` if `PhaseLedger.transition_to` allows it — GREEN needs a confirmed
-  RED, REFACTOR a completed cycle, and RED restarts the cycle. A refused spawn raises before
-  any worker runs, so the coordinator sees why. The observations themselves stay `RunTests`'
-  alone: this write can only move the phase or erase evidence, never create it.
-
-Errors raise, and `run_tool_use`'s outer handler turns them into the call's
-`<tool_use_error>`, as upstream's `call` throws into its tool framework.
-"""
-
 from __future__ import annotations
 
 import os
@@ -68,10 +32,8 @@ from app.utils.model.model import MODEL_ALIASES, get_agent_model
 from app.utils.task.disk_output import get_task_output_path, init_task_output_as_symlink
 
 AGENT_TOOL_NAME = "Agent"
-#: Upstream's `LEGACY_AGENT_TOOL_NAME`.
 LEGACY_AGENT_TOOL_NAME = "Task"
 
-#: `constants.ts` -> `ONE_SHOT_BUILTIN_AGENT_TYPES`: never continued, so no trailer.
 ONE_SHOT_BUILTIN_AGENT_TYPES = frozenset({"Explore", "Plan"})
 
 NO_OUTPUT_MARKER = "(Subagent completed but returned no output.)"
@@ -95,7 +57,6 @@ AGENT_TOOL_SCHEMA: dict[str, Any] = {
     "additionalProperties": False,
 }
 
-#: The `run_in_background` field upstream adds unless background tasks are disabled.
 RUN_IN_BACKGROUND_FIELD: dict[str, Any] = {
     "type": "boolean",
     "description": "Set to true to run this agent in the background. You will be notified when it completes.",
@@ -108,12 +69,10 @@ BASH_TOOL_NAME = "Bash"
 
 
 def is_background_tasks_disabled() -> bool:
-    """`isBackgroundTasksDisabled`, read from the environment when called."""
     return os.environ.get(DISABLE_BACKGROUND_TASKS_ENV, "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def agent_tool_schema(background_enabled: bool) -> dict[str, Any]:
-    """`inputSchema()`: the base fields, plus `run_in_background` when background tasks are on."""
     if not background_enabled:
         return AGENT_TOOL_SCHEMA
     properties = {**AGENT_TOOL_SCHEMA["properties"], "run_in_background": RUN_IN_BACKGROUND_FIELD}
@@ -121,7 +80,6 @@ def agent_tool_schema(background_enabled: bool) -> dict[str, Any]:
 
 
 def map_async_launched(agent_id: str, output_file: str, can_read_output_file: bool) -> str:
-    """`mapToolResultToToolResultBlockParam` for `async_launched`."""
     prefix = (
         f"Async agent launched successfully.\nagentId: {agent_id} (internal ID - do not mention to user. Use "
         f"SendMessage with to: '{agent_id}' to continue this agent.)\nThe agent is working in the background. "
@@ -143,13 +101,11 @@ def map_async_launched(agent_id: str, output_file: str, can_read_output_file: bo
 
 
 class AbortError(Exception):
-    """`utils/errors.ts` -> `AbortError`: the worker was interrupted mid-run."""
+    ...
 
 
 @dataclass(frozen=True, slots=True)
 class AgentToolResult:
-    """`AgentToolResult`: what `finalizeAgentTool` reports (usage is not carried)."""
-
     agent_id: str
     agent_type: str
     content: tuple[str, ...]
@@ -168,7 +124,6 @@ def _text_blocks(message: AIMessage) -> tuple[str, ...]:
 
 
 def _token_count(message: AIMessage) -> int:
-    """`getTokenCountFromUsage`: LangChain's input count already includes the cache."""
     usage = message.usage_metadata
     return int(usage["input_tokens"]) + int(usage["output_tokens"]) if usage else 0
 
@@ -176,12 +131,10 @@ def _token_count(message: AIMessage) -> int:
 def finalize_agent_tool(
     agent_messages: Sequence[Message], agent_id: str, agent_type: str, start_time: float, *, now: float
 ) -> AgentToolResult:
-    """`finalizeAgentTool`: the last assistant text, or the most recent text before it."""
     assistants = [m for m in agent_messages if isinstance(m, AIMessage)]
     if not assistants:
         raise ValueError("No assistant messages found")
     last = assistants[-1]
-    # The last assistant's text, else the most recent text before it (the walk starts at `last`).
     content = next((blocks for m in reversed(assistants) if (blocks := _text_blocks(m))), ())
     return AgentToolResult(
         agent_id=agent_id,
@@ -194,7 +147,6 @@ def finalize_agent_tool(
 
 
 def map_agent_result(result: AgentToolResult) -> str:
-    """`mapToolResultToToolResultBlockParam` for a completed sync agent, as one text."""
     content = "\n".join(result.content) if result.content else NO_OUTPUT_MARKER
     if result.agent_type in ONE_SHOT_BUILTIN_AGENT_TYPES:
         return content
@@ -206,7 +158,6 @@ def map_agent_result(result: AgentToolResult) -> str:
 
 
 def _select_agent(definitions: Mapping[str, AgentDefinition], context: ToolContext, agent_type: str) -> AgentDefinition:
-    """`call`'s agent selection: deny rules first, then the lookup, with upstream's errors."""
     permission_context = context.get_app_state().tool_permission_context
     all_agents = list(definitions.values())
     agents = filter_denied_agents(all_agents, permission_context, AGENT_TOOL_NAME)
@@ -224,10 +175,6 @@ def _select_agent(definitions: Mapping[str, AgentDefinition], context: ToolConte
 
 
 def agent_system_prompt(agent: AgentDefinition, context: ToolContext) -> str:
-    """
-    `getSystemPrompt()` of a file agent: its body, plus its memory prompt when it has one and auto
-    memory is on (`isAutoMemoryEnabled() && memory`, upstream's gate for every scope).
-    """
     from app.memdir.paths import is_auto_memory_enabled
     from app.utils.memory_file_detection import memory_context
 
@@ -250,12 +197,6 @@ def build_agent_tool(
     is_coordinator: bool = False,
     now: Callable[[], float] = time.time,
 ) -> BuiltTool:
-    """
-    The Agent tool for one run. `worker_tools` is upstream's `assembleToolPool` for workers —
-    the full built-in roster, independent of the caller's own restrictions; `deps` are the
-    loop dependencies each worker's `run_loop` is driven with.
-    """
-
     background_enabled = not is_background_tasks_disabled()
 
     async def call(args: dict[str, Any], context: ToolContext) -> ToolResult:
@@ -308,10 +249,9 @@ def build_agent_tool(
             async for message in worker():
                 messages.append(message)
                 if report is not None and context.tool_use_id:
-                    # `AgentTool.call`'s progress: each worker message, for the caller's display.
                     report(context.tool_use_id, {"type": "agent_progress", "message": message,
                                                  "prompt": str(args["prompt"]), "agentId": agent_id})
-        except Exception as exc:  # noqa: BLE001 - upstream keeps partial progress (`syncAgentError`)
+        except Exception as exc:
             error = exc
         if context.cancel.cancelled:
             raise AbortError()
@@ -331,7 +271,6 @@ def build_agent_tool(
         worker: Callable[[CancelToken | None], AsyncIterator[Message]],
         start: float,
     ) -> ToolResult:
-        """`call`'s `shouldRunAsync` branch: register the task, start the lifecycle, return at once."""
         output_path = get_task_output_path(context, agent_id)
         store = context.transcript_store
         if store is not None:
@@ -363,7 +302,6 @@ def build_agent_tool(
         aliases=(LEGACY_AGENT_TOOL_NAME,),
         is_read_only=lambda args: True,
         is_concurrency_safe=lambda args: True,
-        # `checkPermissions` auto-approves a spawn in the external build: the default allow.
         description=lambda args: str(args.get("description", "")),
         user_facing_name=ui.user_facing_name,
         render_tool_use_message=ui.render_tool_use_message,

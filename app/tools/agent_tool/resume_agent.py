@@ -1,22 +1,3 @@
-"""
-Resuming a worker in the background (Phase 8).
-
-Ported from `reference/claude-code/src/tools/AgentTool/resumeAgent.ts` ->
-`resumeAgentBackground`: reload a worker's sidechain transcript (`getAgentTranscript`), clean
-it with the resume filters (`filterUnresolvedToolUses`, `filterOrphanedThinkingOnlyMessages`,
-`filterWhitespaceOnlyAssistantMessages`), route on its metadata sidecar (`readAgentMetadata`),
-and run it again as a background task with the new prompt appended. `SendMessage` is the
-caller.
-
-**TDD.** A resumed worker always runs async (upstream's `isAsync: true`), so a phase agent is
-refused before anything runs — the same rule as the Agent tool's background path: an async
-worker's state changes are discarded, so its `RunTests` could not move the ledger.
-
-Divergences: no `general-purpose` agent exists here, so a missing or unknown agent type raises
-instead of falling back to it; fork resume, worktrees, content-replacement reconstruction and
-the agent context for analytics are not ported.
-"""
-
 from __future__ import annotations
 
 import time
@@ -50,8 +31,6 @@ from app.utils.task.disk_output import get_task_output_path, init_task_output_as
 
 @dataclass(frozen=True, slots=True)
 class ResumeAgentResult:
-    """`ResumeAgentResult`."""
-
     agent_id: str
     description: str
     output_file: str
@@ -72,7 +51,6 @@ async def resume_agent_background(
     deps: LoopDeps,
     now: Callable[[], float] = time.time,
 ) -> ResumeAgentResult:
-    """`resumeAgentBackground`: start the worker again and return at once."""
     start = now()
     store = context.transcript_store
     if store is None:

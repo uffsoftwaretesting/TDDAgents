@@ -1,10 +1,3 @@
-"""
-Random word slugs for plan file names.
-
-Ported from `reference/claude-code/src/utils/words.ts` -> `ADJECTIVES`, `NOUNS`, `VERBS`,
-`randomInt`, `pickRandom`, `generateWordSlug`. The word lists are upstream's, verbatim.
-"""
-
 from __future__ import annotations
 
 import secrets
@@ -95,17 +88,14 @@ VERBS: tuple[str, ...] = (
 
 
 def random_int(maximum: int) -> int:
-    """`randomInt`: a cryptographically random integer in `[0, maximum)` (4 random bytes, mod)."""
     return int.from_bytes(secrets.token_bytes(4), "big") % maximum
 
 
 def pick_random(words: Sequence[str]) -> str:
-    """`pickRandom`."""
     return words[random_int(len(words))]
 
 
 def generate_word_slug() -> str:
-    """`generateWordSlug`: "adjective-verb-noun", e.g. "gleaming-brewing-phoenix"."""
     return f"{pick_random(ADJECTIVES)}-{pick_random(VERBS)}-{pick_random(NOUNS)}"
 
 

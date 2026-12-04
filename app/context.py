@@ -1,24 +1,3 @@
-"""
-Context assembly: the system prompt, system context and user context for one model call.
-
-Ported from claude-code:
-
-* `src/constants/prompts.ts` -> `getSystemPrompt`: static sections in upstream order
-  (intro, system, doing tasks, actions, using tools, tone), then
-  `SYSTEM_PROMPT_DYNAMIC_BOUNDARY`, then dynamic sections (`env_info_simple` via
-  `computeSimpleEnvInfo`). TDDAgents' own `tdd-contract.md` closes the static block, in
-  the slot upstream gives `getOutputEfficiencySection`.
-* `src/context.ts` -> `getGitStatus`, `getSystemContext`, `getUserContext`.
-* `src/utils/api.ts` -> `appendSystemContext`, `prependUserContext`.
-
-Memory files (`claudeMd`) come from `app/utils/claudemd.py`. Run state that changes
-during a run — the TDD phase ledger and `TODO.md` — is not part of any of these: it reaches
-the model as an attachment (`app/utils/attachments.py`), as upstream's todo state does.
-
-Commands (git, uname) run through the `Workspace` protocol, so the environment described is
-the one the agent's tools act on.
-"""
-
 from __future__ import annotations
 
 import datetime
@@ -42,16 +21,8 @@ from app.utils.claudemd import get_claude_mds, get_memory_files, is_env_truthy
 from app.utils.frontmatter_parser import render_prompt
 from app.utils.messages import Message
 
-#: `context.ts` -> `MAX_STATUS_CHARS`.
 MAX_STATUS_CHARS = 2000
 
-#: `getSystemPrompt` static order; the file for each upstream section, then ours. Since 2026-10-28
-#: every upstream section but the intro is its function's external-build text verbatim, with this
-#: build's tool names (`tests/test_system_prompt_sections.py` compares them with `prompts.ts`):
-#: `getSimpleSystemSection`, `getSimpleDoingTasksSection` (without the `/help` and feedback
-#: bullets: this build has neither), `getActionsSection`, `getUsingYourToolsSection` (TodoWrite as
-#: the task tool, the dedicated search tools present), `getSimpleToneAndStyleSection` and
-#: `getOutputEfficiencySection`. `identity.md` stays TDDAgents' own intro.
 STATIC_SECTION_FILES: tuple[tuple[str, str], ...] = (
     ("intro", "identity.md"),
     ("system", "system.md"),
@@ -82,15 +53,12 @@ def read_system_prompt_file(name: str) -> str:
 
 
 def _run(ws: Any, cmd: str) -> tuple[int, str]:
-    """Run in the workspace; any infrastructure failure reads as a failed command."""
     try:
         res = ws.execute(cmd)
-    except Exception:  # noqa: BLE001 - a workspace failure reads as a failed command
+    except Exception:
         return 1, ""
     return int(res.exit_code), str(res.stdout).strip()
 
-
-# ── environment ──────────────────────────────────────────────────────────────
 
 def is_git_repo(ws: Any) -> bool:
     code, out = _run(ws, "git rev-parse --is-inside-work-tree")
@@ -98,7 +66,6 @@ def is_git_repo(ws: Any) -> bool:
 
 
 def prepend_bullets(items: Sequence[str | Sequence[str]]) -> list[str]:
-    """`prompts.ts` -> `prependBullets`."""
     out: list[str] = []
     for item in items:
         if isinstance(item, str):
@@ -109,7 +76,6 @@ def prepend_bullets(items: Sequence[str | Sequence[str]]) -> list[str]:
 
 
 def compute_simple_env_info(ws: Any, model_id: str) -> str:
-    """`computeSimpleEnvInfo`, without the Claude-Code product lines."""
     cwd = str(getattr(ws, "root", ".")) if ws is not None else "."
     git = is_git_repo(ws) if ws is not None else False
     platform = _run(ws, "uname -s")[1].lower() if ws is not None else ""
@@ -126,11 +92,6 @@ def compute_simple_env_info(ws: Any, model_id: str) -> str:
 
 
 def compute_env_info(ws: Any, model_id: str, additional_working_directories: Sequence[str] = ()) -> str:
-    """
-    `constants/prompts.ts` -> `computeEnvInfo`, the `<env>` block subagents get. No marketing
-    name or knowledge cutoff: upstream knows them only for Claude models, and prints neither
-    for a model it does not know.
-    """
     cwd = str(getattr(ws, "root", ".")) if ws is not None else "."
     git = is_git_repo(ws) if ws is not None else False
     platform = _run(ws, "uname -s")[1].lower() if ws is not None else ""
@@ -150,7 +111,6 @@ def compute_env_info(ws: Any, model_id: str, additional_working_directories: Seq
     )
 
 
-#: `enhanceSystemPromptWithEnvDetails`' notes, verbatim.
 AGENT_NOTES = """Notes:
 - Agent threads always have their cwd reset between bash calls, as a result please only use absolute file paths.
 - In your final response, share file paths (always absolute, never relative) that are relevant to the task. \
@@ -167,55 +127,30 @@ def enhance_system_prompt_with_env_details(
     additional_working_directories: Sequence[str] = (),
     workspace: Any = None,
 ) -> tuple[str, ...]:
-    """
-    `constants/prompts.ts` -> `enhanceSystemPromptWithEnvDetails`: the agent's prompt, the
-    notes, then the env block. The skill-discovery guidance is not ported (its tool is
-    behind `EXPERIMENTAL_SKILL_SEARCH`, off in the external build).
-    """
     return (*prompt_sections, AGENT_NOTES, compute_env_info(workspace, model, additional_working_directories))
 
 
 def tdd_contract_section() -> str:
-    """`tdd-contract.md` rendered, as the static block carries it: what a custom prompt keeps."""
     return _file_section("tdd-contract.md")()
 
 
 def _file_section(filename: str) -> Callable[[], str]:
-    """A static section's text, with the TDD values it names filled in (Phase 12)."""
     return lambda: render_prompt(read_system_prompt_file(filename), TDD_PROMPT_VARS, strip_comments=False)
 
 
 def get_mcp_instructions_section(mcp_clients: Sequence[Any]) -> str | None:
-    """
-    The `mcp_instructions` section's compute: `None` while the delta attachment announces the
-    instructions instead. The gate is read inside the compute, as upstream reads it, so a
-    mid-run flip never serves a stale value.
-    """
     from app.services.mcp.client import get_mcp_instructions
     from app.utils.attachments import is_mcp_instructions_delta_enabled
 
     return None if is_mcp_instructions_delta_enabled() else get_mcp_instructions(mcp_clients)
 
 
-#: `exploreAgent.ts` -> `EXPLORE_AGENT_MIN_QUERIES`.
 EXPLORE_AGENT_MIN_QUERIES = 3
-#: `tools/AgentTool/constants.ts` -> `VERIFICATION_AGENT_TYPE`; `exploreAgent.ts` -> `EXPLORE_AGENT.agentType`.
 VERIFICATION_AGENT_TYPE = "verification"
 EXPLORE_AGENT_TYPE = "Explore"
 
 
 def get_session_specific_guidance_section(enabled_tools: frozenset[str], has_skills: bool) -> str | None:
-    """
-    `getSessionSpecificGuidanceSection` (`constants/prompts.ts`), with this build's tool names.
-
-    * The `! <command>` item is left out: this REPL has no `!` prefix.
-    * The Agent item is `getAgentToolSection`'s non-fork text (forking is off), and the Explore
-      items follow `areExplorePlanAgentsEnabled` (true in the external build).
-    * There is no `DiscoverSkills` tool.
-    * **The verification contract follows the verifier's gate** (`is_verification_agent_enabled`,
-      user decision 2026-10-28): upstream gates it on `VERIFICATION_AGENT` and GrowthBook's
-      `tengu_hive_evidence`, false outside Anthropic, so it is off by default, as in public Claude Code.
-    """
     has_agent = "Agent" in enabled_tools
     search_tools = "the Glob or Grep"
     items: list[str] = []
@@ -263,10 +198,6 @@ def get_session_specific_guidance_section(enabled_tools: frozenset[str], has_ski
 
 
 def get_memory_section(ws: Any) -> str | None:
-    """
-    `systemPromptSection('memory', loadMemoryPrompt)`: the auto-memory instructions for this
-    project, when auto memory is on (opt-in, Part I5).
-    """
     from app.bootstrap.state import get_original_cwd
     from app.memdir.memdir import load_memory_prompt
     from app.utils.session_storage_portable import get_project_dir
@@ -284,11 +215,6 @@ def get_system_prompt(
     enabled_tools: frozenset[str] = frozenset(),
     has_skills: bool = False,
 ) -> list[SystemPromptSection]:
-    """
-    `getSystemPrompt`: static (cacheable) sections, the boundary, then dynamic sections —
-    `session_guidance` (the tools the run starts with), `memory` (auto memory, when on),
-    `env_info_simple`, then upstream's uncached `mcp_instructions` (servers can connect between turns).
-    """
     static = [systemPromptSection(name, _file_section(filename)) for name, filename in STATIC_SECTION_FILES]
     dynamic = [
         systemPromptSection("session_guidance",
@@ -304,10 +230,7 @@ def get_system_prompt(
     return [*static, SYSTEM_PROMPT_DYNAMIC_BOUNDARY, *dynamic]
 
 
-# ── system and user context ──────────────────────────────────────────────────
-
 def get_default_branch(ws: Any) -> str:
-    """`gitFilesystem.ts` -> `computeDefaultBranch`: origin/HEAD, else origin/main|master, else main."""
     code, out = _run(ws, "git symbolic-ref --quiet --short refs/remotes/origin/HEAD")
     if code == 0 and out.startswith("origin/"):
         return out[len("origin/"):]
@@ -318,13 +241,11 @@ def get_default_branch(ws: Any) -> str:
 
 
 def get_branch(ws: Any) -> str:
-    """`gitFilesystem.ts` -> `computeBranch`: the HEAD symref's branch, or 'HEAD' when detached."""
     code, out = _run(ws, "git symbolic-ref --quiet --short HEAD")
     return out if code == 0 and out else "HEAD"
 
 
 def get_git_status(ws: Any) -> str | None:
-    """`context.ts` -> `getGitStatus`."""
     if ws is None or not is_git_repo(ws):
         return None
     branch = get_branch(ws)
@@ -350,7 +271,6 @@ def get_git_status(ws: Any) -> str | None:
 
 
 def get_system_context(ws: Any) -> dict[str, str]:
-    """`getSystemContext`: git status when the workspace is a repository."""
     git_status = get_git_status(ws)
     return {"gitStatus": git_status} if git_status else {}
 
@@ -362,7 +282,6 @@ def get_user_context(
     env: Mapping[str, str] | None = None,
     home: str | None = None,
 ) -> dict[str, str]:
-    """`getUserContext`: rendered memory files, then today's date."""
     environ = env if env is not None else os.environ
     claude_md = ""
     if not is_env_truthy(environ.get("TDDAGENTS_DISABLE_MEMORY_FILES")):
@@ -375,13 +294,11 @@ def get_user_context(
 
 
 def append_system_context(system_prompt: Sequence[str], context: Mapping[str, str]) -> list[str]:
-    """`api.ts` -> `appendSystemContext`."""
     tail = "\n".join(f"{key}: {value}" for key, value in context.items())
     return [s for s in (*system_prompt, tail) if s]
 
 
 def prepend_user_context(messages: Sequence[Message], context: Mapping[str, str]) -> list[Message]:
-    """`api.ts` -> `prependUserContext`: one meta user message wrapping the context."""
     if not context:
         return list(messages)
     body = "\n".join(f"# {key}\n{value}" for key, value in context.items())
@@ -392,16 +309,8 @@ def prepend_user_context(messages: Sequence[Message], context: Mapping[str, str]
     return [HumanMessage(content=content, additional_kwargs={"is_meta": True}), *messages]
 
 
-# ── per-run memoization ──────────────────────────────────────────────────────
-
 @dataclass
 class SessionContext:
-    """
-    What upstream memoizes for a session: `getUserContext`, `getSystemContext`, and the
-    resolved system prompt sections. Computed once per run so the request prefix is stable;
-    `reset_session_context` is the clear upstream performs after compaction.
-    """
-
     user_context: dict[str, str]
     system_context: dict[str, str]
     section_cache: PromptSectionCache = field(default_factory=PromptSectionCache)
@@ -419,7 +328,6 @@ def get_session_context(run_id: str, ws: Any) -> SessionContext:
 
 
 def reset_session_context(run_id: str | None = None) -> None:
-    """Forget one run's memoized context, or every run's when `run_id` is None."""
     if run_id is None:
         _SESSIONS.clear()
     else:

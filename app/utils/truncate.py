@@ -1,10 +1,3 @@
-"""
-Width-aware truncation and wrapping, in terminal columns, on grapheme boundaries.
-
-Ported from `reference/claude-code/src/utils/truncate.ts` -> `truncatePathMiddle`,
-`truncateToWidth`, `truncateStartToWidth`, `truncateToWidthNoEllipsis`, `truncate`, `wrapText`.
-"""
-
 from __future__ import annotations
 
 from app.ink.string_width import string_width
@@ -14,7 +7,6 @@ ELLIPSIS = "…"
 
 
 def truncate_to_width(text: str, max_width: int) -> str:
-    """`truncateToWidth`: the head that fits, then `…`."""
     if string_width(text) <= max_width:
         return text
     if max_width <= 1:
@@ -30,7 +22,6 @@ def truncate_to_width(text: str, max_width: int) -> str:
 
 
 def truncate_start_to_width(text: str, max_width: int) -> str:
-    """`truncateStartToWidth`: `…`, then the tail that fits."""
     if string_width(text) <= max_width:
         return text
     if max_width <= 1:
@@ -47,7 +38,6 @@ def truncate_start_to_width(text: str, max_width: int) -> str:
 
 
 def truncate_to_width_no_ellipsis(text: str, max_width: int) -> str:
-    """`truncateToWidthNoEllipsis`: the head that fits, nothing appended."""
     if string_width(text) <= max_width:
         return text
     if max_width <= 0:
@@ -63,7 +53,6 @@ def truncate_to_width_no_ellipsis(text: str, max_width: int) -> str:
 
 
 def truncate_path_middle(path: str, max_length: int) -> str:
-    """`truncatePathMiddle`: keep the file name, cut the directory in the middle."""
     if string_width(path) <= max_length:
         return path
     if max_length <= 0:
@@ -81,7 +70,6 @@ def truncate_path_middle(path: str, max_length: int) -> str:
 
 
 def truncate(text: str, max_width: int, single_line: bool = False) -> str:
-    """`truncate`: to `max_width` columns; with `single_line`, also at the first newline."""
     result = text
     if single_line:
         newline = text.find("\n")
@@ -96,7 +84,6 @@ def truncate(text: str, max_width: int, single_line: bool = False) -> str:
 
 
 def wrap_text(text: str, width: int) -> list[str]:
-    """`wrapText`: lines of at most `width` columns, broken between graphemes."""
     lines: list[str] = []
     current, current_width = "", 0
     for segment in graphemes(text):

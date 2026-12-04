@@ -1,15 +1,3 @@
-"""
-Plugin settings (`enabledPlugins`, `extraKnownMarketplaces`) from `--add-dir` directories.
-
-Ported from `reference/claude-code/src/utils/plugins/addDirPluginSettings.ts` -> `SETTINGS_FILES`,
-`getAddDirEnabledPlugins`, `getAddDirExtraMarketplaces`.
-
-These have the lowest priority: callers spread the standard settings on top. Within a directory
-`settings.local.json` wins over `settings.json`; across directories the later one wins. The
-directories are `locations.additional_directories` (upstream's `getAdditionalDirectoriesForClaudeMd`),
-each read under `.tddagents/` (upstream's `.claude/`).
-"""
-
 from __future__ import annotations
 
 import os
@@ -23,7 +11,6 @@ from app.utils.settings.settings import (
     parse_settings_file,
 )
 
-#: `SETTINGS_FILES`, in application order.
 SETTINGS_FILES: tuple[str, ...] = (SETTINGS_FILENAME, LOCAL_SETTINGS_FILENAME)
 
 
@@ -42,12 +29,10 @@ def _merged_key(locations: SettingsLocations, key: str) -> dict[str, Any]:
 
 
 def get_add_dir_enabled_plugins(locations: SettingsLocations) -> dict[str, Any]:
-    """`getAddDirEnabledPlugins`."""
     return _merged_key(locations, "enabledPlugins")
 
 
 def get_add_dir_extra_marketplaces(locations: SettingsLocations) -> dict[str, Any]:
-    """`getAddDirExtraMarketplaces`."""
     return _merged_key(locations, "extraKnownMarketplaces")
 
 

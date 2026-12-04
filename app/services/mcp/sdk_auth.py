@@ -1,45 +1,3 @@
-"""
-The MCP SDK's client-side OAuth driver, as `auth.ts` and the transports call it.
-
-Ported from the TypeScript MCP SDK (`@modelcontextprotocol/sdk`, read at 1.32.2), which
-claude-code imports and which the source snapshot does not contain:
-
-* `client/auth.js` -> `UnauthorizedError`, `auth` / `authInternal`, `selectClientAuthMethod`,
-  `applyClientAuthentication`, `parseErrorResponse`, `isHttpsUrl`, `selectResourceURL`,
-  `extractWWWAuthenticateParams` (and `extractFieldFromWwwAuth`),
-  `discoverOAuthProtectedResourceMetadata`, `discoverMetadataWithFallback`,
-  `buildWellKnownPath`, `fetchWithCorsRetry`, `buildDiscoveryUrls`,
-  `discoverAuthorizationServerMetadata`, `discoverOAuthServerInfo`, `startAuthorization`,
-  `prepareAuthorizationCodeRequest`, `executeTokenRequest`, `refreshAuthorization`,
-  `fetchToken`, `registerClient`;
-* `server/auth/errors.js` -> `OAuthError`, its subclasses and `OAUTH_ERRORS`;
-* `shared/auth.js` -> the zod schemas `auth.ts` relies on (`OAuthMetadataSchema`,
-  `OpenIdProviderDiscoveryMetadataSchema`, `OAuthProtectedResourceMetadataSchema`,
-  `OAuthTokensSchema`, `OAuthErrorResponseSchema`, `OAuthClientInformationFullSchema`), as
-  validating functions over plain dicts (`looseObject` keeps unknown keys, `strip` drops them);
-* `shared/auth-utils.js` -> `resourceUrlFromServerUrl`, `checkResourceAllowed`.
-
-Why a port instead of the Python SDK's `mcp.client.auth.OAuthClientProvider`: upstream's
-`ClaudeAuthProvider` is an implementation of the TypeScript `OAuthClientProvider` interface,
-driven by this `auth()`: it is asked for tokens on every request (and refreshes them itself,
-under a cross-process lock), persists the discovery state, invalidates credentials by scope,
-answers `REDIRECT` without blocking (the transport then fails with `UnauthorizedError` and the
-server becomes `needs-auth`), and `performMCPOAuthFlow` calls `auth()` twice around its own
-callback server. The Python provider owns its tokens in memory, has none of those hooks and
-blocks inside the request on its callback handler. The Python SDK's types and helpers are not
-reused for the same reason: their URL normalisation (pydantic `AnyHttpUrl`) differs from the
-WHATWG URLs the upstream strings were produced by.
-
-Not ported: the SEP-2352 issuer stamps (`issuer` on stored values, `discardIfIssuerMismatch`,
-`boundElsewhereError`; newer than the claude-code release this repository follows), and the
-provider hooks `ClaudeAuthProvider` does not implement (`validateResourceURL`,
-`addClientAuthentication`, `prepareTokenRequest`).
-
-HTTP goes through a `FetchLike`: `(url, *, method, headers, content) -> httpx2.Response`, the
-seam the callers wrap (timeouts, error-body normalisation, step-up detection) and the tests
-replace. A transport-level failure is Node's `TypeError: fetch failed`; a timeout is not.
-"""
-
 from __future__ import annotations
 
 import base64
@@ -63,19 +21,12 @@ AUTHORIZATION_CODE_RESPONSE_TYPE = "code"
 AUTHORIZATION_CODE_CHALLENGE_METHOD = "S256"
 
 
-# ── errors (server/auth/errors.js) ────────────────────────────────────────────
-
-
 class UnauthorizedError(Exception):
-    """`UnauthorizedError`."""
-
     def __init__(self, message: str | None = None) -> None:
         super().__init__(message or "Unauthorized")
 
 
 class OAuthError(Exception):
-    """`OAuthError`: an RFC 6749 error with its `error_code`."""
-
     error_code = "unknown_error"
 
     def __init__(self, message: str = "", error_uri: str | None = None) -> None:
@@ -84,7 +35,7 @@ class OAuthError(Exception):
 
 
 def _oauth_error(name: str, code: str) -> type[OAuthError]:
-    return type(name, (OAuthError,), {"error_code": code, "__doc__": f"`{name}` (`{code}`)."})
+    return type(name, (OAuthError,), {"error_code": code})
 
 
 InvalidRequestError = _oauth_error("InvalidRequestError", "invalid_request")
@@ -105,7 +56,6 @@ InvalidClientMetadataError = _oauth_error("InvalidClientMetadataError", "invalid
 InsufficientScopeError = _oauth_error("InsufficientScopeError", "insufficient_scope")
 InvalidTargetError = _oauth_error("InvalidTargetError", "invalid_target")
 
-#: `OAUTH_ERRORS`.
 OAUTH_ERRORS: dict[str, type[OAuthError]] = {
     cls.error_code: cls
     for cls in (
@@ -119,14 +69,10 @@ OAUTH_ERRORS: dict[str, type[OAuthError]] = {
 
 
 class SchemaError(ValueError):
-    """A zod `parse` failure."""
-
-
-# ── URLs (WHATWG `URL` where the upstream strings depend on it) ───────────────
+    ...
 
 
 def url_pathname(url: str) -> str:
-    """`new URL(url).pathname`: `/` for a bare origin."""
     return urlsplit(url).path or "/"
 
 
@@ -136,13 +82,11 @@ def url_origin(url: str) -> str:
 
 
 def url_href(url: str) -> str:
-    """`new URL(url).href` for an http(s) URL: a bare origin gains its `/`."""
     parts = urlsplit(url)
     return urlunsplit(parts._replace(path=parts.path or "/"))
 
 
 def is_url(value: Any) -> bool:
-    """`z.string().url()` / `URL.canParse` for absolute URLs."""
     if not isinstance(value, str):
         return False
     try:
@@ -153,17 +97,14 @@ def is_url(value: Any) -> bool:
 
 
 def is_safe_url(value: Any) -> bool:
-    """`SafeUrlSchema`: a URL that is not `javascript:`, `data:` or `vbscript:`."""
     return is_url(value) and urlsplit(value).scheme.lower() not in ("javascript", "data", "vbscript")
 
 
 def resource_url_from_server_url(url: str) -> str:
-    """`resourceUrlFromServerUrl`: the URL without its fragment."""
     return url_href(urlunsplit(urlsplit(url)._replace(fragment="")))
 
 
 def check_resource_allowed(requested_resource: str, configured_resource: str) -> bool:
-    """`checkResourceAllowed`: same origin, and the requested path under the configured one."""
     if url_origin(requested_resource).lower() != url_origin(configured_resource).lower():
         return False
     requested = url_pathname(requested_resource)
@@ -176,7 +117,6 @@ def check_resource_allowed(requested_resource: str, configured_resource: str) ->
 
 
 def is_https_url(value: str | None) -> bool:
-    """`isHttpsUrl` (SEP-991): https with a non-root path."""
     if not value:
         return False
     try:
@@ -187,16 +127,12 @@ def is_https_url(value: str | None) -> bool:
 
 
 def _set_query_param(url: str, name: str, value: str, *, append: bool = False) -> str:
-    """`url.searchParams.set` / `append`."""
     parts = urlsplit(url)
     pairs = parse_qsl(parts.query, keep_blank_values=True)
     if not append:
         pairs = [(k, v) for k, v in pairs if k != name]
     pairs.append((name, value))
     return urlunsplit(parts._replace(query=urlencode(pairs)))
-
-
-# ── schemas (shared/auth.js) ──────────────────────────────────────────────────
 
 
 def _require(data: Mapping[str, Any], key: str, check: Any, *, optional: bool = False) -> None:
@@ -227,7 +163,6 @@ def _object(data: Any) -> dict[str, Any]:
 
 
 def parse_oauth_metadata(data: Any) -> dict[str, Any]:
-    """`OAuthMetadataSchema.parse` (a loose object)."""
     obj = _object(data)
     _require(obj, "issuer", _str)
     _require(obj, "authorization_endpoint", is_safe_url)
@@ -244,7 +179,6 @@ def parse_oauth_metadata(data: Any) -> dict[str, Any]:
 
 
 def parse_openid_provider_discovery_metadata(data: Any) -> dict[str, Any]:
-    """`OpenIdProviderDiscoveryMetadataSchema.parse` (unknown keys stripped)."""
     obj = _object(data)
     _require(obj, "issuer", _str)
     _require(obj, "authorization_endpoint", is_safe_url)
@@ -280,7 +214,6 @@ _OPENID_KEYS = frozenset({
 
 
 def parse_protected_resource_metadata(data: Any) -> dict[str, Any]:
-    """`OAuthProtectedResourceMetadataSchema.parse` (a loose object)."""
     obj = _object(data)
     _require(obj, "resource", is_url)
     _require(obj, "authorization_servers",
@@ -290,7 +223,6 @@ def parse_protected_resource_metadata(data: Any) -> dict[str, Any]:
 
 
 def _coerce_number(value: Any) -> float:
-    """`z.coerce.number()`."""
     if isinstance(value, bool):
         return float(value)
     if isinstance(value, (int, float)):
@@ -305,7 +237,6 @@ _TOKEN_KEYS = ("access_token", "id_token", "token_type", "expires_in", "scope", 
 
 
 def parse_oauth_tokens(data: Any) -> dict[str, Any]:
-    """`OAuthTokensSchema.parse` (unknown keys stripped; `expires_in` coerced)."""
     obj = _object(data)
     _require(obj, "access_token", _str)
     _require(obj, "token_type", _str)
@@ -318,7 +249,6 @@ def parse_oauth_tokens(data: Any) -> dict[str, Any]:
 
 
 def is_oauth_tokens(data: Any) -> bool:
-    """`OAuthTokensSchema.safeParse(...).success`."""
     try:
         parse_oauth_tokens(data)
     except SchemaError:
@@ -327,7 +257,6 @@ def is_oauth_tokens(data: Any) -> bool:
 
 
 def parse_oauth_error_response(data: Any) -> dict[str, Any]:
-    """`OAuthErrorResponseSchema.parse`."""
     obj = _object(data)
     _require(obj, "error", _str)
     _require(obj, "error_description", _str, optional=True)
@@ -344,7 +273,6 @@ _CLIENT_INFORMATION_FULL_KEYS = (
 
 
 def parse_client_information_full(data: Any) -> dict[str, Any]:
-    """`OAuthClientInformationFullSchema.parse` (unknown keys stripped)."""
     obj = _object(data)
     _require(obj, "client_id", _str)
     _require(obj, "redirect_uris", lambda v: isinstance(v, list) and all(is_safe_url(s) for s in v))
@@ -354,12 +282,7 @@ def parse_client_information_full(data: Any) -> dict[str, Any]:
     return {k: obj[k] for k in _CLIENT_INFORMATION_FULL_KEYS if k in obj}
 
 
-# ── the provider interface and the fetch seam ─────────────────────────────────
-
-
 class FetchLike(Protocol):
-    """`FetchLike`: one HTTP exchange, its body already read."""
-
     def __call__(
         self,
         url: str,
@@ -377,14 +300,11 @@ async def default_fetch(
     headers: Mapping[str, str] | None = None,
     content: bytes | None = None,
 ) -> httpx2.Response:
-    """`fetchWithinOrigin(fetch)`: a redirect is followed only within the request's origin."""
     async with httpx2.AsyncClient() as client:
         return await request_within_origin(client, method, url, headers=dict(headers or {}), content=content)
 
 
 class OAuthClientProvider(Protocol):
-    """`OAuthClientProvider`: the members `auth()` uses and `ClaudeAuthProvider` implements."""
-
     @property
     def redirect_url(self) -> str | None: ...
 
@@ -417,11 +337,7 @@ class OAuthClientProvider(Protocol):
     async def discovery_state(self) -> dict[str, Any] | None: ...
 
 
-# ── errors from responses ─────────────────────────────────────────────────────
-
-
 async def parse_error_response(response: httpx2.Response | str) -> OAuthError:
-    """`parseErrorResponse`: the matching `OAuthError` subclass, else a `ServerError`."""
     status = response.status_code if isinstance(response, httpx2.Response) else None
     body = response.text if isinstance(response, httpx2.Response) else response
     try:
@@ -434,7 +350,6 @@ async def parse_error_response(response: httpx2.Response | str) -> OAuthError:
 
 
 def extract_field_from_www_auth(response: httpx2.Response, field_name: str) -> str | None:
-    """`extractFieldFromWwwAuth`: `field="value"` or `field=value`."""
     header = response.headers.get("WWW-Authenticate")
     if not header:
         return None
@@ -446,15 +361,12 @@ def extract_field_from_www_auth(response: httpx2.Response, field_name: str) -> s
 
 @dataclass(frozen=True)
 class WWWAuthenticateParams:
-    """`extractWWWAuthenticateParams`'s result."""
-
     resource_metadata_url: str | None = None
     scope: str | None = None
     error: str | None = None
 
 
 def extract_www_authenticate_params(response: httpx2.Response) -> WWWAuthenticateParams:
-    """`extractWWWAuthenticateParams`: only for a `Bearer <params>` challenge."""
     header = response.headers.get("WWW-Authenticate")
     if not header:
         return WWWAuthenticateParams()
@@ -469,13 +381,9 @@ def extract_www_authenticate_params(response: httpx2.Response) -> WWWAuthenticat
     )
 
 
-# ── discovery ─────────────────────────────────────────────────────────────────
-
-
 async def fetch_with_cors_retry(
     url: str, headers: Mapping[str, str] | None, fetch_fn: FetchLike
 ) -> httpx2.Response | None:
-    """`fetchWithCorsRetry`: a network failure retries once without headers, then answers `None`."""
     try:
         return await fetch_fn(url, headers=headers)
     except httpx2.TimeoutException:
@@ -487,13 +395,11 @@ async def fetch_with_cors_retry(
 
 
 def build_well_known_path(prefix: str, pathname: str = "", *, prepend_pathname: bool = False) -> str:
-    """`buildWellKnownPath`."""
     pathname = pathname.removesuffix("/")
     return f"{pathname}/.well-known/{prefix}" if prepend_pathname else f"/.well-known/{prefix}{pathname}"
 
 
 def _should_attempt_fallback(response: httpx2.Response | None, pathname: str) -> bool:
-    """`shouldAttemptFallback`."""
     return response is None or (not response.is_success and response.status_code < 500 and pathname != "/")
 
 
@@ -506,7 +412,6 @@ async def discover_metadata_with_fallback(
     metadata_url: str | None = None,
     metadata_server_url: str | None = None,
 ) -> httpx2.Response | None:
-    """`discoverMetadataWithFallback`: path-aware first, then the root well-known URL."""
     issuer = urlsplit(server_url)
     pathname = issuer.path or "/"
     headers = {"MCP-Protocol-Version": protocol_version or LATEST_PROTOCOL_VERSION}
@@ -533,7 +438,6 @@ def _json(response: httpx2.Response) -> Any:
 async def discover_oauth_protected_resource_metadata(
     server_url: str, *, resource_metadata_url: str | None = None, fetch_fn: FetchLike = default_fetch
 ) -> dict[str, Any]:
-    """`discoverOAuthProtectedResourceMetadata` (RFC 9728)."""
     response = await discover_metadata_with_fallback(
         server_url, "oauth-protected-resource", fetch_fn, metadata_url=resource_metadata_url
     )
@@ -545,7 +449,6 @@ async def discover_oauth_protected_resource_metadata(
 
 
 def build_discovery_urls(authorization_server_url: str) -> list[tuple[str, Literal["oauth", "oidc"]]]:
-    """`buildDiscoveryUrls`: RFC 8414 first, then OpenID Connect Discovery."""
     origin = url_origin(authorization_server_url)
     pathname = url_pathname(authorization_server_url)
     if pathname == "/":
@@ -564,7 +467,6 @@ def build_discovery_urls(authorization_server_url: str) -> list[tuple[str, Liter
 async def discover_authorization_server_metadata(
     authorization_server_url: str, *, fetch_fn: FetchLike = default_fetch, protocol_version: str | None = None
 ) -> dict[str, Any] | None:
-    """`discoverAuthorizationServerMetadata`: the first 2xx answer; a 4xx tries the next URL."""
     headers = {"MCP-Protocol-Version": protocol_version or LATEST_PROTOCOL_VERSION, "Accept": "application/json"}
     for endpoint_url, kind in build_discovery_urls(authorization_server_url):
         response = await fetch_with_cors_retry(endpoint_url, headers, fetch_fn)
@@ -583,8 +485,6 @@ async def discover_authorization_server_metadata(
 
 @dataclass(frozen=True)
 class OAuthServerInfo:
-    """`discoverOAuthServerInfo`'s result."""
-
     authorization_server_url: str
     authorization_server_metadata: dict[str, Any] | None
     resource_metadata: dict[str, Any] | None
@@ -593,7 +493,6 @@ class OAuthServerInfo:
 async def discover_oauth_server_info(
     server_url: str, *, resource_metadata_url: str | None = None, fetch_fn: FetchLike = default_fetch
 ) -> OAuthServerInfo:
-    """`discoverOAuthServerInfo`: RFC 9728 to find the AS, falling back to the server's origin."""
     resource_metadata: dict[str, Any] | None = None
     authorization_server_url: str | None = None
     try:
@@ -611,11 +510,7 @@ async def discover_oauth_server_info(
     return OAuthServerInfo(authorization_server_url, metadata, resource_metadata)
 
 
-# ── authorization, token and registration requests ────────────────────────────
-
-
 def pkce_challenge() -> tuple[str, str]:
-    """`pkce-challenge`: a 43-char verifier from the unreserved set, and its S256 challenge."""
     alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
     verifier = "".join(secrets.choice(alphabet) for _ in range(43))
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
@@ -624,8 +519,6 @@ def pkce_challenge() -> tuple[str, str]:
 
 @dataclass(frozen=True)
 class AuthorizationStart:
-    """`startAuthorization`'s `{ authorizationUrl, codeVerifier }`."""
-
     authorization_url: str
     code_verifier: str
 
@@ -640,7 +533,6 @@ async def start_authorization(
     state: str | None = None,
     resource: str | None = None,
 ) -> AuthorizationStart:
-    """`startAuthorization`: the PKCE challenge and the authorization URL."""
     if metadata:
         authorization_url = str(metadata["authorization_endpoint"])
         if AUTHORIZATION_CODE_RESPONSE_TYPE not in metadata.get("response_types_supported", []):
@@ -674,7 +566,6 @@ async def start_authorization(
 
 
 def select_client_auth_method(client_information: Mapping[str, Any], supported_methods: list[str]) -> str:
-    """`selectClientAuthMethod`."""
     has_secret = client_information.get("client_secret") is not None
     registered = client_information.get("token_endpoint_auth_method")
     if registered in ("client_secret_basic", "client_secret_post", "none") and (
@@ -695,7 +586,6 @@ def select_client_auth_method(client_information: Mapping[str, Any], supported_m
 def apply_client_authentication(
     method: str, client_information: Mapping[str, Any], headers: dict[str, str], params: dict[str, str]
 ) -> None:
-    """`applyClientAuthentication` (`applyBasicAuth` / `applyPostAuth` / `applyPublicAuth`)."""
     client_id = str(client_information["client_id"])
     client_secret = client_information.get("client_secret")
     if method == "client_secret_basic":
@@ -722,7 +612,6 @@ async def execute_token_request(
     resource: str | None,
     fetch_fn: FetchLike,
 ) -> dict[str, Any]:
-    """`executeTokenRequest`: POST the grant; a non-2xx answer raises the parsed `OAuthError`."""
     token_url = str(metadata["token_endpoint"]) if metadata and metadata.get("token_endpoint") else urljoin(
         authorization_server_url, "/token")
     headers = {"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"}
@@ -742,7 +631,6 @@ async def execute_token_request(
 def prepare_authorization_code_request(
     authorization_code: str, code_verifier: str, redirect_uri: str
 ) -> dict[str, str]:
-    """`prepareAuthorizationCodeRequest`."""
     return {
         "grant_type": "authorization_code",
         "code": authorization_code,
@@ -760,7 +648,6 @@ async def refresh_authorization(
     resource: str | None = None,
     fetch_fn: FetchLike = default_fetch,
 ) -> dict[str, Any]:
-    """`refreshAuthorization`: the original refresh token is kept when none is returned."""
     tokens = await execute_token_request(
         authorization_server_url,
         metadata=metadata,
@@ -781,7 +668,6 @@ async def fetch_token(
     authorization_code: str | None,
     fetch_fn: FetchLike,
 ) -> dict[str, Any]:
-    """`fetchToken` for the authorization-code grant (the provider has no `prepareTokenRequest`)."""
     client_information = await provider.client_information()
     if not authorization_code:
         raise ValueError("Either provider.prepareTokenRequest() or authorizationCode is required")
@@ -807,7 +693,6 @@ async def register_client(
     scope: str | None = None,
     fetch_fn: FetchLike = default_fetch,
 ) -> dict[str, Any]:
-    """`registerClient` (RFC 7591); `scope` overrides the metadata's (SEP-835)."""
     if metadata:
         if not metadata.get("registration_endpoint"):
             raise ValueError("Incompatible auth server: does not support dynamic client registration")
@@ -823,7 +708,6 @@ async def register_client(
 
 
 async def select_resource_url(server_url: str, resource_metadata: Mapping[str, Any] | None) -> str | None:
-    """`selectResourceURL` (no `validateResourceURL` hook): the PRM `resource`, checked."""
     default_resource = resource_url_from_server_url(server_url)
     if not resource_metadata:
         return None
@@ -831,9 +715,6 @@ async def select_resource_url(server_url: str, resource_metadata: Mapping[str, A
     if not check_resource_allowed(default_resource, configured):
         raise ValueError(f"Protected resource {configured} does not match expected {default_resource} (or origin)")
     return configured
-
-
-# ── the driver ────────────────────────────────────────────────────────────────
 
 
 async def auth(
@@ -845,7 +726,6 @@ async def auth(
     resource_metadata_url: str | None = None,
     fetch_fn: FetchLike = default_fetch,
 ) -> AuthResult:
-    """`auth`: one retry after invalidating the client (`invalid_client`) or the tokens (`invalid_grant`)."""
     kwargs: dict[str, Any] = {
         "server_url": server_url, "authorization_code": authorization_code, "scope": scope,
         "resource_metadata_url": resource_metadata_url, "fetch_fn": fetch_fn,
@@ -869,7 +749,6 @@ async def _auth_internal(
     resource_metadata_url: str | None,
     fetch_fn: FetchLike,
 ) -> AuthResult:
-    """`authInternal`."""
     cached = await provider.discovery_state()
     effective_resource_metadata_url = resource_metadata_url
     if not effective_resource_metadata_url and cached and cached.get("resourceMetadataUrl"):
@@ -946,7 +825,6 @@ async def _auth_internal(
             await provider.save_tokens(new_tokens)
             return "AUTHORIZED"
         except Exception as exc:
-            # upstream: a ServerError or a non-OAuth error falls through to a new authorization
             if isinstance(exc, OAuthError) and not isinstance(exc, ServerError):
                 raise
 

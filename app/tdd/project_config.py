@@ -1,37 +1,3 @@
-"""
-The project's declared configuration: how it is set up, how its tests run, which files are tests.
-
-TDDAgents works with every language (user decision, 2026-11-03). Claude-code itself is
-language-agnostic: it runs the project's own commands and learns a language from skills. The TDD
-barriers still need to know three things about a project, and the project declares them in
-`.tddagents/project.json` instead of TDDAgents guessing them from built-in adapters:
-
-* how to set it up from its manifests (`setup`) and run its whole suite (`test`). The test command
-  writes a JUnit XML report to `$TDDAGENTS_JUNIT_REPORT` (or to the declared `junitReport`) and, when
-  `coverageReport` is declared, a cobertura or lcov report to `$TDDAGENTS_COVERAGE_REPORT`;
-* when its JUnit report names no files (surefire, `go-junit-report`, nextest), how to list the test files
-  its runner collects (`listTests`, optional, 2026-11-08: `app/tdd/test_listing.py`);
-* which files are tests (`testFiles`), test support (`testSupportFiles`: fixtures, helpers, test
-  configuration), manifests and lockfiles (`manifestFiles`), and what is never part of the project's
-  own sources (`exclude`: dependencies, build output, caches). Each is a list of gitignore patterns
-  relative to the project root, matched with the `pathspec` gitignore matcher the permission rules
-  use (`app/utils/permissions/filesystem.py`). `.git/` and `.tddagents/` are always excluded.
-  `exclude` accepts generated directories only (user decision 2026-11-08, `_check_exclude`): every
-  pattern ends in `/`, and none may cover a declared test file, judged from the patterns alone (no
-  disk check: a dependency tree such as `node_modules/` ships `*.test.*` files of its own).
-
-The Analyst proposes the configuration in the plan file's `## Project Configuration` section
-(`app/tdd/plan.py::parse_project_configuration`), the user approves it with the plan, and
-`ExitPlanMode` writes it here (`app/tools/exit_plan_mode_tool/`). `.tddagents/` is a protected
-directory: a write there asks the user first, in every mode, as upstream's `.claude/`. An approved edit
-is read at once (`app/tdd/project_config_watcher.py`), and the Edit tool refuses an edit that would
-make a valid file invalid (`app/tdd/validate_project_config_edit.py`, 2026-11-08).
-
-The schema is strict (version 1, camelCase keys): an unknown key, a wrong type or a missing
-required key is an issue, and `parse_project_config` returns every issue at once, so one refusal
-names them all.
-"""
-
 from __future__ import annotations
 
 import json
@@ -47,24 +13,17 @@ from app.utils.debug import TERMINAL
 
 logger = logging.getLogger("TDDOrchestrator.ProjectConfig")
 
-#: Where the approved configuration lives, inside the project's protected `.tddagents/` directory.
 PROJECT_CONFIG_FILE = ".tddagents/project.json"
-#: The schema version this module reads and writes.
 PROJECT_CONFIG_VERSION = 1
-#: Where RunTests asks the test command to write its reports (discarded before every run).
 REPORTS_DIR = ".tddagents/reports"
-#: The environment variables that tell the test command where to write its reports.
 JUNIT_REPORT_ENV = "TDDAGENTS_JUNIT_REPORT"
 COVERAGE_REPORT_ENV = "TDDAGENTS_COVERAGE_REPORT"
 DEFAULT_JUNIT_REPORT = f"{REPORTS_DIR}/junit.xml"
-#: The coverage report formats RunTests reads (`app/tdd/coverage_gate.py`), with their default paths.
 COVERAGE_FORMATS: dict[str, str] = {
     "cobertura": f"{REPORTS_DIR}/coverage.xml",
     "lcov": f"{REPORTS_DIR}/lcov.info",
 }
-#: The bundled skill that knows how each ecosystem fills the configuration in.
 PROJECT_CONFIG_SKILL = "tdd-project-config"
-#: Directories that are never the project's own files, whatever the configuration says.
 ALWAYS_EXCLUDED_DIRS = (".git", ".tddagents")
 
 _KEYS = ("version", "setup", "test", "listTests", "junitReport", "coverageReport", "testFiles", "testSupportFiles",
@@ -75,21 +34,16 @@ _PATTERN_KEYS = ("testFiles", "testSupportFiles", "manifestFiles", "exclude")
 
 @dataclass(frozen=True, slots=True)
 class CoverageReportConfig:
-    """Where the test command writes its coverage report, and in which format."""
-
     format: str
     path: str | None = None
 
     @property
     def report_path(self) -> str:
-        """The declared path, else the format's default under `REPORTS_DIR`."""
         return self.path or COVERAGE_FORMATS[self.format]
 
 
 @dataclass(frozen=True, slots=True)
 class ProjectConfig:
-    """`.tddagents/project.json`, schema version 1 (see the module docstring)."""
-
     test: str
     test_files: tuple[str, ...]
     version: int = PROJECT_CONFIG_VERSION
@@ -99,9 +53,7 @@ class ProjectConfig:
     test_support_files: tuple[str, ...] = ()
     manifest_files: tuple[str, ...] = ()
     exclude: tuple[str, ...] = ()
-    #: The command whose stdout lists the collected test files, one per line (`app/tdd/test_listing.py`).
     list_tests: str | None = None
-    #: The matchers built from the patterns, once per configuration.
     _rules: list[TestFileRules] = field(default_factory=list, init=False, compare=False, repr=False)
 
     @property
@@ -115,7 +67,6 @@ class ProjectConfig:
         return self._rules[0]
 
     def to_dict(self) -> dict[str, Any]:
-        """The camelCase JSON object, with the optional keys that are unset left out."""
         data: dict[str, Any] = {"version": self.version}
         if self.setup is not None:
             data["setup"] = self.setup
@@ -145,11 +96,6 @@ def _spec(patterns: tuple[str, ...]) -> pathspec.GitIgnoreSpec:
 
 @dataclass(frozen=True, slots=True)
 class TestFileRules:
-    """
-    The declared patterns as matchers. Every method takes a path relative to the project root,
-    in POSIX form (`project_relative_path`); a directory is named with a trailing `/`.
-    """
-
     test_files: pathspec.GitIgnoreSpec
     test_support_files: pathspec.GitIgnoreSpec
     manifest_files: pathspec.GitIgnoreSpec
@@ -162,38 +108,25 @@ class TestFileRules:
                    _spec(config.exclude))
 
     def is_excluded(self, path: str) -> bool:
-        """`.git/`, `.tddagents/` and the declared `exclude` patterns."""
         if any(segment in ALWAYS_EXCLUDED_DIRS for segment in path.split("/")):
             return True
         return bool(self.excluded.match_file(path))
 
     def is_test_file(self, path: str) -> bool:
-        """
-        A test file: one the declared `testFiles` patterns match, outside the excluded paths and not
-        declared as test support. Support wins (user decision 2026-11-08): a file declared in both lists
-        (`vitest.config.ts` beside `tests/`) is test configuration, and no runner names it in a report.
-        """
         return (not self.is_excluded(path) and bool(self.test_files.match_file(path))
                 and not self.test_support_files.match_file(path))
 
     def is_support_file(self, path: str) -> bool:
-        """Test support (fixtures, helpers, test configuration): `testSupportFiles`, outside the excluded paths."""
         return not self.is_excluded(path) and bool(self.test_support_files.match_file(path))
 
     def is_test_code(self, path: str) -> bool:
-        """What the phase tier and the fingerprint treat as tests: a test file or test support."""
         return self.is_test_file(path) or self.is_support_file(path)
 
     def is_manifest(self, path: str) -> bool:
-        """A declared manifest or lockfile: writable in every phase, as any file is upstream."""
         return bool(self.manifest_files.match_file(path))
 
 
 def project_relative_path(path: str, root: str | os.PathLike[str] | None) -> str | None:
-    """
-    `path` relative to the project root, in POSIX form, or `None` when it lies outside the project.
-    A relative path is taken as relative to the root already.
-    """
     expanded = os.path.expanduser(str(path).strip())
     if not expanded:
         return None
@@ -237,21 +170,16 @@ def _check_patterns(data: dict[str, Any], key: str, issues: list[str], *, requir
     patterns = tuple(item.strip() for item in value)
     try:
         _spec(patterns)
-    except Exception as exc:  # noqa: BLE001 - pathspec raises several types for a bad pattern
+    except Exception as exc:
         issues.append(f"`{key}` holds a pattern that is not a valid gitignore pattern: {exc}")
         return ()
     return patterns
 
 
-#: The characters that make a gitignore path component a glob rather than a literal name.
 _GLOB_CHARACTERS = frozenset("*?[\\")
 
 
 def literal_prefix(pattern: str) -> str:
-    """
-    The leading components of a gitignore pattern that are literal names, as a root-relative path: `src/test/`
-    is `src/test`, `tests/test_*.py` is `tests`, `**/dist/` and `*_test.go` are empty (no literal prefix).
-    """
     components = pattern.strip().strip("/").split("/")
     literal: list[str] = []
     for component in components:
@@ -262,17 +190,11 @@ def literal_prefix(pattern: str) -> str:
 
 
 def _overlaps(prefix: str, other: str) -> bool:
-    """Whether one root-relative literal path is the other or lies inside it."""
     return bool(prefix and other) and (prefix == other or other.startswith(f"{prefix}/")
                                        or prefix.startswith(f"{other}/"))
 
 
 def _check_exclude(exclude: tuple[str, ...], test_files: tuple[str, ...], issues: list[str]) -> None:
-    """
-    `exclude` accepts generated directories only: a pattern that does not end in `/`, or one whose literal
-    prefix is, contains or lies inside a `testFiles` pattern's literal prefix, or that matches a `testFiles`
-    pattern that is a literal path, is refused. Negated `testFiles` patterns name no test file.
-    """
     declared = [pattern for pattern in test_files if not pattern.startswith("!")]
     offending: list[str] = []
     for pattern in exclude:
@@ -280,7 +202,7 @@ def _check_exclude(exclude: tuple[str, ...], test_files: tuple[str, ...], issues
             offending.append(pattern)
             continue
         if pattern.startswith("!"):
-            continue  # a negation hides nothing
+            continue
         prefix = literal_prefix(pattern)
         spec = _spec((pattern,))
         for test in declared:
@@ -324,10 +246,6 @@ def _check_coverage(value: Any, issues: list[str]) -> CoverageReportConfig | Non
 
 
 def parse_project_config(data: Any) -> tuple[ProjectConfig | None, tuple[str, ...]]:
-    """
-    The configuration from its decoded JSON, and every issue found. The configuration is `None`
-    whenever there is an issue: a partly valid declaration is not used.
-    """
     if not isinstance(data, dict):
         return None, ("the configuration must be a JSON object",)
     issues: list[str] = []
@@ -354,7 +272,6 @@ def parse_project_config(data: Any) -> tuple[ProjectConfig | None, tuple[str, ..
 
 
 def parse_project_config_text(text: str) -> tuple[ProjectConfig | None, tuple[str, ...]]:
-    """`parse_project_config` over JSON text; a decoding error is the one issue."""
     try:
         data = json.loads(text)
     except ValueError as exc:
@@ -363,16 +280,12 @@ def parse_project_config_text(text: str) -> tuple[ProjectConfig | None, tuple[st
 
 
 def load_project_config(workspace: Any) -> ProjectConfig | None:
-    """
-    The approved configuration in the workspace, or `None` when there is none. An unreadable or
-    invalid file is logged and ignored, which leaves the TDD barriers failing closed.
-    """
     reader = getattr(workspace, "read_file", None)
     if not callable(reader):
         return None
     try:
         text = str(reader(PROJECT_CONFIG_FILE))
-    except Exception:  # noqa: BLE001 - no file (or no readable one) is no configuration
+    except Exception:
         return None
     config, issues = parse_project_config_text(text)
     if config is None:
@@ -381,17 +294,12 @@ def load_project_config(workspace: Any) -> ProjectConfig | None:
 
 
 def invalid_project_config_note(issues: tuple[str, ...]) -> str:
-    """
-    What a fail-closed refusal adds when `project.json` exists but is invalid (2026-11-08): the file and
-    its issues, so the model knows why there is no configuration. Empty when there are none.
-    """
     if not issues:
         return ""
     return f" {PROJECT_CONFIG_FILE} is invalid, so it declares nothing: {'; '.join(issues)}."
 
 
 def save_project_config(workspace: Any, config: ProjectConfig) -> None:
-    """Write the configuration to `.tddagents/project.json` through the workspace."""
     workspace.write_file(PROJECT_CONFIG_FILE, config.to_json())
 
 

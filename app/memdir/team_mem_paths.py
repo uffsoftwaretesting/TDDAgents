@@ -1,17 +1,3 @@
-"""
-Team memory: a shared directory beside the private one, and the checks that keep writes in it.
-
-Ported from `reference/claude-code/src/memdir/teamMemPaths.ts` -> `PathTraversalError`,
-`sanitizePathKey`, `isTeamMemoryEnabled`, `getTeamMemPath`, `getTeamMemEntrypoint`,
-`realpathDeepestExisting`, `isRealPathWithinTeamDir`, `isTeamMemPath`, `validateTeamMemWritePath`,
-`validateTeamMemKey`, `isTeamMemFile`.
-
-Upstream gates team memory on the compile-time `TEAMMEM` flag and the remote `tengu_herring_clock`
-flag (default off); here it is the env opt-in `TDDAGENTS_TEAM_MEMORY`, on top of auto memory.
-The team-sync service that writes into it is not ported, so the directory is only what the
-model writes there itself.
-"""
-
 from __future__ import annotations
 
 import errno
@@ -29,11 +15,10 @@ TEAM_MEMORY_VAR = "TDDAGENTS_TEAM_MEMORY"
 
 
 class PathTraversalError(Exception):
-    """`PathTraversalError`: a team-memory path that escapes, or cannot be shown not to escape."""
+    ...
 
 
 def sanitize_path_key(key: str) -> str:
-    """`sanitizePathKey`: refuse null bytes, encoded or Unicode-normalized traversal, `\\`, `/x`."""
     if "\0" in key:
         raise PathTraversalError(f'Null byte in path key: "{key}"')
     decoded = unquote(key)
@@ -50,26 +35,19 @@ def sanitize_path_key(key: str) -> str:
 
 
 def is_team_memory_enabled(env: Mapping[str, str] | None = None, settings: Mapping[str, Any] | None = None) -> bool:
-    """`isTeamMemoryEnabled`: auto memory on, and the team opt-in set."""
     source = os.environ if env is None else env
     return is_auto_memory_enabled(env, settings) and is_env_truthy(source.get(TEAM_MEMORY_VAR))
 
 
 def get_team_mem_path(project_root: str, locations: SettingsLocations | None = None) -> str:
-    """`getTeamMemPath`: `<auto memory>/team/`."""
     return unicodedata.normalize("NFC", os.path.join(get_auto_mem_path(project_root, locations), "team") + os.sep)
 
 
 def get_team_mem_entrypoint(project_root: str, locations: SettingsLocations | None = None) -> str:
-    """`getTeamMemEntrypoint`."""
     return os.path.join(get_auto_mem_path(project_root, locations), "team", "MEMORY.md")
 
 
 def realpath_deepest_existing(absolute_path: str) -> str:
-    """
-    `realpathDeepestExisting`: resolve the deepest ancestor that exists and re-attach the rest.
-    A dangling symlink, a symlink loop or an unverifiable component raises.
-    """
     tail: list[str] = []
     current = absolute_path
     parent = os.path.dirname(current)
@@ -95,7 +73,6 @@ def realpath_deepest_existing(absolute_path: str) -> str:
 
 
 def is_real_path_within_team_dir(real_candidate: str, team_dir: str) -> bool:
-    """`isRealPathWithinTeamDir`: a team directory that does not exist yet contains nothing to escape."""
     try:
         real_team = os.path.realpath(team_dir.rstrip("/\\"), strict=True)
     except OSError as exc:
@@ -104,13 +81,11 @@ def is_real_path_within_team_dir(real_candidate: str, team_dir: str) -> bool:
 
 
 def is_team_mem_path(file_path: str, project_root: str, locations: SettingsLocations | None = None) -> bool:
-    """`isTeamMemPath`: the resolved path lies in the team directory (lexically)."""
     return os.path.abspath(file_path).startswith(get_team_mem_path(project_root, locations))
 
 
 def validate_team_mem_write_path(file_path: str, project_root: str,
                                  locations: SettingsLocations | None = None) -> str:
-    """`validateTeamMemWritePath`: the resolved path, if it stays in the team directory, symlinks included."""
     if "\0" in file_path:
         raise PathTraversalError(f'Null byte in path: "{file_path}"')
     resolved = os.path.abspath(file_path)
@@ -123,7 +98,6 @@ def validate_team_mem_write_path(file_path: str, project_root: str,
 
 
 def validate_team_mem_key(relative_key: str, project_root: str, locations: SettingsLocations | None = None) -> str:
-    """`validateTeamMemKey`: a server-supplied key, checked like a write path."""
     sanitize_path_key(relative_key)
     team_dir = get_team_mem_path(project_root, locations)
     resolved = os.path.abspath(os.path.join(team_dir, relative_key))
@@ -136,5 +110,4 @@ def validate_team_mem_key(relative_key: str, project_root: str, locations: Setti
 
 def is_team_mem_file(file_path: str, project_root: str, locations: SettingsLocations | None = None,
                      env: Mapping[str, str] | None = None, settings: Mapping[str, Any] | None = None) -> bool:
-    """`isTeamMemFile`."""
     return is_team_memory_enabled(env, settings) and is_team_mem_path(file_path, project_root, locations)

@@ -1,41 +1,3 @@
-"""
-Bash command-injection detection, ported from claude-code's legacy validator battery.
-
-Ported from (v2.1.88):
-
-- `src/tools/BashTool/bashSecurity.ts` -> `bashCommandIsSafe_DEPRECATED` and every validator
-  it runs, in the same order, with the same messages and the same
-  `isBashSecurityCheckForMisparsing` semantics; plus `stripSafeHeredocSubstitutions` /
-  `hasSafeHeredocSubstitution`.
-- `src/utils/bash/heredoc.ts` -> `extractHeredocs` (only `processedCommand` is needed here).
-- `src/utils/bash/shellQuote.ts` -> `tryParseShellCommand`, `hasMalformedTokens`,
-  `hasShellQuoteSingleQuoteBug`.
-- the `shell-quote` npm package (v1.10.0, `parse.js`) -> `parse(cmd)` with no env and no
-  options, which is exactly how `tryParseShellCommand(cmd)` calls it.
-- `src/tools/BashTool/bashPermissions.ts` -> `bashToolHasPermission`, the three places it
-  consumes the battery on the legacy (no tree-sitter) path, composed in
-  `bash_tool_security_check`.
-
-This is the *legacy* path, which upstream runs whenever tree-sitter-bash is unavailable.
-There is no tree-sitter here, so it is the path that applies. Telemetry (`logEvent`) is
-dropped. There is no LLM classifier and no substring blocklist anywhere in upstream's
-decision, so there is none here.
-
-Where Python necessarily differs from the JavaScript, the JS semantics are reproduced
-explicitly rather than inherited from `re`:
-
-- JS `\\s` is a specific set (`[\\t\\n\\v\\f\\r ]` plus Unicode spaces including U+FEFF);
-  Python's differs (it adds U+001C-001F and U+0085, drops U+FEFF). `_WS` / `_NWS` spell the
-  JS set out. `str.trim()` is `_js_trim` for the same reason.
-- JS `.` also excludes `\\r`, U+2028 and U+2029; `_DOT` spells that out.
-- JS `$` without the `m` flag means end of input; Python's `$` also matches before a final
-  newline, so every anchor is `\\Z`.
-- JS `\\w` / `\\b` are ASCII-only: `re.ASCII` or explicit classes.
-- JS indexes strings by UTF-16 code unit, Python by code point. Every character any
-  validator inspects is in the BMP, so the only effect is on astral-plane characters, which
-  no validator matches either way.
-"""
-
 from __future__ import annotations
 
 import os
@@ -45,8 +7,6 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from app.types.permissions import PermissionBehavior, PermissionResult
-
-# ── JavaScript regex semantics ────────────────────────────────────────────────
 
 _WS_CHARS = "\t\n\x0b\x0c\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 _WS = "[" + _WS_CHARS + "]"
@@ -64,8 +24,6 @@ def _is_js_ws(c: str) -> bool:
     return c != "" and c in _JS_TRIM_CHARS
 
 
-# ── Result helpers ────────────────────────────────────────────────────────────
-
 def _passthrough(message: str) -> PermissionResult:
     return PermissionResult(behavior=PermissionBehavior.PASSTHROUGH, message=message)
 
@@ -82,17 +40,12 @@ def _allow(command: str, reason: str) -> PermissionResult:
     )
 
 
-# ── Constants (bashSecurity.ts) ───────────────────────────────────────────────
-
 HEREDOC_IN_SUBSTITUTION = re.compile(r"\$\(" + _DOT + "*<<")
 
-#: `COMMAND_SUBSTITUTION_PATTERNS`. Backticks are handled separately in
-#: `validate_dangerous_patterns` to distinguish escaped from unescaped.
 COMMAND_SUBSTITUTION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"<\("), "process substitution <()"),
     (re.compile(r">\("), "process substitution >()"),
     (re.compile(r"=\("), "Zsh process substitution =()"),
-    # Zsh EQUALS expansion: =cmd at word start expands to $(which cmd).
     (re.compile(r"(?:^|[" + _WS_CHARS + r";&|])=[a-zA-Z_]"), "Zsh equals expansion (=cmd)"),
     (re.compile(r"\$\("), "$() command substitution"),
     (re.compile(r"\$\{"), "${} parameter substitution"),
@@ -101,11 +54,9 @@ COMMAND_SUBSTITUTION_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\(e:"), "Zsh-style glob qualifiers"),
     (re.compile(r"\(\+"), "Zsh glob qualifier with command execution"),
     (re.compile(r"\}" + _WS + r"*always" + _WS + r"*\{"), "Zsh always block (try/always construct)"),
-    # Defense in depth: PowerShell comment syntax.
     (re.compile(r"<#"), "PowerShell comment syntax"),
 )
 
-#: `ZSH_DANGEROUS_COMMANDS`, checked against the base command.
 ZSH_DANGEROUS_COMMANDS: frozenset[str] = frozenset({
     "zmodload", "emulate",
     "sysopen", "sysread", "syswrite", "sysseek",
@@ -115,7 +66,6 @@ ZSH_DANGEROUS_COMMANDS: frozenset[str] = frozenset({
 
 ZSH_PRECOMMAND_MODIFIERS: frozenset[str] = frozenset({"command", "builtin", "noglob", "nocorrect"})
 
-#: Non-printable control characters: 0x00-0x08, 0x0B-0x0C, 0x0E-0x1F, 0x7F.
 CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]")
 
 UNICODE_WS_RE = re.compile("[\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]")
@@ -126,8 +76,6 @@ _SAFE_HEREDOC_PATTERN = re.compile(
     r"\$\(cat[ \t]*<<(-?)[ \t]*(?:'+([A-Za-z_][A-Za-z0-9_]*)'+|\\([A-Za-z_][A-Za-z0-9_]*))"
 )
 
-
-# ── shell-quote `parse` (v1.10.0) ─────────────────────────────────────────────
 
 ParseEntry = str | dict[str, str]
 
@@ -144,22 +92,13 @@ _ENV_NAME_END = re.compile(r"[^A-Za-z0-9_]")
 
 
 class ShellParseError(ValueError):
-    """`shell-quote` throws `Error('Bad substitution: ...')`; this is that error."""
+    ...
 
 
 ShellEnv = Callable[[str], str]
 
 
 def shell_quote_parse(string: str, env: ShellEnv | None = None) -> list[ParseEntry]:
-    """
-    Port of `shell-quote`'s `parse(string, env)` with no options.
-
-    Without `env`, undefined variables expand to '' (and a bare `$` with no name to '$'),
-    exactly as `getVar` does with an empty env object. With a function `env`, a variable
-    expands to `env(name)` — the form `splitCommandWithOperators` uses
-    (`varName => '$' + varName`) to keep variables visible. Throws `ShellParseError` where
-    upstream throws.
-    """
     out_entries: list[ParseEntry] = []
     commented = False
 
@@ -273,10 +212,9 @@ class ShellParseResult:
 
 
 def try_parse_shell_command(cmd: str, env: ShellEnv | None = None) -> ShellParseResult:
-    """`shellQuote.ts` -> `tryParseShellCommand`."""
     try:
         return ShellParseResult(success=True, tokens=shell_quote_parse(cmd, env))
-    except Exception as exc:  # noqa: BLE001 - upstream's catch: any parse failure is a failed parse
+    except Exception as exc:
         return ShellParseResult(success=False, error=str(exc) or "Unknown parse error")
 
 
@@ -285,7 +223,6 @@ _UNESCAPED_SQ = re.compile(r"(?<!\\)'")
 
 
 def has_malformed_tokens(command: str, parsed: list[ParseEntry]) -> bool:
-    """`shellQuote.ts` -> `hasMalformedTokens`."""
     in_single = False
     in_double = False
     double_count = 0
@@ -323,7 +260,6 @@ def has_malformed_tokens(command: str, parsed: list[ParseEntry]) -> bool:
 
 
 def has_shell_quote_single_quote_bug(command: str) -> bool:
-    """`shellQuote.ts` -> `hasShellQuoteSingleQuoteBug`."""
     in_single = False
     in_double = False
     i = 0
@@ -352,8 +288,6 @@ def has_shell_quote_single_quote_bug(command: str) -> bool:
     return False
 
 
-# ── heredoc.ts -> extractHeredocs ─────────────────────────────────────────────
-
 HEREDOC_START_PATTERN = re.compile(
     r"(?<!<)<<(?!<)(-)?[ \t]*(?:(['\"])(\\?[A-Za-z0-9_]+)\2|\\?([A-Za-z0-9_]+))"
 )
@@ -370,17 +304,10 @@ class _HeredocInfo:
 
 
 def extract_heredocs(command: str, *, quoted_only: bool = False) -> str:
-    """
-    `heredoc.ts` -> `extractHeredocs`, returning only `processedCommand`.
-
-    When extraction is unsafe the command is returned unchanged — the safe direction,
-    since the raw text then goes through every validator.
-    """
     return extract_heredocs_with_map(command, quoted_only=quoted_only)[0]
 
 
 def restore_heredocs(parts: list[str], heredocs: dict[str, str]) -> list[str]:
-    """`heredoc.ts` -> `restoreHeredocs`: put each placeholder's original text back."""
     if not heredocs:
         return parts
     restored: list[str] = []
@@ -392,12 +319,6 @@ def restore_heredocs(parts: list[str], heredocs: dict[str, str]) -> list[str]:
 
 
 def extract_heredocs_with_map(command: str, *, quoted_only: bool = False) -> tuple[str, dict[str, str]]:
-    """
-    `heredoc.ts` -> `extractHeredocs`: (processedCommand, placeholder -> fullText).
-
-    `fullText` is the operator plus the content from the newline through the closing
-    delimiter — upstream's normalised form for `restoreHeredocs`.
-    """
     unchanged: tuple[str, dict[str, str]] = (command, {})
     if "<<" not in command:
         return unchanged
@@ -576,8 +497,6 @@ def extract_heredocs_with_map(command: str, *, quoted_only: bool = False) -> tup
     return processed, heredocs
 
 
-# ── Quote extraction and the validation context ──────────────────────────────
-
 @dataclass(frozen=True, slots=True)
 class ValidationContext:
     original_command: str
@@ -589,7 +508,6 @@ class ValidationContext:
 
 
 def extract_quoted_content(command: str, is_jq: bool = False) -> tuple[str, str, str]:
-    """`extractQuotedContent` -> (withDoubleQuotes, fullyUnquoted, unquotedKeepQuoteChars)."""
     with_dq: list[str] = []
     fully: list[str] = []
     keep: list[str] = []
@@ -638,14 +556,12 @@ _SAFE_REDIRECT_PATTERNS = (
 
 
 def strip_safe_redirections(content: str) -> str:
-    """`stripSafeRedirections`. Every pattern keeps its trailing boundary, on purpose."""
     for pattern in _SAFE_REDIRECT_PATTERNS:
         content = pattern.sub("", content)
     return content
 
 
 def has_unescaped_char(content: str, char: str) -> bool:
-    """`hasUnescapedChar` — single characters only."""
     if len(char) != 1:
         raise ValueError("hasUnescapedChar only works with single characters")
     i = 0
@@ -658,8 +574,6 @@ def has_unescaped_char(content: str, char: str) -> bool:
         i += 1
     return False
 
-
-# ── Early validators ─────────────────────────────────────────────────────────
 
 def validate_empty(ctx: ValidationContext) -> PermissionResult:
     if not _js_trim(ctx.original_command):
@@ -680,7 +594,6 @@ def validate_incomplete_commands(ctx: ValidationContext) -> PermissionResult:
 
 
 def is_safe_heredoc(command: str) -> bool:
-    """`isSafeHeredoc` — the provably-safe `$(cat <<'DELIM' ... DELIM)` early-allow path."""
     if not HEREDOC_IN_SUBSTITUTION.search(command):
         return False
 
@@ -759,7 +672,6 @@ def is_safe_heredoc(command: str) -> bool:
 
 
 def strip_safe_heredoc_substitutions(command: str) -> str | None:
-    """`stripSafeHeredocSubstitutions`: the command with matched heredocs removed, or None."""
     if not HEREDOC_IN_SUBSTITUTION.search(command):
         return None
     ranges: list[tuple[int, int]] = []
@@ -857,8 +769,6 @@ def validate_git_commit(ctx: ValidationContext) -> PermissionResult:
 
     return _passthrough("Git commit needs validation")
 
-
-# ── Main validators ──────────────────────────────────────────────────────────
 
 def validate_jq_command(ctx: ValidationContext) -> PermissionResult:
     if ctx.base_command != "jq":
@@ -1090,7 +1000,6 @@ def validate_obfuscated_flags(ctx: ValidationContext) -> PermissionResult:
 
 
 def _flag_in_quote_chain(original: str, pos: int, inside: str) -> bool:
-    """The `hasFlagCharsInNextQuote` closure of `validateObfuscatedFlags`."""
     n = len(original)
     combined = inside
     while pos < n and original[pos] in "'\"`":
@@ -1334,8 +1243,6 @@ def validate_zsh_dangerous_commands(ctx: ValidationContext) -> PermissionResult:
     return _passthrough("No Zsh dangerous commands")
 
 
-# ── bashCommandIsSafe_DEPRECATED ─────────────────────────────────────────────
-
 Validator = Callable[[ValidationContext], PermissionResult]
 
 EARLY_VALIDATORS: tuple[Validator, ...] = (
@@ -1345,8 +1252,6 @@ EARLY_VALIDATORS: tuple[Validator, ...] = (
     validate_git_commit,
 )
 
-#: Validators whose 'ask' does NOT carry the misparsing flag — LF newlines and redirections
-#: are patterns command splitting handles correctly. Their asks are deferred.
 NON_MISPARSING_VALIDATORS: frozenset[Validator] = frozenset({validate_newlines, validate_redirections})
 
 VALIDATORS: tuple[Validator, ...] = (
@@ -1397,13 +1302,6 @@ def build_validation_context(command: str) -> ValidationContext:
 
 
 def bash_command_is_safe(command: str) -> PermissionResult:
-    """
-    `bashSecurity.ts` -> `bashCommandIsSafe_DEPRECATED`.
-
-    Returns 'passthrough' when the command passed every check, or 'ask' with the first
-    validator's reason. Misparsing asks short-circuit; non-misparsing asks are deferred so
-    a later misparsing validator still wins (`cat safe.txt \\; echo /etc/passwd > ./out`).
-    """
     if CONTROL_CHAR_RE.search(command):
         return _misparsing(_ask(
             "Command contains non-printable control characters that could be used to bypass security checks"
@@ -1438,15 +1336,10 @@ def bash_command_is_safe(command: str) -> PermissionResult:
 
 
 def is_env_truthy(value: str | None) -> bool:
-    """`src/utils/envUtils.ts` -> `isEnvTruthy`."""
     return value is not None and value.strip().lower() in ("1", "true", "yes", "on")
 
 
 def injection_check_disabled() -> bool:
-    """
-    Upstream `CLAUDE_CODE_DISABLE_COMMAND_INJECTION_CHECK`, renamed
-    `TDDAGENTS_DISABLE_COMMAND_INJECTION_CHECK`; read per call as upstream reads `process.env`.
-    """
     return is_env_truthy(os.environ.get("TDDAGENTS_DISABLE_COMMAND_INJECTION_CHECK"))
 
 

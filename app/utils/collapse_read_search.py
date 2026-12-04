@@ -1,22 +1,3 @@
-"""
-Collapse consecutive search/read tool uses into one summary.
-
-Ported from `reference/claude-code/src/utils/collapseReadSearch.ts` -> `SearchOrReadResult`,
-`getToolSearchOrReadInfo`, `isMemorySearch`, `isMemoryWriteOrEdit`, `commandAsHint`,
-`MAX_HINT_CHARS`, the group accumulator (`createEmptyGroup`, the branches of
-`collapseReadSearchGroups`, `scanBashResultForGitOps`, `createCollapsedGroup`),
-`getSearchReadSummaryText` and `summarizeRecentActivities`, with the summary line of
-`components/messages/CollapsedReadSearchContent.tsx` (`collapsed_summary_text`).
-
-Upstream groups a rendered message list and re-renders the row in place; TDDAgents' REPL prints
-lines, so `ReadSearchGroup` is fed one call and one result at a time and the REPL prints the hint
-of each call as it arrives and the past-tense summary when the group closes (user decision
-2026-11-01). Not ported, because their subsystems do not exist here: the REPL tool and its
-primitives, Snip and ToolSearch absorption, team memory (`TEAMMEM`), PreToolUse hook summaries
-(upstream emits them for its internal users only; this port emits the stop hooks' summary alone) and
-the `(ctrl+o to expand)` hint (the REPL's `--verbose` flag is the expanded view).
-"""
-
 from __future__ import annotations
 
 import re
@@ -46,14 +27,11 @@ BASH_TOOL_NAME = "Bash"
 FILE_EDIT_TOOL_NAME = "Edit"
 FILE_WRITE_TOOL_NAME = "WriteFile"
 
-#: `MAX_HINT_CHARS`: about five lines of sixty columns.
 MAX_HINT_CHARS = 300
 
 
 @dataclass(frozen=True, slots=True)
 class SearchOrReadResult:
-    """`SearchOrReadResult`."""
-
     is_collapsible: bool
     is_search: bool = False
     is_read: bool = False
@@ -68,20 +46,17 @@ _NOT_COLLAPSIBLE = SearchOrReadResult(is_collapsible=False)
 
 
 def command_as_hint(command: str) -> str:
-    """`commandAsHint`: `$ cmd`, blank lines dropped, runs of whitespace collapsed, capped."""
     cleaned = "$ " + "\n".join(line for line in (re.sub(r"\s+", " ", raw).strip() for raw in command.split("\n"))
                                if line)
     return cleaned[: MAX_HINT_CHARS - 1] + "…" if len(cleaned) > MAX_HINT_CHARS else cleaned
 
 
 def _file_path_of(tool_input: Mapping[str, Any]) -> str | None:
-    """`getFilePathFromToolInput`: `file_path`, else `path`."""
     value = tool_input.get("file_path") or tool_input.get("path")
     return str(value) if value else None
 
 
 def is_memory_search(context: Any, tool_input: Mapping[str, Any]) -> bool:
-    """`isMemorySearch`: a search whose path, glob or shell command targets memory."""
     path = tool_input.get("path")
     if path and (is_auto_managed_memory_file(context, str(path)) or is_memory_directory(context, str(path))):
         return True
@@ -93,7 +68,6 @@ def is_memory_search(context: Any, tool_input: Mapping[str, Any]) -> bool:
 
 
 def is_memory_write_or_edit(context: Any, tool_name: str, tool_input: Mapping[str, Any]) -> bool:
-    """`isMemoryWriteOrEdit`: a Write or Edit of an auto-managed memory file."""
     if tool_name not in (FILE_WRITE_TOOL_NAME, FILE_EDIT_TOOL_NAME):
         return False
     path = _file_path_of(tool_input)
@@ -103,7 +77,6 @@ def is_memory_write_or_edit(context: Any, tool_name: str, tool_input: Mapping[st
 def get_tool_search_or_read_info(
     tool_name: str, tool_input: Mapping[str, Any], tools: Sequence[Tool], context: Any = None
 ) -> SearchOrReadResult:
-    """`getToolSearchOrReadInfo`: whether, and as what, a tool use collapses."""
     if is_memory_write_or_edit(context, tool_name, tool_input):
         return SearchOrReadResult(is_collapsible=True, is_memory_write=True)
     tool = find_tool_by_name(tools, tool_name)
@@ -124,8 +97,6 @@ def get_tool_search_or_read_info(
 
 @dataclass
 class ReadSearchGroup:
-    """`GroupAccumulator`: one run of collapsed tool uses and their results."""
-
     context: Any = None
     tool_use_ids: list[str] = field(default_factory=list)
     calls: list[Mapping[str, Any]] = field(default_factory=list)
@@ -138,7 +109,6 @@ class ReadSearchGroup:
     memory_read_file_paths: list[str] = field(default_factory=list)
     memory_write_count: int = 0
     non_mem_search_args: list[str] = field(default_factory=list)
-    #: The most recent non-memory operation, formatted for the `⎿` hint.
     latest_display_hint: str | None = None
     mcp_call_count: int = 0
     mcp_server_names: list[str] = field(default_factory=list)
@@ -152,11 +122,9 @@ class ReadSearchGroup:
     relevant_memories: list[Mapping[str, Any]] = field(default_factory=list)
 
     def owns(self, tool_use_id: str) -> bool:
-        """`isCollapsibleToolResult` for one result: it answers a call in this group."""
         return tool_use_id in self.tool_use_ids
 
     def add_tool_use(self, call: Mapping[str, Any], info: SearchOrReadResult) -> None:
-        """One collapsible tool use, counted as `collapseReadSearchGroups` counts it."""
         tool_input: Mapping[str, Any] = call.get("args") or {}
         command = tool_input.get("command")
         if info.is_memory_write:
@@ -204,7 +172,6 @@ class ReadSearchGroup:
         self.calls.append(call)
 
     def absorb_result(self, tool_use_id: str, tool_use_result: Any) -> None:
-        """A result of this group's calls (`scanBashResultForGitOps` under fullscreen)."""
         self.results[tool_use_id] = tool_use_result
         command = self.bash_commands.get(tool_use_id)
         if not (is_fullscreen_env_enabled() and command and isinstance(tool_use_result, Mapping)):
@@ -225,18 +192,14 @@ class ReadSearchGroup:
             self.git_op_bash_count += 1
 
     def absorb_relevant_memories(self, memories: Iterable[Mapping[str, Any]]) -> None:
-        """A `relevant_memories` attachment inside the group: counted as recalled memories."""
         self.relevant_memories.extend(memories)
 
     @property
     def is_empty(self) -> bool:
         return not self.tool_use_ids
 
-    # ── `createCollapsedGroup` ──────────────────────────────────────────────
-
     @property
     def read_count(self) -> int:
-        """Unique file reads (operation count only without them), memory reads excluded."""
         total = len(self.read_file_paths) if self.read_file_paths else self.read_operation_count
         return max(0, total - len(self.memory_read_file_paths))
 
@@ -254,7 +217,6 @@ class ReadSearchGroup:
 
     @property
     def displayed_hint(self) -> str | None:
-        """The hint the row shows: the latest one, else the last read path or search pattern."""
         if self.latest_display_hint is not None:
             return self.latest_display_hint
         reads = self.non_mem_read_file_paths
@@ -273,11 +235,6 @@ def _plural(count: int, singular: str, plural: str) -> str:
 
 
 def collapsed_summary_text(group: ReadSearchGroup, *, active: bool = False) -> str:
-    """
-    `CollapsedReadSearchContent`'s summary line: git operations (fullscreen), searches, reads,
-    listings, MCP queries, bash commands (fullscreen), then memory operations, `…` while active.
-    `""` when the group counts nothing.
-    """
     fullscreen = is_fullscreen_env_enabled()
     parts: list[str] = []
 
@@ -333,7 +290,6 @@ def get_search_read_summary_text(
     search_count: int, read_count: int, is_active: bool, repl_count: int = 0,
     memory_counts: Mapping[str, int] | None = None, list_count: int = 0,
 ) -> str:
-    """`getSearchReadSummaryText`: memory operations first, then searches, reads, listings, REPL."""
     parts: list[str] = []
 
     def push(active_verb: str, done_verb: str, body: str) -> None:
@@ -362,10 +318,6 @@ def get_search_read_summary_text(
 
 
 def summarize_recent_activities(activities: Sequence[Mapping[str, Any]]) -> str | None:
-    """
-    `summarizeRecentActivities`: two or more trailing searches/reads roll up into one active
-    summary; otherwise the latest activity that has a description.
-    """
     if not activities:
         return None
     search_count = read_count = 0

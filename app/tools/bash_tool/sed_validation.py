@@ -1,24 +1,3 @@
-"""
-sed command validation for the Bash tool.
-
-Ported from claude-code v2.1.88 `src/tools/BashTool/sedValidation.ts`:
-`validateFlagsAgainstAllowlist`, `isLinePrintingCommand`, `isPrintCommand`,
-`isSubstitutionCommand`, `sedCommandIsAllowedByAllowlist`, `hasFileArgs`,
-`extractSedExpressions`, `containsDangerousOperations`, `checkSedConstraints`.
-
-Two patterns are allowed, nothing else: line printing (`sed -n '1,5p'`, file arguments
-allowed) and a single `s/pattern/replacement/flags` substitution to stdout (in
-acceptEdits mode, also in place with `-i`). A denylist then rejects `w`/`W`/`e`/`E`
-commands and flags, blocks, comments, negation, GNU step/offset addresses and backslash
-delimiter tricks, as defense in depth.
-
-JavaScript regex semantics are written out: `\\s`/`\\S` are the JS whitespace classes,
-`\\d` is ASCII, `.` excludes JS line terminators and `$` (no `m` flag) is `\\Z`.
-
-`sedEditParser.ts` is not ported: it parses `sed -i` edits for upstream's edit-preview
-UI, which this loop does not have; `checkSedConstraints` does not use it.
-"""
-
 from __future__ import annotations
 
 import re
@@ -57,7 +36,7 @@ SED_ASK_REASON = (
 
 
 class SedParseError(ValueError):
-    """`extractSedExpressions` throws; the allowlist treats that as not allowed."""
+    ...
 
 
 def _without_sed(command: str) -> str | None:
@@ -73,7 +52,6 @@ def _string_flags(without_sed: str) -> list[str] | None:
 
 
 def validate_flags_against_allowlist(flags: list[str], allowed: tuple[str, ...]) -> bool:
-    """`validateFlagsAgainstAllowlist`: combined short flags are checked letter by letter."""
     for flag in flags:
         if flag.startswith("-") and not flag.startswith("--") and len(flag) > 2:
             if any("-" + ch not in allowed for ch in flag[1:]):
@@ -84,12 +62,10 @@ def validate_flags_against_allowlist(flags: list[str], allowed: tuple[str, ...])
 
 
 def is_print_command(cmd: str) -> bool:
-    """`isPrintCommand`: exactly `p`, `Np` or `N,Mp`."""
     return bool(cmd) and re.fullmatch(r"(?:[0-9]+|[0-9]+,[0-9]+)?p", cmd) is not None
 
 
 def is_line_printing_command(command: str, expressions: list[str]) -> bool:
-    """`isLinePrintingCommand`: `-n` plus print commands only; file arguments allowed."""
     without = _without_sed(command)
     if without is None:
         return False
@@ -108,7 +84,6 @@ def is_line_printing_command(command: str, expressions: list[str]) -> bool:
 def is_substitution_command(
     command: str, expressions: list[str], has_file_arguments: bool, *, allow_file_writes: bool = False
 ) -> bool:
-    """`isSubstitutionCommand`: one `s/a/b/flags` with flags from `gpimIM` and one digit."""
     if not allow_file_writes and has_file_arguments:
         return False
     without = _without_sed(command)
@@ -123,7 +98,6 @@ def is_substitution_command(
     if len(expressions) != 1:
         return False
     expr = expressions[0].strip(_JS_TRIM)
-    # `/^s\/(.*?)$/`: JS `.` cannot cross a line terminator, so one anywhere fails the match.
     if not expr.startswith("s/") or re.search("[\n\r\u2028\u2029]", expr):
         return False
     rest = expr[2:]
@@ -144,7 +118,6 @@ def is_substitution_command(
 
 
 def has_file_args(command: str) -> bool:
-    """`hasFileArgs`: any glob, any operand after `-e`, or a second operand."""
     without = _without_sed(command)
     if without is None:
         return False
@@ -181,7 +154,6 @@ def has_file_args(command: str) -> bool:
 
 
 def extract_sed_expressions(command: str) -> list[str]:
-    """`extractSedExpressions`: the script(s), never the file names. Raises on danger/malformed."""
     without = _without_sed(command)
     if without is None:
         return []
@@ -253,7 +225,6 @@ _SUBST = re.compile(r"s([^\\\n])" + _DOT + r"*?\1" + _DOT + r"*?\1(" + _DOT + r"
 
 
 def contains_dangerous_operations(expression: str) -> bool:
-    """`containsDangerousOperations`: the denylist, applied after the allowlist matched."""
     cmd = expression.strip(_JS_TRIM)
     if not cmd:
         return False
@@ -294,14 +265,6 @@ def contains_dangerous_operations(expression: str) -> bool:
 
 
 def sed_command_is_allowed_by_allowlist(command: str, *, allow_file_writes: bool = False) -> bool:
-    """
-    `sedCommandIsAllowedByAllowlist`.
-
-    Divergence (user decision 2026-11-20): upstream checks only the substitution pattern when
-    `allowFileWrites` is set (acceptEdits), so every read-only `sed -n 'N,Mp'` asked in that mode
-    (`sedValidation.ts:247-279`). The line-printing pattern is checked in both modes; file writes
-    only widen the substitution pattern.
-    """
     try:
         expressions = extract_sed_expressions(command)
     except SedParseError:
@@ -317,7 +280,6 @@ def sed_command_is_allowed_by_allowlist(command: str, *, allow_file_writes: bool
 
 
 def check_sed_constraints(command: str, context: ToolPermissionContext) -> PermissionResult:
-    """`checkSedConstraints`: 'ask' if any sed subcommand is not on the allowlist."""
     for cmd in split_command(command):
         trimmed = cmd.strip(_JS_TRIM)
         base = re.split(_S + "+", trimmed)[0]

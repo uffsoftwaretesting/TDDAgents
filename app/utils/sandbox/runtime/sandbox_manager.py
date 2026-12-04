@@ -1,26 +1,3 @@
-"""
-The sandbox manager: the session's network filter and proxies, and the command wrapper.
-
-Ported from `@anthropic-ai/sandbox-runtime` 0.0.46 `src/sandbox/sandbox-manager.ts` -> `SandboxManager`
-(`initialize`, `isSupportedPlatform`, `isSandboxingEnabled`, `checkDependencies`, `getFsReadConfig`,
-`getFsWriteConfig`, `getNetworkRestrictionConfig`, the getters, `waitForNetworkInitialization`,
-`wrapWithSandbox`, `getConfig`, `updateConfig`, `cleanupAfterCommand`, `reset`,
-`getSandboxViolationStore`, `annotateStderrWithSandboxFailures`, `getLinuxGlobPatternWarnings`) and its
-private helpers `matchesDomainPattern`, `filterNetworkRequest`, `getMitmSocketPath`.
-
-Divergences:
-* **One instance per run**, not module state: the session's manager and the final run's are separate.
-  The working directory, the home and the sandbox temp directory are constructor arguments (upstream
-  reads `process.cwd()`, `os.homedir()` and `/tmp/claude`).
-* **Linux only.** macOS's seatbelt profile and its log monitor are not ported (user decision 2026-11-08),
-  so `is_supported_platform` is Linux (and WSL2+) alone, and `wrap_with_sandbox` refuses other platforms
-  with upstream's error.
-* **Synchronous** `initialize`, `wrap_with_sandbox` and `reset`: the network infrastructure runs on its
-  own thread (`network_host.py`), so the caller waits for it to start instead of awaiting a promise; an
-  ask callback is called on `ask_loop` (the caller's) from the proxies' loop.
-* `customConfig` and `abortSignal` of `wrapWithSandbox` are not ported: no caller passes them.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -68,19 +45,16 @@ StartNetwork = Callable[..., HostNetworkContext]
 
 
 class SandboxDependencyError(RuntimeError):
-    """`Sandbox dependencies not available: <errors>` (`initialize`)."""
+    ...
 
 
 def matches_domain_pattern(hostname: str, pattern: str) -> bool:
-    """`matchesDomainPattern`: `*.example.com` matches any subdomain (not the base); otherwise exact, any case."""
     if pattern.startswith("*."):
         return hostname.lower().endswith("." + pattern[2:].lower())
     return hostname.lower() == pattern.lower()
 
 
 class SandboxManager:
-    """`SandboxManager` for one run (see the module docstring)."""
-
     def __init__(
         self, *, cwd: str, home: str, tmpdir: str, platform: Platform | None = None,
         wsl_version: str | None = None, which: Which = which_sync, fs: SandboxFs = HOST_FS,
@@ -96,13 +70,7 @@ class SandboxManager:
         self._cleanup_registered = False
         self._violation_store = SandboxViolationStore()
 
-    # ── network filtering ────────────────────────────────────────────────────
-
     async def filter_network_request(self, port: int, host: str, ask: SandboxAskCallback | None = None) -> bool:
-        """
-        `filterNetworkRequest`: denied domains first, then allowed ones; no match asks (`ask`) or denies.
-        A failing ask denies.
-        """
         config = self._config
         if config is None:
             logger.debug("No config available, denying network request")
@@ -119,14 +87,13 @@ class SandboxManager:
         logger.debug("No matching config rule, asking user: %s:%s", host, port)
         try:
             allowed = bool(await ask(NetworkHostPattern(host=host, port=port)))
-        except Exception as error:  # noqa: BLE001 - upstream denies when the permission callback fails
+        except Exception as error:
             logger.error("Error in permission callback: %s", error)
             return False
         logger.debug("User %s: %s:%s", "allowed" if allowed else "denied", host, port)
         return allowed
 
     def get_mitm_socket_path(self, host: str) -> str | None:
-        """`getMitmSocketPath`: the MITM proxy's socket when `host` matches one of its domains."""
         mitm = self._config.network.mitm_proxy if self._config is not None else None
         if mitm is None:
             return None
@@ -134,14 +101,8 @@ class SandboxManager:
             return mitm.socket_path
         return None
 
-    # ── lifecycle ────────────────────────────────────────────────────────────
-
     def initialize(self, runtime_config: SandboxRuntimeConfig, ask_callback: SandboxAskCallback | None = None,
                    ask_loop: asyncio.AbstractEventLoop | None = None) -> None:
-        """
-        `initialize`: the config stored, the dependencies checked (an error raises), the cleanup registered,
-        then the proxies (or the external ports) and, on Linux, the bridge. A second call does nothing.
-        """
         if self._context is not None:
             return
         self._config = runtime_config
@@ -164,15 +125,12 @@ class SandboxManager:
             linux=self.platform == "linux")
 
     def is_supported_platform(self) -> bool:
-        """`isSupportedPlatform`: Linux, but not WSL1 (bubblewrap needs a real kernel). macOS is not ported."""
         return self.platform == "linux" and self._wsl_version != "1"
 
     def is_sandboxing_enabled(self) -> bool:
-        """`isSandboxingEnabled`: a config has been set (by `initialize`)."""
         return self._config is not None
 
     def check_dependencies(self, ripgrep_config: RipgrepConfig | None = None) -> SandboxDependencyCheck:
-        """`checkDependencies`: the platform, ripgrep, then (Linux) bwrap, socat and the seccomp files."""
         if not self.is_supported_platform():
             return SandboxDependencyCheck(errors=["Unsupported platform"], warnings=[])
         errors: list[str] = []
@@ -186,32 +144,20 @@ class SandboxManager:
         return SandboxDependencyCheck(errors=errors, warnings=warnings)
 
     def wait_for_network_initialization(self) -> bool:
-        """`waitForNetworkInitialization`: whether the network infrastructure is up (it starts synchronously)."""
         if self._config is None:
             return False
         return self._context is not None
 
     def cleanup_after_command(self) -> None:
-        """
-        `cleanupAfterCommand`: one wrapped command is done; the mount points bwrap left on the host are
-        removed once no other wrapped command is still running.
-        """
         cleanup_bwrap_mount_points()
 
     def reset(self) -> None:
-        """
-        `reset`: the mount points (forced past the active-sandbox count: the session is over), then the
-        bridge, the proxies and their loop; the manager is uninitialized.
-        """
         cleanup_bwrap_mount_points(force=True)
         context, self._context = self._context, None
         if context is not None:
             context.close()
 
-    # ── configuration ────────────────────────────────────────────────────────
-
     def _expand(self, paths: list[str]) -> list[str]:
-        """Each path without its trailing `/**`; a glob expanded to the paths it matches (bwrap takes none)."""
         expanded: list[str] = []
         for path in paths:
             stripped = remove_trailing_glob_suffix(path)
@@ -224,7 +170,6 @@ class SandboxManager:
         return expanded
 
     def _strip_write_globs(self, paths: list[str]) -> list[str]:
-        """Each path without its trailing `/**`; on Linux a remaining glob is skipped."""
         kept: list[str] = []
         for path in paths:
             stripped = remove_trailing_glob_suffix(path)
@@ -235,18 +180,15 @@ class SandboxManager:
         return kept
 
     def default_write_paths(self) -> list[str]:
-        """`getDefaultWritePaths` for this manager's home and temp directory."""
         return get_default_write_paths(home=self.home, tmpdir=self.tmpdir)
 
     def get_fs_read_config(self) -> FsReadRestrictionConfig:
-        """`getFsReadConfig`."""
         if self._config is None:
             return FsReadRestrictionConfig(deny_only=[], allow_within_deny=[])
         return FsReadRestrictionConfig(deny_only=self._expand(self._config.filesystem.deny_read),
                                        allow_within_deny=self._expand(self._config.filesystem.allow_read or []))
 
     def get_fs_write_config(self) -> FsWriteRestrictionConfig:
-        """`getFsWriteConfig`: the default write paths, then the configured ones."""
         if self._config is None:
             return FsWriteRestrictionConfig(allow_only=self.default_write_paths(), deny_within_allow=[])
         return FsWriteRestrictionConfig(
@@ -254,7 +196,6 @@ class SandboxManager:
             deny_within_allow=self._strip_write_globs(self._config.filesystem.deny_write))
 
     def get_network_restriction_config(self) -> NetworkRestrictionConfig:
-        """`getNetworkRestrictionConfig`: only the non-empty lists."""
         if self._config is None:
             return NetworkRestrictionConfig()
         allowed, denied = self._config.network.allowed_domains, self._config.network.denied_domains
@@ -303,22 +244,13 @@ class SandboxManager:
         return bridge.socks_socket_path if bridge else None
 
     def get_config(self) -> SandboxRuntimeConfig | None:
-        """`getConfig`."""
         return self._config
 
     def update_config(self, new_config: SandboxRuntimeConfig) -> None:
-        """`updateConfig`: a deep copy, so later changes to `new_config` do not leak in."""
         self._config = copy.deepcopy(new_config)
         logger.debug("Sandbox configuration updated")
 
-    # ── wrapping ─────────────────────────────────────────────────────────────
-
     def wrap_with_sandbox(self, command: str, bin_shell: str | None = None) -> str:
-        """
-        `wrapWithSandbox`: the write config (the defaults plus the configured paths, globs stripped), the
-        read config (globs expanded), and the network restricted and proxied whenever a config is set (an
-        empty allowlist blocks everything, and the proxy lets `update_config` open hosts later).
-        """
         config = self._config
         write_config = FsWriteRestrictionConfig(
             allow_only=[*self.default_write_paths(),
@@ -352,13 +284,10 @@ class SandboxManager:
             fs=self._fs, which=self._which, run_ripgrep=self._run_ripgrep,
         ))
 
-    # ── violations ───────────────────────────────────────────────────────────
-
     def get_sandbox_violation_store(self) -> SandboxViolationStore:
         return self._violation_store
 
     def annotate_stderr_with_sandbox_failures(self, command: str, stderr: str) -> str:
-        """`annotateStderrWithSandboxFailures`: the command's violations appended in `<sandbox_violations>`."""
         if self._config is None:
             return stderr
         violations = self._violation_store.get_violations_for_command(command)
@@ -368,7 +297,6 @@ class SandboxManager:
         return f"{stderr}{os.linesep}<sandbox_violations>{os.linesep}{lines}</sandbox_violations>"
 
     def get_linux_glob_pattern_warnings(self) -> list[str]:
-        """`getLinuxGlobPatternWarnings`: write paths that keep a glob after their trailing `/**` is stripped."""
         if self.platform != "linux" or self._config is None:
             return []
         paths = [*self._config.filesystem.allow_write, *self._config.filesystem.deny_write]

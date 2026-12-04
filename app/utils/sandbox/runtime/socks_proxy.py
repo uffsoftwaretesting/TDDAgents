@@ -1,18 +1,3 @@
-"""
-The sandbox's SOCKS5 proxy: every non-HTTP connection a sandboxed command makes (git over SSH, raw TCP).
-
-Ported from `@anthropic-ai/sandbox-runtime` 0.0.46 `src/sandbox/socks-proxy.ts` ->
-`createSocksProxyServer`, and the server it builds on (`@pondwader/socks5-server`: the no-auth
-greeting, the request parsing, `setRulesetValidator`, the default connection handler and its status
-codes). A greeting without "no authentication" gets `05 FF`; a command other than CONNECT gets
-`05 07`; a destination the filter refuses gets `05 02` (connection not allowed by ruleset); a
-connection that fails gets the status for its cause (refused, host or network unreachable, general
-failure); an established one gets `05 00` and is spliced both ways.
-
-**Mutation-exempt seam** (`[tool.mutmut] do_not_mutate`): the sockets. Verified end to end by
-`tests/test_sandbox_proxies.py` against a local server (allow, deny, ask).
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -47,7 +32,6 @@ def _reply(status: int) -> bytes:
 
 
 def _status_for(error: OSError) -> int:
-    """The default connection handler's mapping of a connect error to a SOCKS status."""
     import socket
 
     if isinstance(error, socket.gaierror) or error.errno in _HOST_UNREACHABLE_ERRNOS:
@@ -86,8 +70,6 @@ async def _read_address(reader: asyncio.StreamReader, address_type: int) -> str 
 
 def create_socks_handler(filter_request: Filter) -> Callable[
         [asyncio.StreamReader, asyncio.StreamWriter], Awaitable[None]]:
-    """The connection handler of `createSocksProxyServer` (its ruleset validator calls `filter_request`)."""
-
     async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
             version, methods_count = await reader.readexactly(2)
@@ -112,7 +94,7 @@ def create_socks_handler(filter_request: Filter) -> Callable[
             logger.debug("Connection request to %s:%s", host, port)
             try:
                 allowed = await filter_request(port, host)
-            except Exception as error:  # noqa: BLE001 - a failing validation refuses, as upstream's catch
+            except Exception as error:
                 logger.error("Error validating connection: %s", error)
                 allowed = False
             if not allowed:
@@ -141,7 +123,6 @@ def create_socks_handler(filter_request: Filter) -> Callable[
 
 async def start_socks_proxy_server(filter_request: Filter, host: str = "127.0.0.1",
                                    port: int = 0) -> tuple[asyncio.Server, int]:
-    """`startSocksProxyServer`'s listen: the server on `host` (an ephemeral port by default) and its port."""
     server = await asyncio.start_server(create_socks_handler(filter_request), host, port)
     bound = int(server.sockets[0].getsockname()[1])
     logger.debug("SOCKS proxy listening on %s:%s", host, bound)

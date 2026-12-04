@@ -1,12 +1,3 @@
-"""
-A single-consumer async queue, iterated once.
-
-Ported from `reference/claude-code/src/utils/stream.ts` -> `Stream`: `enqueue` hands a value to a
-waiting reader or queues it, `done` ends the iteration once the queue is drained, `error` fails the
-next read. `StructuredIO.outbound` is one: every stdout message, control requests included, goes
-through it in order.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -18,8 +9,6 @@ T = TypeVar("T")
 
 
 class Stream(Generic[T]):
-    """`Stream<T>`."""
-
     def __init__(self, returned: Callable[[], None] | None = None) -> None:
         self._queue: deque[T] = deque()
         self._waiter: asyncio.Future[None] | None = None
@@ -50,7 +39,6 @@ class Stream(Generic[T]):
                 finally:
                     self._waiter = None
         finally:
-            # `return()`: the consumer stopped early.
             self._is_done = True
             if self._returned is not None:
                 self._returned()

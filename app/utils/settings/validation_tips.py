@@ -1,17 +1,3 @@
-"""
-A fixing tip for a settings validation error.
-
-Ported from `reference/claude-code/src/utils/settings/validationTips.ts` -> `ValidationTip`,
-`TipContext`, `TIP_MATCHERS`, `getValidationTip`. The suggestions are upstream's, in its order (the
-schema declares every upstream key, `app/utils/settings/types.py` -> `SETTINGS_KEYS`, so the tips for
-`apiKeyHelper`, `cleanupPeriodDays` and `env.*` apply too); the hook example names this build's
-`WriteFile` tool.
-
-*Divergences:* the documentation links (`docLink`, `PATH_DOC_LINKS`, Claude Code's pages) are left
-out, as TDDAgents has no such pages; the `additionalDirectories` tip drops "You can also use
---add-dir flag or /add-dir command" (neither exists here).
-"""
-
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
@@ -21,16 +7,12 @@ from typing import Any
 
 @dataclass(frozen=True, slots=True)
 class ValidationTip:
-    """`ValidationTip`."""
-
     suggestion: str | None = None
     doc_link: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class TipContext:
-    """`TipContext`."""
-
     path: str
     code: str
     expected: str | None = None
@@ -78,7 +60,6 @@ TIP_MATCHERS: tuple[_TipMatcher, ...] = (
 
 
 def get_validation_tip(context: TipContext) -> ValidationTip | None:
-    """`getValidationTip`: the first matching tip; an enum's values when it has no suggestion of its own."""
     tip = next((tip for matches, tip in TIP_MATCHERS if matches(context)), None)
     if tip is None:
         return None

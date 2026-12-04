@@ -1,13 +1,3 @@
-"""
-The WriteFile dialog: create or overwrite, and what the file will hold.
-
-Ported from `reference/claude-code/src/components/permissions/FileWritePermissionRequest/
-FileWritePermissionRequest.tsx` and `FileWriteToolDiff.tsx`: title `Create file` or
-`Overwrite file`, the relative path as subtitle, the new content (a new file) or the patch from
-the old content (an overwrite), and "Do you want to create|overwrite <name>?". No rule
-explanation, as upstream's `FilePermissionDialog`.
-"""
-
 from __future__ import annotations
 
 import os

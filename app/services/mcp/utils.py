@@ -1,11 +1,3 @@
-"""
-Small MCP helpers the `/mcp` menus read.
-
-Ported from `reference/claude-code/src/services/mcp/utils.ts` -> `filterToolsByServer`,
-`describeMcpConfigFilePath`, `getScopeLabel`. Upstream reads the cwd and the enterprise file's location from
-module state; here the caller passes the project folder and the policy directory.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -17,13 +9,11 @@ from app.services.mcp.normalization import get_mcp_prefix
 
 
 def filter_tools_by_server(tools: Sequence[Any], server_name: str) -> list[Any]:
-    """`filterToolsByServer`: the tools named `mcp__<server>__…`."""
     prefix = get_mcp_prefix(server_name)
     return [tool for tool in tools if str(getattr(tool, "name", "") or "").startswith(prefix)]
 
 
 def describe_mcp_config_file_path(scope: str, cwd: str | Path, managed_dir: str | Path | None = None) -> str:
-    """`describeMcpConfigFilePath`: where a scope's servers are configured."""
     if scope == "user":
         return str(get_global_config_path())
     if scope == "project":
@@ -39,7 +29,6 @@ def describe_mcp_config_file_path(scope: str, cwd: str | Path, managed_dir: str 
     return scope
 
 
-#: `getScopeLabel`'s labels.
 SCOPE_LABELS: dict[str, str] = {
     "local": "Local config (private to you in this project)",
     "project": "Project config (shared via .mcp.json)",
@@ -51,7 +40,6 @@ SCOPE_LABELS: dict[str, str] = {
 
 
 def get_scope_label(scope: str) -> str:
-    """`getScopeLabel`: a configuration scope as `/doctor` names it."""
     return SCOPE_LABELS.get(scope, scope)
 
 

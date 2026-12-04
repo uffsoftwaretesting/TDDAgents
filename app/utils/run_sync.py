@@ -1,7 +1,3 @@
-"""
-Running a coroutine from synchronous code: the entry point drives the async session this way.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -13,8 +9,6 @@ T = TypeVar("T")
 
 
 def run_sync(coro: Awaitable[T]) -> T:
-    """Run a coroutine from synchronous code, in a worker thread when a loop is already running."""
-
     async def _runner() -> T:
         return await coro
 

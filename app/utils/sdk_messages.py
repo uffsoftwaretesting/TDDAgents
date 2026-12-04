@@ -1,27 +1,3 @@
-"""
-The SDK stream-json wire shapes of TDDAgents' messages.
-
-Ported from:
-- `reference/claude-code/src/utils/queryHelpers.ts` -> `normalizeMessage` (assistant, user and
-  agent-progress messages as `SDKMessage`s),
-- `reference/claude-code/src/utils/messages/systemInit.ts` -> `sdkCompatToolName`,
-  `buildSystemInitMessage`,
-- `reference/claude-code/src/QueryEngine.ts` -> the `result`, `compact_boundary`, `api_retry`,
-  `tool_use_summary` and `stream_event` messages it yields,
-- `reference/claude-code/src/services/api/claude.ts`'s raw stream events, synthesized from the
-  provider's chunks (`StreamEventSynthesizer`, user decision 2026-11-01: any provider's stream
-  reads as Anthropic's `message_start` / `content_block_*` / `message_delta` / `message_stop`).
-
-The conversation is LangChain's; the wire is Anthropic's SDK JSON whatever the provider (user
-decision 2026-11-01): one content block per assistant message (as upstream's stream), a tool
-result as a `user` message carrying `tool_result` and `tool_use_result`. TDDAgents adds the
-loop's `terminal_reason` to the result and its own `system` subtypes (`tdd_ledger`, `tdd_plan`,
-`tdd_transition`), which SDK clients ignore (user decision 2026-11-01).
-
-Lives at `app/utils/sdk_messages.py` rather than `app/utils/messages/system_init.py`, because
-`app/utils/messages.py` is a module; the upstream paths are named here instead.
-"""
-
 from __future__ import annotations
 
 import uuid as uuid_module
@@ -40,10 +16,8 @@ from langchain_core.messages import (
 
 from app.constants.product import VERSION
 
-#: `AGENT_TOOL_NAME` / `LEGACY_AGENT_TOOL_NAME`: the wire still says `Task` (`sdkCompatToolName`).
 AGENT_TOOL_NAME = "Agent"
 LEGACY_AGENT_TOOL_NAME = "Task"
-#: `DEFAULT_OUTPUT_STYLE_NAME`.
 DEFAULT_OUTPUT_STYLE_NAME = "default"
 
 
@@ -56,12 +30,10 @@ def _now() -> str:
 
 
 def sdk_compat_tool_name(name: str) -> str:
-    """`sdkCompatToolName`: `Agent` is still `Task` on the wire."""
     return LEGACY_AGENT_TOOL_NAME if name == AGENT_TOOL_NAME else name
 
 
 def sdk_usage(message: Any) -> dict[str, int]:
-    """Anthropic's `usage` from LangChain's `usage_metadata` (cache reads and writes split out)."""
     usage = dict(getattr(message, "usage_metadata", None) or {})
     details = dict(usage.get("input_token_details") or {})
     return {
@@ -78,7 +50,6 @@ def _model_of(message: Any) -> str:
 
 
 def assistant_content_blocks(message: AIMessage) -> list[dict[str, Any]]:
-    """The message's Anthropic content blocks: text, thinking, then its tool calls as `tool_use`."""
     blocks: list[dict[str, Any]] = []
     content = message.content
     if isinstance(content, str):
@@ -101,7 +72,6 @@ def sdk_assistant_message(
     message: AIMessage, session_id: str, *, parent_tool_use_id: str | None = None,
     stop_reason: str | None = None,
 ) -> dict[str, Any] | None:
-    """`normalizeMessage`'s assistant case; `None` for an empty message (`isNotEmptyMessage`)."""
     blocks = assistant_content_blocks(message)
     if not blocks or all(b.get("type") == "text" and not str(b.get("text", "")).strip() for b in blocks):
         return None
@@ -127,7 +97,6 @@ def sdk_assistant_message(
 
 
 def user_message_content(message: BaseMessage) -> str | list[dict[str, Any]]:
-    """A user message's content: its text, or its blocks (images as Anthropic image blocks)."""
     content = message.content
     if isinstance(content, str):
         return content
@@ -147,7 +116,6 @@ def sdk_user_message(
     message: HumanMessage | ToolMessage, session_id: str, *, parent_tool_use_id: str | None = None,
     is_replay: bool = False,
 ) -> dict[str, Any]:
-    """`normalizeMessage`'s user case: a prompt, or a tool result with its `tool_use_result`."""
     sdk: dict[str, Any] = {"type": "user", "parent_tool_use_id": parent_tool_use_id, "session_id": session_id,
                            "uuid": _uuid(), "timestamp": _now()}
     if isinstance(message, ToolMessage):
@@ -169,8 +137,6 @@ def sdk_user_message(
 
 @dataclass(frozen=True, slots=True)
 class SystemInitInputs:
-    """`SystemInitInputs`."""
-
     cwd: str
     tools: Sequence[str]
     mcp_servers: Sequence[tuple[str, str]]
@@ -185,7 +151,6 @@ class SystemInitInputs:
 
 
 def build_system_init_message(inputs: SystemInitInputs, session_id: str) -> dict[str, Any]:
-    """`buildSystemInitMessage`: the session's metadata, first on the stream of every turn."""
     return {
         "type": "system",
         "subtype": "init",
@@ -209,7 +174,6 @@ def build_system_init_message(inputs: SystemInitInputs, session_id: str) -> dict
 
 
 def sdk_result_message(result: Any, session_id: str) -> dict[str, Any]:
-    """The `result` message from the engine's `ResultMessage` (`terminal_reason` is TDDAgents')."""
     sdk: dict[str, Any] = {
         "type": "result",
         "subtype": result.subtype,
@@ -237,28 +201,24 @@ def sdk_result_message(result: Any, session_id: str) -> dict[str, Any]:
 
 
 def sdk_tool_use_summary(summary: Any, session_id: str) -> dict[str, Any]:
-    """QueryEngine's `tool_use_summary` message."""
     return {"type": "tool_use_summary", "summary": summary.summary,
             "preceding_tool_use_ids": list(summary.preceding_tool_use_ids), "session_id": session_id,
             "uuid": summary.uuid}
 
 
 def sdk_compact_boundary(trigger: str, pre_tokens: int, session_id: str) -> dict[str, Any]:
-    """QueryEngine's `compact_boundary` message (`toSDKCompactMetadata`)."""
     return {"type": "system", "subtype": "compact_boundary", "session_id": session_id, "uuid": _uuid(),
             "compact_metadata": {"trigger": trigger, "pre_tokens": pre_tokens}}
 
 
 def sdk_api_retry(attempt: int, max_retries: int, retry_delay_ms: int, error_status: int | None, error: str,
                   session_id: str) -> dict[str, Any]:
-    """QueryEngine's `api_retry` message."""
     return {"type": "system", "subtype": "api_retry", "attempt": attempt, "max_retries": max_retries,
             "retry_delay_ms": retry_delay_ms, "error_status": error_status, "error": error,
             "session_id": session_id, "uuid": _uuid()}
 
 
 def sdk_status(session_id: str, *, status: str | None = None, permission_mode: str | None = None) -> dict[str, Any]:
-    """`system/status`: `compacting` or `null`, and the permission mode when it changed."""
     message: dict[str, Any] = {"type": "system", "subtype": "status", "status": status, "session_id": session_id,
                                "uuid": _uuid()}
     if permission_mode is not None:
@@ -267,19 +227,12 @@ def sdk_status(session_id: str, *, status: str | None = None, permission_mode: s
 
 
 def sdk_tdd_message(subtype: str, data: Mapping[str, Any], session_id: str) -> dict[str, Any]:
-    """TDDAgents' own `system` messages: `tdd_ledger`, `tdd_plan`, `tdd_transition`."""
     return {"type": "system", "subtype": subtype, **dict(data), "session_id": session_id, "uuid": _uuid()}
 
 
 def sdk_messages_for_event(
     event: Any, session_id: str, *, replay_user_messages: bool = False,
 ) -> list[dict[str, Any]]:
-    """
-    `QueryEngine.submitMessage`'s output switch over one loop event, as SDK messages:
-    assistant and user messages (`normalizeMessage`; attachments are not yielded, except a
-    queued command's replay with `replay_user_messages`), the compact boundary, the tool-use
-    summary and the result. Other system messages and the loop's `Terminated` yield nothing.
-    """
     from app.services.compact.compact import BOUNDARY_KEY, is_compact_boundary_message
     from app.utils.attachments import attachment_of
     from app.utils.messages import ToolUseSummaryMessage
@@ -310,17 +263,8 @@ def sdk_messages_for_event(
     return []
 
 
-# ── raw stream events ─────────────────────────────────────────────────────
-
-
 @dataclass
 class StreamEventSynthesizer:
-    """
-    Anthropic's raw stream events from LangChain chunks, for `--include-partial-messages`:
-    `message_start`, then per content block `content_block_start` / `_delta` / `_stop`, then
-    `message_delta` (stop reason, usage) and `message_stop`.
-    """
-
     model: str = ""
     message_id: str = field(default_factory=lambda: f"msg_{uuid_module.uuid4().hex}")
     _started: bool = False
@@ -330,7 +274,6 @@ class StreamEventSynthesizer:
     _stop_reason: str | None = None
 
     def feed(self, chunk: AIMessageChunk) -> list[dict[str, Any]]:
-        """The events one chunk contributes."""
         events: list[dict[str, Any]] = []
         if not self._started:
             self._started = True
@@ -338,7 +281,6 @@ class StreamEventSynthesizer:
                 "id": self.message_id, "type": "message", "role": "assistant", "model": self.model or _model_of(chunk),
                 "content": [], "stop_reason": None, "stop_sequence": None, "usage": sdk_usage(chunk)}})
         for kind, payload in _chunk_parts(chunk):
-            # A tool call's first fragment carries its id and opens a block; the rest continue it.
             opens = (payload.get("id") is not None or self._open is None) if kind == "tool" else self._open != kind
             if opens:
                 events.extend(self._close())
@@ -355,7 +297,6 @@ class StreamEventSynthesizer:
         return events
 
     def finish(self) -> list[dict[str, Any]]:
-        """The events that end the message (nothing if no chunk arrived)."""
         if not self._started:
             return []
         events = self._close()
@@ -392,7 +333,6 @@ class StreamEventSynthesizer:
 
 
 def _chunk_parts(chunk: AIMessageChunk) -> Iterable[tuple[str, Mapping[str, Any]]]:
-    """A chunk's pieces in order: text, thinking and tool-call argument fragments."""
     content = chunk.content
     if isinstance(content, str):
         if content:
@@ -412,7 +352,6 @@ def _chunk_parts(chunk: AIMessageChunk) -> Iterable[tuple[str, Mapping[str, Any]
 
 
 def stream_event_message(event: Mapping[str, Any], session_id: str) -> dict[str, Any]:
-    """QueryEngine's `stream_event` wrapper."""
     return {"type": "stream_event", "event": dict(event), "session_id": session_id, "parent_tool_use_id": None,
             "uuid": _uuid()}
 

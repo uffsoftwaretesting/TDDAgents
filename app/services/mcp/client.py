@@ -1,80 +1,3 @@
-"""
-Connecting to an MCP server, listing what it offers, and calling its tools (Phase 8).
-
-Ported from `reference/claude-code/src/services/mcp/client.ts`:
-
-* `connectToServer` -> `connect_to_server`: the transport, a `Client` advertising `roots`
-  and `elicitation`, the `MCP_TIMEOUT` race (`TDDAGENTS_MCP_TIMEOUT`, 30 000 ms), the
-  instructions cap (`MAX_MCP_DESCRIPTION_LENGTH`), and a failure returned as a
-  `FailedMCPServer`. `roots/list` answers the original cwd. An elicitation goes to the
-  `elicitation_callback` the caller supplies (`elicitation_handler.build_elicitation_callback`,
-  print.ts's `registerElicitationHandlers` handler, bound to the server's name); without one it is
-  answered `cancel`. A server's `notifications/elicitation/complete` goes to
-  `on_elicitation_complete(server_name, elicitation_id)` when given, through the session's
-  `message_handler` (the SDK surfaces it there).
-* `fetchToolsForClient` / `fetchResourcesForClient` -> `fetch_tools_for_client` /
-  `fetch_resources_for_client`: empty when the server lacks the capability or the request
-  fails.
-* `callMCPTool` -> `call_mcp_tool`: the `MCP_TOOL_TIMEOUT` race (`TDDAGENTS_MCP_TOOL_TIMEOUT`,
-  100 000 000 ms), `isError` raised as `McpToolCallError` with the first text block, and
-  `processMCPResult`.
-* `transformResultContent`, `inferCompactSchema`, `transformMCPResult`, `processMCPResult`.
-* `MCP_AUTH_CACHE_TTL_MS`, `getMcpAuthCachePath`, `isMcpAuthCached`, `setMcpAuthCacheEntry`,
-  `clearMcpAuthCache`, `handleRemoteAuthFailure`.
-
-The SDK's session lives in anyio task scopes, which must be entered and left by one task.
-Each connection therefore owns a holder task that opens the transport and the session, waits
-for `cleanup()`, and closes them in order — the shape of upstream's `client.close()`.
-
-Image blocks use the Anthropic shape (`{"type": "image", "source": {...}}`) internally, as
-upstream's `ContentBlockParam`; the tool's result mapper turns them into LangChain blocks.
-
-Auth (`ClaudeAuthProvider` from `auth.py`): an sse/http connection that fails because the
-server wants credentials (`UnauthorizedError`) becomes `NeedsAuthMCPServer` through
-`handleRemoteAuthFailure`, which also records the server in the 15-minute needs-auth cache
-(`mcp-needs-auth-cache.json` in the config home: `isMcpAuthCached`, `setMcpAuthCacheEntry`,
-`clearMcpAuthCache`; writes are serialized by a lock, upstream's promise chain).
-
-Not ported: `McpAuthError` (a 401 on a tool call of a connected server, which upstream's
-`toolExecution.ts` turns into a `needs-auth` entry of `AppState.mcp.clients`; TDDAgents' AppState
-holds no MCP clients),
-`McpSessionExpiredError`'s reconnect-and-retry and
-`ensureConnectedClient`'s memoized reconnect (a failed session stays failed for the run),
-`callMCPToolWithUrlElicitationRetry` (the -32042 URL-elicitation retry), progress events, image
-resizing (`maybeResizeAndDownsampleImageBuffer`), the IDE special cases and analytics.
-
-The transport each MCP server type connects over (Phase 8).
-
-Ported from `reference/claude-code/src/services/mcp/client.ts` -> `connectToServer`'s transport
-branch (`StdioClientTransport`, `SSEClientTransport`, `StreamableHTTPClientTransport`,
-`WebSocketTransport`), `utils/http.ts` -> `getMCPUserAgent`, and
-`services/mcp/headersHelper.ts` -> `getMcpHeadersFromHelper` / `getMcpServerHeaders`.
-
-A transport is an async context manager yielding the SDK's `(read, write)` streams. The
-connection layer takes the factory as a parameter, which is the seam the offline tests use
-to put an in-memory server where a process or a socket would be.
-
-* **stdio** gets the full process environment plus the entry's `env`, as upstream's
-  `subprocessEnv()` spread. The SDK's own default is a minimal allow-list, so it is
-  overridden on purpose. The server's stderr goes to a temporary file (upstream pipes it so it
-  never reaches the UI) and is logged when the connection fails.
-* **sse** / **http** send `User-Agent` plus the static headers, overridden by the
-  `headersHelper` output. In an interactive session (`trust_check` given) a project or local
-  server's helper runs only once the folder is trusted (`getMcpHeadersFromHelper`'s security check,
-  `headers_helper_trusted`); `-p` runs it without a check, as upstream's
-  `getIsNonInteractiveSession()` branch.
-* **ws** follows the 1.x SDK's `websocket_client` (subprotocol `mcp`, one JSON-RPC message per
-  text frame): `mcp` 2.x ships no WebSocket client, and upstream supports the type.
-
-* **sse** / **http** carry a `ClaudeAuthProvider` through `McpTransportAuth` (the SDK's `auth=`
-  hook): `Bearer` from the stored tokens, `auth()` on a 401, step-up on a 403. A failure the
-  bridge recorded replaces the transport's own error, so `connect_to_server` sees upstream's
-  `UnauthorizedError`.
-
-Not ported: the session-ingress token, proxy and mTLS options,
-`CLAUDE_CODE_SHELL_PREFIX`, and the IDE / claude.ai / in-process transports.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -151,20 +74,16 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-#: `headersHelper.ts`: the helper's `execFileNoThrowWithCwd` timeout.
 HEADERS_HELPER_TIMEOUT_SECONDS = 10.0
 
-#: `(server name, config) -> transport`.
 TransportFactory = Callable[[str, McpServerConfig], AbstractAsyncContextManager[TransportStreams]]
 
 
 def get_mcp_user_agent() -> str:
-    """`getMCPUserAgent`: `tddagents/<version>` (no entrypoint or SDK suffixes: neither exists here)."""
     return get_tddagents_user_agent()
 
 
 def get_mcp_headers_from_helper(server_name: str, config: McpServerConfig) -> dict[str, str] | None:
-    """`getMcpHeadersFromHelper`: the helper's JSON object of headers, or `None` on any failure."""
     if not config.headers_helper:
         return None
     env = {**os.environ, "TDDAGENTS_MCP_SERVER_NAME": server_name, "TDDAGENTS_MCP_SERVER_URL": config.url or ""}
@@ -195,11 +114,6 @@ def get_mcp_headers_from_helper(server_name: str, config: McpServerConfig) -> di
 def headers_helper_trusted(
     server_name: str, config: McpServerConfig, trust_check: Callable[[], bool] | None
 ) -> bool:
-    """
-    `getMcpHeadersFromHelper`'s security check: in an interactive session (`trust_check` given), a
-    project or local server's `headersHelper` runs only once the workspace is trusted; otherwise
-    the helper is skipped (no dynamic headers) and the attempt is logged.
-    """
     if trust_check is None or not config.headers_helper or config.scope not in ("project", "local"):
         return True
     if trust_check():
@@ -210,7 +124,6 @@ def headers_helper_trusted(
 
 
 def get_mcp_server_headers(server_name: str, config: McpServerConfig) -> dict[str, str]:
-    """`getMcpServerHeaders`: static headers, overridden by the helper's."""
     return {**(config.headers or {}), **(get_mcp_headers_from_helper(server_name, config) or {})}
 
 
@@ -232,13 +145,11 @@ async def _stdio(name: str, config: McpServerConfig) -> AsyncIterator[TransportS
 
 
 def transport_auth(name: str, config: McpServerConfig, headers: Mapping[str, str]) -> McpTransportAuth:
-    """`new ClaudeAuthProvider(name, serverRef)` handed to the transport as its `authProvider`."""
     return McpTransportAuth(ClaudeAuthProvider(name, config), str(config.url), create_auth_fetch(headers))
 
 
 @asynccontextmanager
 async def _reraise_auth_failure(auth: McpTransportAuth) -> AsyncIterator[None]:
-    """The transport's `UnauthorizedError` (or `auth()` error) in place of the 401 it produced."""
     try:
         yield
     except Exception as exc:
@@ -269,7 +180,6 @@ async def _sse(name: str, config: McpServerConfig) -> AsyncIterator[TransportStr
 
 @asynccontextmanager
 async def websocket_client(url: str, headers: Mapping[str, str]) -> AsyncIterator[TransportStreams]:
-    """The 1.x SDK's `websocket_client`: subprotocol `mcp`, one JSON-RPC message per text frame."""
     from websockets.asyncio.client import connect
     from websockets.typing import Subprotocol
 
@@ -317,74 +227,61 @@ _TRANSPORTS: dict[str, Callable[[str, McpServerConfig], AbstractAsyncContextMana
 
 
 def open_transport(name: str, config: McpServerConfig) -> AbstractAsyncContextManager[TransportStreams]:
-    """The production `TransportFactory`; an unsupported type raises as upstream's `else` does."""
     opener = _TRANSPORTS.get(config.transport)
     if opener is None:
         raise ValueError(f"Unsupported server type: {config.transport}")
     return opener(name, config)
 
 
-#: `client.ts` constants.
 DEFAULT_CONNECTION_TIMEOUT_MS = 30000
 DEFAULT_MCP_TOOL_TIMEOUT_MS = 100_000_000
 MAX_MCP_DESCRIPTION_LENGTH = 2048
 DESCRIPTION_TRUNCATION_SUFFIX = "… [truncated]"
 MCP_TIMEOUT_ENV = "TDDAGENTS_MCP_TIMEOUT"
 MCP_TOOL_TIMEOUT_ENV = "TDDAGENTS_MCP_TOOL_TIMEOUT"
-#: `processMCPResult`: `ENABLE_MCP_LARGE_OUTPUT_FILES` defined-falsy truncates instead of saving.
 LARGE_OUTPUT_FILES_ENV = "TDDAGENTS_ENABLE_MCP_LARGE_OUTPUT_FILES"
 IMAGE_MIME_TYPES = frozenset({"image/jpeg", "image/png", "image/gif", "image/webp"})
-#: How often an in-flight call checks the context's `CancelToken`, as the hook runner does.
 CANCEL_POLL_SECONDS = 0.05
 
 _LEADING_INT = re.compile(r"^\s*([+-]?\d+)")
 
 
 def parse_int_env(name: str, default: int) -> int:
-    """`parseInt(process.env.X || '', 10) || default`: a leading integer, `0`/NaN fall back."""
     match = _LEADING_INT.match(os.environ.get(name, ""))
     value = int(match.group(1)) if match else 0
     return value or default
 
 
 def get_connection_timeout_ms() -> int:
-    """`getConnectionTimeoutMs`."""
     return parse_int_env(MCP_TIMEOUT_ENV, DEFAULT_CONNECTION_TIMEOUT_MS)
 
 
 def get_mcp_tool_timeout_ms() -> int:
-    """`getMcpToolTimeoutMs`."""
     return parse_int_env(MCP_TOOL_TIMEOUT_ENV, DEFAULT_MCP_TOOL_TIMEOUT_MS)
 
 
 def truncate_description(text: str) -> str:
-    """The `MAX_MCP_DESCRIPTION_LENGTH` cap on tool descriptions and server instructions."""
     if len(text) > MAX_MCP_DESCRIPTION_LENGTH:
         return text[:MAX_MCP_DESCRIPTION_LENGTH] + DESCRIPTION_TRUNCATION_SUFFIX
     return text
 
 
 class McpToolCallError(Exception):
-    """`McpToolCallError`: the server answered `isError: true`; `meta` is the result's `_meta`."""
-
     def __init__(self, message: str, meta: Mapping[str, Any] | None = None) -> None:
         super().__init__(message)
         self.meta = meta
 
 
-#: `MCP_AUTH_CACHE_TTL_MS` (15 minutes).
 MCP_AUTH_CACHE_TTL_MS = 15 * 60 * 1000
 MCP_AUTH_CACHE_FILE = "mcp-needs-auth-cache.json"
 _auth_cache_lock = threading.Lock()
 
 
 def get_mcp_auth_cache_path() -> Path:
-    """`getMcpAuthCachePath`."""
     return config_home() / MCP_AUTH_CACHE_FILE
 
 
 def _read_mcp_auth_cache() -> dict[str, Any]:
-    """`getMcpAuthCache`: `{}` for a missing or unparsable file."""
     try:
         data = json.loads(get_mcp_auth_cache_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -393,7 +290,6 @@ def _read_mcp_auth_cache() -> dict[str, Any]:
 
 
 def is_mcp_auth_cached(server_id: str) -> bool:
-    """`isMcpAuthCached`: a needs-auth entry younger than the TTL."""
     entry = _read_mcp_auth_cache().get(server_id)
     if not isinstance(entry, dict) or not isinstance(entry.get("timestamp"), (int, float)):
         return False
@@ -401,7 +297,6 @@ def is_mcp_auth_cached(server_id: str) -> bool:
 
 
 def set_mcp_auth_cache_entry(server_id: str) -> None:
-    """`setMcpAuthCacheEntry`: serialized read-modify-write, best effort."""
     with _auth_cache_lock:
         try:
             cache = _read_mcp_auth_cache()
@@ -414,7 +309,6 @@ def set_mcp_auth_cache_entry(server_id: str) -> None:
 
 
 def clear_mcp_auth_cache() -> None:
-    """`clearMcpAuthCache`."""
     try:
         get_mcp_auth_cache_path().unlink()
     except OSError:
@@ -422,7 +316,6 @@ def clear_mcp_auth_cache() -> None:
 
 
 async def handle_remote_auth_failure(name: str, config: McpServerConfig, transport_type: str) -> NeedsAuthMCPServer:
-    """`handleRemoteAuthFailure`: cache the needs-auth entry and answer the `needs-auth` state."""
     label = {"sse": "SSE", "http": "HTTP", "claudeai-proxy": "claude.ai proxy"}[transport_type]
     logger.debug("MCP server %s: Authentication required for %s server", name, label)
     set_mcp_auth_cache_entry(name)
@@ -430,7 +323,6 @@ async def handle_remote_auth_failure(name: str, config: McpServerConfig, transpo
 
 
 def _is_unauthorized(error: BaseException | None) -> bool:
-    """`error instanceof UnauthorizedError`, looking inside anyio's exception groups."""
     if isinstance(error, UnauthorizedError):
         return True
     if isinstance(error, BaseExceptionGroup):
@@ -443,7 +335,6 @@ async def _cancel_elicitation(context: ClientRequestContext, params: ElicitReque
 
 
 def _elicitation_callback(name: str, callback: ElicitationCallback | None) -> ElicitationFnT:
-    """The session's elicitation callback: the caller's, bound to the server's name, else `cancel`."""
     if callback is None:
         return _cancel_elicitation
 
@@ -456,7 +347,6 @@ def _elicitation_callback(name: str, callback: ElicitationCallback | None) -> El
 def _message_handler(
     name: str, on_elicitation_complete: OnElicitationComplete | None
 ) -> MessageHandlerFnT | None:
-    """The session's notification tee: an `elicitation/complete` reaches `on_elicitation_complete`."""
     if on_elicitation_complete is None:
         return None
 
@@ -484,12 +374,6 @@ async def connect_to_server(
     on_elicitation_complete: OnElicitationComplete | None = None,
     trust_check: Callable[[], bool] | None = None,
 ) -> MCPServerConnection:
-    """
-    `connectToServer`: a `ConnectedMCPServer` whose `cleanup` closes it, a `NeedsAuthMCPServer`
-    (an sse/http server answering `UnauthorizedError`), or a `FailedMCPServer`. `trust_check` is the
-    interactive session's workspace trust: an untrusted project/local server's transport opens
-    without its `headersHelper` (the connection keeps the full config, for a reconnect once trusted).
-    """
     if not headers_helper_trusted(name, config, trust_check):
         opener = transport_factory
 
@@ -517,7 +401,7 @@ async def connect_to_server(
                 box["session"] = session
                 ready.set()
                 await stop.wait()
-        except Exception as exc:  # noqa: BLE001 - upstream's catch: a failed connection is a state
+        except Exception as exc:
             box["error"] = exc
         finally:
             ready.set()
@@ -559,24 +443,22 @@ async def connect_to_server(
 
 
 async def fetch_tools_for_client(client: MCPServerConnection) -> list[Any]:
-    """`fetchToolsForClient`'s request half: the server's `Tool` definitions (wrapped in `tools.py`)."""
     if not isinstance(client, ConnectedMCPServer) or not getattr(client.capabilities, "tools", None):
         return []
     try:
         result = await client.session.list_tools()
-    except Exception as exc:  # noqa: BLE001 - upstream logs and returns []
+    except Exception as exc:
         logger.warning("MCP server %s: failed to fetch tools: %s", client.name, exc)
         return []
     return list(result.tools)
 
 
 async def fetch_resources_for_client(client: MCPServerConnection) -> list[ServerResource]:
-    """`fetchResourcesForClient`."""
     if not isinstance(client, ConnectedMCPServer) or not getattr(client.capabilities, "resources", None):
         return []
     try:
         result = await client.session.list_resources()
-    except Exception as exc:  # noqa: BLE001 - upstream logs and returns []
+    except Exception as exc:
         logger.warning("MCP server %s: failed to fetch resources: %s", client.name, exc)
         return []
     return [
@@ -594,7 +476,6 @@ def _persist_id(server_name: str, kind: str) -> str:
 def _persist_blob_to_text_block(
     data: bytes, mime_type: str | None, server_name: str, source_description: str, *, run_id: str, cwd: str | Path
 ) -> list[dict[str, Any]]:
-    """`persistBlobToTextBlock`."""
     try:
         path, size = persist_binary_content(data, mime_type, _persist_id(server_name, "blob"), run_id=run_id, cwd=cwd)
     except OSError as exc:
@@ -614,7 +495,6 @@ def _image_block(data: str, mime_type: str | None) -> dict[str, Any]:
 def transform_result_content(
     item: Mapping[str, Any], server_name: str, *, run_id: str, cwd: str | Path
 ) -> list[dict[str, Any]]:
-    """`transformResultContent`: one MCP content item as API content blocks."""
     kind = item.get("type")
     if kind == "text":
         return [{"type": "text", "text": item.get("text", "")}]
@@ -657,7 +537,6 @@ def _js_typeof(value: Any) -> str:
 
 
 def infer_compact_schema(value: Any, depth: int = 2) -> str:
-    """`inferCompactSchema`: a jq-friendly type signature."""
     if value is None:
         return "null"
     if isinstance(value, list):
@@ -682,7 +561,6 @@ def _json_stringify(value: Any, indent: int | None = None) -> str:
 def transform_mcp_result(
     result: Mapping[str, Any], tool: str, name: str, *, run_id: str, cwd: str | Path
 ) -> tuple[MCPToolResult, MCPResultType, str | None]:
-    """`transformMCPResult`: `(content, type, schema)`; an unknown shape raises."""
     if "toolResult" in result:
         return str(result["toolResult"]), "toolResult", None
     if result.get("structuredContent") is not None:
@@ -698,7 +576,6 @@ def transform_mcp_result(
 
 
 def _env_defined_falsy(name: str) -> bool:
-    """`isEnvDefinedFalsy`."""
     value = os.environ.get(name)
     return value is not None and value.strip().lower() in ("0", "false", "no", "off")
 
@@ -706,7 +583,6 @@ def _env_defined_falsy(name: str) -> bool:
 def process_mcp_result(
     result: Mapping[str, Any], tool: str, name: str, *, run_id: str, cwd: str | Path
 ) -> MCPToolResult:
-    """`processMCPResult`: small results pass; large ones are saved to a file, or truncated."""
     content, result_type, schema = transform_mcp_result(result, tool, name, run_id=run_id, cwd=cwd)
     if not mcp_content_needs_truncation(content):
         return content
@@ -736,7 +612,6 @@ def process_mcp_result(
 
 
 async def _race_cancel(awaitable: Awaitable[Any], cancel: Any) -> Any:
-    """Await `awaitable`, abandoning it when `cancel.cancelled` turns true (upstream's `signal`)."""
     call = asyncio.ensure_future(awaitable)
     try:
         while True:
@@ -761,7 +636,6 @@ async def call_mcp_tool(
     meta: Mapping[str, Any] | None = None,
     cancel: Any = None,
 ) -> dict[str, Any]:
-    """`callMCPTool`: `{"content", "_meta"?, "structuredContent"?}`; `isError` raises `McpToolCallError`."""
     timeout_ms = get_mcp_tool_timeout_ms()
     try:
         raw = await asyncio.wait_for(
@@ -799,7 +673,6 @@ async def call_mcp_tool(
 async def read_resource(
     client: ConnectedMCPServer, uri: str, *, run_id: str, cwd: str | Path
 ) -> dict[str, Any]:
-    """`ReadMcpResourceTool.call`'s request and content mapping: `{"contents": [...]}`."""
     result = await client.session.read_resource(uri)
     contents: list[dict[str, Any]] = []
     for index, item in enumerate(result.model_dump(by_alias=True, exclude_none=True).get("contents", [])):
@@ -826,7 +699,6 @@ async def read_resource(
 
 
 def get_mcp_instructions(clients: Sequence[MCPServerConnection]) -> str | None:
-    """`constants/prompts.ts` -> `getMcpInstructions`: the system-prompt section, or `None`."""
     blocks = [
         f"## {c.name}\n{c.instructions}"
         for c in clients

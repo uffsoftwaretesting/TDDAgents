@@ -1,26 +1,3 @@
-"""
-The coverage every RunTests run reports (Phase 12), read from the report the test command writes.
-
-Since 2026-11-03 the project declares how its tests run (`app/tdd/project_config.py`), and with
-`coverageReport` the test command writes a coverage report to `$TDDAGENTS_COVERAGE_REPORT` in one of
-the two formats nearly every ecosystem can produce:
-
-* **cobertura** XML (coverage.py `--cov-report=xml`, istanbul/c8 `cobertura`, coverlet, JaCoCo and
-  gcovr converters): each `<class filename=…>`'s `<line number hits branch condition-coverage>`;
-* **lcov** tracefiles (istanbul/c8/vitest `lcov`, `cargo llvm-cov --lcov`, `go-test-coverage`, simplecov
-  lcov): each `SF:` record's `DA:` lines and `BRDA:` branches.
-
-The figure is **line + branch** over the production code, as coverage.py's total: covered lines plus
-covered branches over all lines plus all branches. A file the project declares as a test, test
-support or excluded is left out, so a runner that also measures its tests does not inflate it.
-A cobertura report with no per-file data falls back to its root totals.
-
-Coverage is guidance, not a gate (user decision, 2026-10-28): REFACTOR, still mandatory, ends on a
-passing run, and raising coverage is part of its work, with `COVERAGE_RULE_OF_THUMB` as a good rule
-of thumb. A report that measured nothing is `NO_CODE`; no report, an unreadable one or no declared
-report is `UNAVAILABLE`.
-"""
-
 from __future__ import annotations
 
 import os
@@ -33,7 +10,6 @@ from xml.etree import ElementTree
 
 from app.tdd.project_config import project_relative_path
 
-#: Line + branch coverage of the production code that is a good rule of thumb (user decision).
 COVERAGE_RULE_OF_THUMB = 90.0
 
 
@@ -59,7 +35,6 @@ class CoverageReading:
 UNAVAILABLE = CoverageReading(CoverageStatus.UNAVAILABLE)
 NO_CODE = CoverageReading(CoverageStatus.NO_CODE)
 
-#: Whether a file the report names is production code (its path as the report gives it).
 FileFilter = Callable[[str], bool]
 
 _CONDITION = re.compile(r"\((\d+)/(\d+)\)")
@@ -149,7 +124,6 @@ def _read_lcov(text: str, include: FileFilter) -> CoverageReading:
 
 def production_filter(is_test_or_excluded: Callable[[str], bool],
                       root: str | os.PathLike[str] | None) -> FileFilter:
-    """A `FileFilter` keeping the files inside the project the declared patterns do not call tests or excluded."""
     def include(name: str) -> bool:
         relative = project_relative_path(name.replace("\\", "/"), root)
         return relative is None or not is_test_or_excluded(relative)
@@ -159,7 +133,6 @@ def production_filter(is_test_or_excluded: Callable[[str], bool],
 
 def read_coverage(report_text: str | None, report_format: str | None, include: FileFilter = lambda _: True,
                   ) -> CoverageReading:
-    """The line + branch reading of a `cobertura` or `lcov` report (`None` when none was written)."""
     if report_text is None or not report_text.strip():
         return UNAVAILABLE
     if report_format == "cobertura":

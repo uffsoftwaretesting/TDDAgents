@@ -1,34 +1,3 @@
-"""
-Persisting oversized tool results, and the preview that replaces them (Phase 2).
-
-Ported from:
-- `reference/claude-code/src/utils/toolResultStorage.ts` -> `getPersistenceThreshold`,
-  `persistToolResult`, `generatePreview`, `buildLargeToolResultMessage`,
-  `maybePersistLargeToolResult`
-- `reference/claude-code/src/constants/toolLimits.ts` -> `DEFAULT_MAX_RESULT_SIZE_CHARS`
-- `reference/claude-code/src/utils/format.ts` -> `formatFileSize`
-
-The shape is upstream's, including the parts that look like details and are not:
-
-* **The preview is head-only.** 2000 bytes, cut at the last newline *only* if that newline
-  is past the halfway mark, otherwise a hard cut. No tail.
-* **`DEFAULT_MAX_RESULT_SIZE_CHARS` is a clamp, not a default.** A tool declaring more than
-  50 000 still persists at 50 000; the declared number only bites when it is lower.
-* **`math.inf` is a hard opt-out**, checked before anything else. `ReadFile` is the one
-  tool that uses it, for upstream's reason: persisting a read creates a
-  ReadFile -> file -> ReadFile loop, and the tool already bounds itself.
-* **Persistence failure is fail-open.** If the file cannot be written the original result
-  is returned untouched — a storage problem must not also destroy the output.
-* **Writes are create-only.** Upstream opens with `'wx'` and swallows `EEXIST`, because a
-  tool_use id is unique and its content deterministic, so a replay must not rewrite.
-
-The directory layout mirrors upstream's — `<config>/projects/<sanitized cwd>/<run>/tool-results/`
-— rather than living inside the workspace, so generated code never contains the agent's own
-scratch. Upstream's `Read` is not workspace-bounded and can open that path directly; ours is,
-so `app/tools/utils.py` admits this one directory as an extra read root, which is what
-keeps the path in the preview a path the model can actually use.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -52,17 +21,13 @@ from app.constants.tool_limits import (
 logger = logging.getLogger(__name__)
 
 
-#: `toolResultStorage.ts` -> `PREVIEW_SIZE_BYTES`.
 PREVIEW_SIZE_BYTES = 2000
 
-#: `toolResultStorage.ts` -> the tags that wrap the replacement message.
 PERSISTED_OUTPUT_TAG = "<persisted-output>"
 PERSISTED_OUTPUT_CLOSING_TAG = "</persisted-output>"
 
-#: `toolResultStorage.ts` -> `TOOL_RESULTS_SUBDIR`.
 TOOL_RESULTS_SUBDIR = "tool-results"
 
-#: `sessionStoragePortable.ts` -> `MAX_SANITIZED_LENGTH`.
 MAX_SANITIZED_LENGTH = 200
 
 _NON_ALNUM = re.compile(r"[^a-zA-Z0-9]")
@@ -70,13 +35,11 @@ _UNSAFE_IN_FILENAME = re.compile(r"[^A-Za-z0-9._-]")
 
 
 def config_home() -> Path:
-    """`envUtils.ts` -> `getClaudeConfigHomeDir`, under this project's own name."""
     override = os.environ.get("TDDAGENTS_CONFIG_DIR")
     return Path(override) if override else Path.home() / ".tddagents"
 
 
 def sanitize_path(name: str) -> str:
-    """`sessionStoragePortable.ts` -> `sanitizePath`, hash suffix included."""
     sanitized = _NON_ALNUM.sub("-", name)
     if len(sanitized) > MAX_SANITIZED_LENGTH:
         import hashlib
@@ -87,20 +50,11 @@ def sanitize_path(name: str) -> str:
 
 
 def safe_file_stem(tool_use_id: str) -> str:
-    """
-    The filename for a tool_use id.
-
-    Upstream writes `${id}.txt` with the id verbatim, because its ids come from the API and
-    are already alphanumeric. Ours arrive from whichever provider answered, so anything that
-    could leave the directory is replaced — for a well-formed id such as `toolu_01ABC` this
-    is the identity, which is what keeps the layout upstream's.
-    """
     cleaned = _UNSAFE_IN_FILENAME.sub("-", tool_use_id).lstrip(".")
     return cleaned[:MAX_SANITIZED_LENGTH] or "result"
 
 
 def tool_results_dir(run_id: str, working_directory: str | Path) -> Path:
-    """`<config>/projects/<sanitized cwd>/<run>/tool-results/`."""
     return (
         config_home()
         / "projects"
@@ -111,19 +65,12 @@ def tool_results_dir(run_id: str, working_directory: str | Path) -> Path:
 
 
 def get_persistence_threshold(declared_max_result_size_chars: float) -> float:
-    """
-    `getPersistenceThreshold`, minus the feature-flag override that has no analogue here.
-
-    The infinity opt-out is checked first, as upstream checks it before the override so no
-    remote configuration can switch persistence back on for a tool that must never have it.
-    """
     if not math.isfinite(declared_max_result_size_chars):
         return declared_max_result_size_chars
     return min(declared_max_result_size_chars, DEFAULT_MAX_RESULT_SIZE_CHARS)
 
 
 def format_file_size(size_bytes: int) -> str:
-    """`format.ts` -> `formatFileSize`: `N bytes`, then KB/MB/GB at one decimal, `.0` stripped."""
     if size_bytes < 1024:
         return f"{size_bytes} bytes"
     for unit in ("KB", "MB", "GB"):
@@ -132,16 +79,10 @@ def format_file_size(size_bytes: int) -> str:
         if size < 1024 or unit == "GB":
             rendered = f"{size:.1f}".removesuffix(".0")
             return f"{rendered}{unit}"
-    return f"{size_bytes} bytes"  # pragma: no cover - the loop always returns
+    return f"{size_bytes} bytes"
 
 
 def generate_preview(content: str, max_bytes: int = PREVIEW_SIZE_BYTES) -> tuple[str, bool]:
-    """
-    `generatePreview` -> `(preview, has_more)`.
-
-    The newline snap applies only past the halfway mark, so a long unbroken line is cut
-    hard rather than collapsing the preview to almost nothing.
-    """
     if len(content) <= max_bytes:
         return content, False
     head = content[:max_bytes]
@@ -153,7 +94,6 @@ def generate_preview(content: str, max_bytes: int = PREVIEW_SIZE_BYTES) -> tuple
 def build_large_tool_result_message(
     original_size: int, filepath: Path | str, preview: str, has_more: bool
 ) -> str:
-    """`buildLargeToolResultMessage`, wording and layout verbatim."""
     message = f"{PERSISTED_OUTPUT_TAG}\n"
     message += (
         f"Output too large ({format_file_size(original_size)}). "
@@ -169,12 +109,6 @@ def build_large_tool_result_message(
 def persist_tool_result(
     content: str, tool_use_id: str, run_id: str, working_directory: str | Path
 ) -> Path | None:
-    """
-    Write the full result where the model can fetch it. `None` if it could not be written.
-
-    Create-only, as upstream: an existing file for this tool_use id already holds exactly
-    this content, so a replay reuses it instead of rewriting it.
-    """
     directory = tool_results_dir(run_id, working_directory)
     filepath = directory / f"{safe_file_stem(tool_use_id)}.txt"
     try:
@@ -184,8 +118,6 @@ def persist_tool_result(
         return None
 
     try:
-        # Create-only. An existing file for this id already holds exactly this content, so a
-        # replay reuses it; `x` says that in one flag instead of a stat that could race.
         with open(filepath, "x", encoding="utf-8") as handle:
             handle.write(content)
     except FileExistsError:
@@ -205,13 +137,6 @@ def maybe_persist_large_result(
     working_directory: str | Path,
     max_result_size_chars: float = MAX_TOOL_RESULT_BYTES,
 ) -> str:
-    """
-    `maybePersistLargeToolResult`: the content to send the model, in upstream's order.
-
-    Empty output is replaced first — upstream's inc-4586, where an empty tool result makes
-    some models emit a stop sequence — then the threshold decides, then a write failure
-    leaves the original content alone.
-    """
     if not content.strip():
         return f"({tool_name} completed with no output)"
 
@@ -228,24 +153,8 @@ def maybe_persist_large_result(
     return build_large_tool_result_message(size, filepath, preview, has_more)
 
 
-# ── Phase 5: the per-message aggregate budget ─────────────────────────────────
-#
-# Ported from `reference/claude-code/src/utils/toolResultStorage.ts` ->
-# `getPerMessageBudgetLimit`, `provisionContentReplacementState`,
-# `reconstructContentReplacementState`, `collectCandidatesByMessage`,
-# `partitionByPriorDecision`, `selectFreshToReplace`, `replaceToolResultContents`,
-# `buildReplacement`, `enforceToolResultBudget`, `applyToolResultBudget`.
-#
-# One "message" of tool results upstream is one API user message; here it is the run of
-# `ToolMessage`s between two assistant responses. A result's fate is frozen once seen: a
-# replaced one is re-applied byte-identically every turn, an unreplaced one is never
-# replaced later (either change would rewrite a prefix the provider already cached).
-
-
 @dataclass(frozen=True, slots=True)
 class ToolResultReplacementRecord:
-    """`ToolResultReplacementRecord` (`kind: 'tool-result'`)."""
-
     tool_use_id: str
     replacement: str
 
@@ -258,10 +167,6 @@ class _Candidate:
 
 
 def get_per_message_budget_limit() -> int:
-    """
-    `getPerMessageBudgetLimit`: `MAX_TOOL_RESULTS_PER_MESSAGE_CHARS`. Upstream's override is
-    the GrowthBook flag `tengu_hawthorn_window`, which this build does not have.
-    """
     return MAX_TOOL_RESULTS_PER_MESSAGE_CHARS
 
 
@@ -280,7 +185,6 @@ def _content_size(content: Any) -> int:
 
 
 def _candidates_from(message: Any) -> list[_Candidate]:
-    """`collectCandidatesFromMessage`: non-empty, non-image, not-yet-compacted results."""
     content = getattr(message, "content", None)
     if not content or _is_content_already_compacted(content) or _has_image_block(content):
         return []
@@ -288,12 +192,6 @@ def _candidates_from(message: Any) -> list[_Candidate]:
 
 
 def _collect_candidates_by_message(messages: Sequence[Any]) -> list[list[_Candidate]]:
-    """
-    `collectCandidatesByMessage`: groups split only by a *new* assistant response (records
-    split from one response share an id). *Divergence:* an assistant message with no id is
-    always a new response — upstream's always carry one, ours may not, and treating a
-    missing id as "same as the last" would merge whole turns into one group.
-    """
     groups: list[list[_Candidate]] = []
     current: list[_Candidate] = []
     seen: set[str] = set()
@@ -315,7 +213,6 @@ def _collect_candidates_by_message(messages: Sequence[Any]) -> list[list[_Candid
 
 
 def _tool_name_map(messages: Sequence[Any]) -> dict[str, str]:
-    """`buildToolNameMap`: tool_use id -> tool name, from the assistants' tool calls."""
     names: dict[str, str] = {}
     for message in messages:
         if getattr(message, "type", None) != "ai":
@@ -326,7 +223,6 @@ def _tool_name_map(messages: Sequence[Any]) -> dict[str, str]:
 
 
 def _select_fresh_to_replace(fresh: list[_Candidate], frozen_size: int, limit: int) -> list[_Candidate]:
-    """`selectFreshToReplace`: largest first until the visible total fits, or fresh runs out."""
     selected: list[_Candidate] = []
     remaining = frozen_size + sum(c.size for c in fresh)
     for candidate in sorted(fresh, key=lambda c: c.size, reverse=True):
@@ -344,7 +240,6 @@ def _content_text(content: Any) -> str:
 
 
 def _build_replacement(candidate: _Candidate, run_id: str, working_directory: str | Path) -> str | None:
-    """`buildReplacement`: persist the full result; the preview message, or `None` on failure."""
     text = _content_text(candidate.content)
     filepath = persist_tool_result(text, candidate.tool_use_id, run_id, working_directory)
     if filepath is None:
@@ -354,7 +249,6 @@ def _build_replacement(candidate: _Candidate, run_id: str, working_directory: st
 
 
 def _replace_tool_result_contents(messages: Sequence[Any], replacements: dict[str, str]) -> list[Any]:
-    """`replaceToolResultContents`: untouched messages are passed through by reference."""
     out: list[Any] = []
     for message in messages:
         replacement = (
@@ -374,7 +268,6 @@ def enforce_tool_result_budget(
     working_directory: str | Path,
     skip_tool_names: frozenset[str] = frozenset(),
 ) -> tuple[list[Any], list[ToolResultReplacementRecord]]:
-    """`enforceToolResultBudget` -> `(messages, newly_replaced)`. Mutates `state`."""
     names = _tool_name_map(messages) if skip_tool_names else {}
     limit = get_per_message_budget_limit()
     replacements: dict[str, str] = {}
@@ -432,10 +325,6 @@ def apply_tool_result_budget(
     working_directory: str | Path,
     skip_tool_names: frozenset[str] = frozenset(),
 ) -> list[Any]:
-    """
-    `applyToolResultBudget`: no state means the feature is off (upstream's external build:
-    see `provision_content_replacement_state`), and the messages pass through unchanged.
-    """
     if state is None:
         return list(messages)
     out, _ = enforce_tool_result_budget(
@@ -447,10 +336,6 @@ def apply_tool_result_budget(
 def reconstruct_content_replacement_state(
     messages: Sequence[Any], records: Sequence[ToolResultReplacementRecord]
 ) -> ContentReplacementState:
-    """
-    `reconstructContentReplacementState`: every candidate in `messages` is frozen as seen,
-    and recorded replacements for those ids are restored.
-    """
     from app.tool import ContentReplacementState
 
     candidate_ids = {c.tool_use_id for group in _collect_candidates_by_message(messages) for c in group}
@@ -467,12 +352,6 @@ def provision_content_replacement_state(
     *,
     enabled: bool = False,
 ) -> ContentReplacementState | None:
-    """
-    `provisionContentReplacementState`. Upstream gates the feature on GrowthBook
-    `tengu_hawthorn_steeple`, which defaults to `false`; with no GrowthBook here that default
-    is the build's, so `enabled` is `False` unless a caller opts in. Disabled -> `None`
-    (enforcement skipped); no history -> a fresh state; history -> reconstructed.
-    """
     from app.tool import ContentReplacementState
 
     if not enabled:

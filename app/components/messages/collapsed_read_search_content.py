@@ -1,31 +1,3 @@
-"""
-The REPL's rendering of consecutive search/read tool uses.
-
-Ported from `reference/claude-code/src/components/messages/CollapsedReadSearchContent.tsx` (the
-collapsed row, its `⎿` hint and the verbose `VerboseToolUse` view) and the grouping
-`components/Messages.tsx` applies through `collapseReadSearchGroups`, for a terminal that prints
-lines instead of re-rendering a row (user decision 2026-11-01):
-
-* each collapsible call prints its hint as it arrives (`  ⎿  <hint>`, a multi-line hint indented
-  under the `⎿`), and its result is absorbed;
-* when the group closes (assistant text, a non-collapsible tool, a result outside the group, a
-  user message, or the end of the turn) the past-tense summary prints (`  Searched for 2
-  patterns, read 3 files`);
-* with `verbose` (`--verbose`), each collapsed call prints as `VerboseToolUse` instead:
-  `● Name(input)`, then `  ⎿  ` and its result (`render_tool_result_message`, nothing for an
-  errored call), and the recalled memories after the group.
-
-Attachments, meta and system messages never close a group (upstream defers them past it), and a
-tool-use summary is not shown (the REPL ignores it upstream too). A stop-hook summary closes the
-group and prints as `app/components/messages/system_text_message.py` renders it (the turn is ending).
-
-Every other call prints when its result arrives, as upstream's finished screen shows it (user decision
-2026-11-14): its row (`app/components/messages/assistant_tool_use_message.py`) and, under it, its result
-(`app/components/messages/user_tool_result_message/`). A row printed at the call would be a row whose
-result lands lines later, among other calls'. Until then the call is running (`running_calls`, which the
-REPL's status line names); the end of the turn prints the rows of calls that never got a result.
-"""
-
 from __future__ import annotations
 
 import posixpath
@@ -47,13 +19,11 @@ from app.utils.collapse_read_search import (
 )
 from app.utils.messages import StopHookSummaryMessage
 
-#: The `MessageResponse` gutter and its continuation indent.
 RESPONSE_GUTTER = "  ⎿  "
 CONTINUATION = "     "
 
 
 def response_lines(text: str) -> list[str]:
-    """`MessageResponse`: the first line after `  ⎿  `, the rest indented under it."""
     lines = text.split("\n")
     return [RESPONSE_GUTTER + lines[0], *(CONTINUATION + line for line in lines[1:])]
 
@@ -66,8 +36,6 @@ def _text_of(message: AIMessage) -> str:
 
 
 class CollapsedReadSearchRenderer:
-    """Feeds conversation events through the read/search collapse; returns the lines to print."""
-
     def __init__(
         self, tools: Callable[[], Sequence[Tool]], context: Callable[[], Any], render: Callable[[Any], str | None],
         *, verbose: bool = False, final_text: Callable[[str], str] | None = None,
@@ -76,20 +44,15 @@ class CollapsedReadSearchRenderer:
         self._context = context
         self._render = render
         self.verbose = verbose
-        #: How the message that ends a turn is drawn (`assistant_text_message.style_final_message` on a
-        #: terminal that shows colour); `None` keeps it a `●` row like any other text.
         self._final_text = final_text
         self.group: ReadSearchGroup | None = None
         self._shown_hint: str | None = None
-        #: The calls outside a group whose results have not arrived, by id, in call order.
         self._pending: dict[str, Any] = {}
 
     def running_calls(self) -> list[Any]:
-        """The calls printed only once their results arrive, oldest first."""
         return list(self._pending.values())
 
     def feed(self, event: Any) -> list[str]:
-        """The lines `event` adds to the terminal."""
         if isinstance(event, AIMessage):
             return [] if event.additional_kwargs.get("is_meta") else self._assistant(event)
         if isinstance(event, ToolMessage):
@@ -106,11 +69,9 @@ class CollapsedReadSearchRenderer:
             return []
         if isinstance(event, StopHookSummaryMessage):
             return [*self.flush(), *render_stop_hook_summary(event, verbose=self.verbose)]
-        # Anything else (the turn's verdict, its result) closes the group; a running call keeps waiting.
         return [*self._close_group(), *self._plain(event)]
 
     def flush(self) -> list[str]:
-        """Close the open group, then print the rows of the calls still without a result."""
         lines = self._close_group()
         pending, self._pending = list(self._pending.values()), {}
         for call in pending:
@@ -120,7 +81,6 @@ class CollapsedReadSearchRenderer:
         return lines
 
     def _close_group(self) -> list[str]:
-        """Close the open group: its summary (or, verbose, its recalled memories)."""
         group, self.group, self._shown_hint = self.group, None, None
         if group is None or group.is_empty:
             return []
@@ -167,7 +127,6 @@ class CollapsedReadSearchRenderer:
         return lines
 
     def _verbose_header(self, call: Any, tools: Sequence[Tool]) -> str:
-        """`VerboseToolUse`'s header: `● <userFacingName>(<renderToolUseMessage(input, verbose)>)`."""
         name, args = str(call.get("name")), call.get("args") or {}
         tool = find_tool_by_name(tools, name)
         if tool is None:

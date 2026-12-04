@@ -1,16 +1,3 @@
-"""
-Flagged plugins: plugins auto-removed because their marketplace delisted them.
-
-Ported from `reference/claude-code/src/utils/plugins/pluginFlagging.ts` -> `FLAGGED_PLUGINS_FILENAME`,
-`FlaggedPlugin`, `SEEN_EXPIRY_MS`, `parsePluginsData`, `readFromDisk`, `writeToDisk`,
-`loadFlaggedPlugins`, `getFlaggedPlugins`, `addFlaggedPlugin`, `markFlaggedPluginsSeen`,
-`removeFlaggedPlugin`.
-
-Stored in `<plugins dir>/flagged-plugins.json`, mode 0600, written atomically (temp file and
-rename). A module-level cache serves `get_flagged_plugins` synchronously; it is filled by the
-first async call. An entry seen more than 48 hours ago is dropped on the next load.
-"""
-
 from __future__ import annotations
 
 import json
@@ -26,13 +13,10 @@ from app.utils.plugins.plugin_directories import get_plugins_directory
 logger = logging.getLogger("TDDOrchestrator.Plugins")
 
 FLAGGED_PLUGINS_FILENAME = "flagged-plugins.json"
-#: `SEEN_EXPIRY_MS`: 48 hours.
 SEEN_EXPIRY_MS = 48 * 60 * 60 * 1000
 
 
 class FlaggedPlugin(TypedDict):
-    """`FlaggedPlugin`."""
-
     flaggedAt: str
     seenAt: NotRequired[str]
 
@@ -52,12 +36,10 @@ def _parse_iso_ms(value: str) -> float | None:
 
 
 def get_flagged_plugins_path() -> str:
-    """`getFlaggedPluginsPath`."""
     return os.path.join(get_plugins_directory(), FLAGGED_PLUGINS_FILENAME)
 
 
 def parse_plugins_data(content: str) -> dict[str, FlaggedPlugin]:
-    """`parsePluginsData`: well-formed entries only; anything else is `{}`."""
     parsed: Any = json.loads(content)
     if not isinstance(parsed, dict) or not isinstance(parsed.get("plugins"), dict):
         return {}
@@ -98,7 +80,6 @@ async def _write_to_disk(plugins: dict[str, FlaggedPlugin]) -> None:
 
 
 async def load_flagged_plugins() -> None:
-    """`loadFlaggedPlugins`: fill the cache, dropping entries seen 48 hours ago or more."""
     global _cache
     all_plugins = await _read_from_disk()
     now = datetime.now(UTC).timestamp() * 1000
@@ -115,12 +96,10 @@ async def load_flagged_plugins() -> None:
 
 
 def get_flagged_plugins() -> dict[str, FlaggedPlugin]:
-    """`getFlaggedPlugins`: the cache, `{}` before the first load."""
     return _cache if _cache is not None else {}
 
 
 async def add_flagged_plugin(plugin_id: str) -> None:
-    """`addFlaggedPlugin`."""
     global _cache
     if _cache is None:
         _cache = await _read_from_disk()
@@ -130,7 +109,6 @@ async def add_flagged_plugin(plugin_id: str) -> None:
 
 
 async def mark_flagged_plugins_seen(plugin_ids: list[str]) -> None:
-    """`markFlaggedPluginsSeen`: set `seenAt` on entries that lack it."""
     global _cache
     if _cache is None:
         _cache = await _read_from_disk()
@@ -147,7 +125,6 @@ async def mark_flagged_plugins_seen(plugin_ids: list[str]) -> None:
 
 
 async def remove_flagged_plugin(plugin_id: str) -> None:
-    """`removeFlaggedPlugin`."""
     global _cache
     if _cache is None:
         _cache = await _read_from_disk()
@@ -159,7 +136,6 @@ async def remove_flagged_plugin(plugin_id: str) -> None:
 
 
 def reset_flagged_plugins_cache() -> None:
-    """Forget the cache (tests; upstream resets module state between tests)."""
     global _cache
     _cache = None
 

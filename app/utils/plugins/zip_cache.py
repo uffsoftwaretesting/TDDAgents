@@ -1,27 +1,3 @@
-"""
-The plugin zip cache: plugins stored as ZIP archives on a mounted directory, extracted into a
-session-local temporary directory when loaded.
-
-Ported from `reference/claude-code/src/utils/plugins/zipCache.ts` -> `isPluginZipCacheEnabled`,
-`getPluginZipCachePath`, `getZipCacheKnownMarketplacesPath`, `getZipCacheInstalledPluginsPath`,
-`getZipCacheMarketplacesDir`, `getZipCachePluginsDir`, `getSessionPluginCachePath`,
-`cleanupSessionPluginCache`, `resetSessionPluginCache`, `atomicWriteToZipCache`,
-`createZipFromDirectory`, `collectFilesForZip`, `extractZipToDirectory`,
-`convertDirectoryToZipInPlace`, `getMarketplaceJsonRelativePath`,
-`isMarketplaceSourceSupportedByZipCache`.
-
-Product substitutions: `CLAUDE_CODE_PLUGIN_USE_ZIP_CACHE` / `CLAUDE_CODE_PLUGIN_CACHE_DIR` are
-`TDDAGENTS_PLUGIN_USE_ZIP_CACHE` / `TDDAGENTS_PLUGIN_CACHE_DIR`; the session directory is
-`tddagents-plugin-session-<hex>` (upstream `claude-plugin-session-<hex>`).
-
-Upstream zips with fflate (`zipSync`, level 6, each entry `[data, {os: 3, attrs: mode << 16}]`);
-here `zipfile` with `ZIP_DEFLATED` level 6 and `create_system = 3` writes the same Unix
-`external_attr`, so `parse_zip_modes` reads the modes back on extraction. Upstream's
-`lstat`-then-`stat` walk is kept: `.git` is skipped, a symlinked directory is skipped, a
-symlinked file is stored with its target's content and mode, and a directory already visited
-(by device and inode, unless both are 0) is skipped as a cycle.
-"""
-
 from __future__ import annotations
 
 import io
@@ -44,21 +20,17 @@ from app.utils.plugins.plugin_directories import PLUGIN_CACHE_DIR_ENV
 logger = logging.getLogger("TDDOrchestrator.Plugins")
 
 PLUGIN_USE_ZIP_CACHE_ENV = "TDDAGENTS_PLUGIN_USE_ZIP_CACHE"
-#: The session cache directory's prefix (upstream `claude-plugin-session-`).
 SESSION_PLUGIN_CACHE_PREFIX = "tddagents-plugin-session-"
-#: fflate's `zipSync(files, { level: 6 })`.
 ZIP_COMPRESSION_LEVEL = 6
 
 _session_plugin_cache_path: str | None = None
 
 
 def is_plugin_zip_cache_enabled() -> bool:
-    """`isPluginZipCacheEnabled`."""
     return is_env_truthy(os.environ.get(PLUGIN_USE_ZIP_CACHE_ENV))
 
 
 def get_plugin_zip_cache_path() -> str | None:
-    """`getPluginZipCachePath`: the cache directory (tilde-expanded), `None` when the zip cache is off or unset."""
     if not is_plugin_zip_cache_enabled():
         return None
     directory = os.environ.get(PLUGIN_CACHE_DIR_ENV)
@@ -73,27 +45,22 @@ def _require_zip_cache_path() -> str:
 
 
 def get_zip_cache_known_marketplaces_path() -> str:
-    """`getZipCacheKnownMarketplacesPath`."""
     return os.path.join(_require_zip_cache_path(), "known_marketplaces.json")
 
 
 def get_zip_cache_installed_plugins_path() -> str:
-    """`getZipCacheInstalledPluginsPath`."""
     return os.path.join(_require_zip_cache_path(), "installed_plugins.json")
 
 
 def get_zip_cache_marketplaces_dir() -> str:
-    """`getZipCacheMarketplacesDir`."""
     return os.path.join(_require_zip_cache_path(), "marketplaces")
 
 
 def get_zip_cache_plugins_dir() -> str:
-    """`getZipCachePluginsDir`."""
     return os.path.join(_require_zip_cache_path(), "plugins")
 
 
 async def get_session_plugin_cache_path() -> str:
-    """`getSessionPluginCachePath`: created once per process, under the system temp directory."""
     global _session_plugin_cache_path
     if _session_plugin_cache_path:
         return _session_plugin_cache_path
@@ -105,7 +72,6 @@ async def get_session_plugin_cache_path() -> str:
 
 
 async def cleanup_session_plugin_cache() -> None:
-    """`cleanupSessionPluginCache`: remove the session directory; failures are logged."""
     global _session_plugin_cache_path
     if not _session_plugin_cache_path:
         return
@@ -121,22 +87,20 @@ async def cleanup_session_plugin_cache() -> None:
 
 
 def reset_session_plugin_cache() -> None:
-    """`resetSessionPluginCache` (for tests)."""
     global _session_plugin_cache_path
     _session_plugin_cache_path = None
 
 
 async def atomic_write_to_zip_cache(target_path: str, data: str | bytes) -> None:
-    """`atomicWriteToZipCache`: write a hidden temporary file beside the target, then rename it."""
     directory = os.path.dirname(target_path)
     os.makedirs(directory, exist_ok=True)
     tmp_path = os.path.join(directory, f".{os.path.basename(target_path)}.tmp.{secrets.token_hex(4)}")
     try:
         if isinstance(data, str):
-            with open(tmp_path, "w", encoding="utf-8") as handle:  # noqa: ASYNC230 - sync file call
+            with open(tmp_path, "w", encoding="utf-8") as handle:
                 handle.write(data)
         else:
-            with open(tmp_path, "wb") as handle:  # noqa: ASYNC230 - sync file call
+            with open(tmp_path, "wb") as handle:
                 handle.write(data)
         os.replace(tmp_path, target_path)
     except BaseException:
@@ -148,7 +112,6 @@ async def atomic_write_to_zip_cache(target_path: str, data: str | bytes) -> None
 
 
 async def create_zip_from_directory(source_dir: str) -> bytes:
-    """`createZipFromDirectory`: the directory as ZIP bytes, symlinked files resolved, Unix modes kept."""
     files: dict[str, tuple[bytes, int]] = {}
     visited: set[str] = set()
     await _collect_files_for_zip(source_dir, "", files, visited)
@@ -172,7 +135,6 @@ def _zip_entries(files: Mapping[str, tuple[bytes, int]]) -> bytes:
 async def _collect_files_for_zip(
     base_dir: str, relative_path: str, files: dict[str, tuple[bytes, int]], visited: set[str]
 ) -> None:
-    """`collectFilesForZip`."""
     current_dir = os.path.join(base_dir, relative_path) if relative_path else base_dir
     try:
         entries = os.listdir(current_dir)
@@ -209,7 +171,7 @@ async def _collect_files_for_zip(
             await _collect_files_for_zip(base_dir, rel_path, files, visited)
         elif stat.S_ISREG(file_stat.st_mode):
             try:
-                with open(full_path, "rb") as handle:  # noqa: ASYNC230 - sync file call
+                with open(full_path, "rb") as handle:
                     content = handle.read()
             except OSError as exc:
                 logger.debug("Failed to read file for zip: %s: %s", rel_path, exc)
@@ -218,8 +180,7 @@ async def _collect_files_for_zip(
 
 
 async def extract_zip_to_directory(zip_path: str, target_dir: str) -> None:
-    """`extractZipToDirectory`: every entry written under `target_dir`, executable bits restored."""
-    with open(zip_path, "rb") as handle:  # noqa: ASYNC230 - sync file call
+    with open(zip_path, "rb") as handle:
         zip_buf = handle.read()
     files = await unzip_file(zip_buf)
     modes = parse_zip_modes(zip_buf)
@@ -230,7 +191,7 @@ async def extract_zip_to_directory(zip_path: str, target_dir: str) -> None:
             continue
         full_path = os.path.join(target_dir, rel_path)
         os.makedirs(os.path.dirname(full_path), exist_ok=True)
-        with open(full_path, "wb") as out:  # noqa: ASYNC230 - sync file call
+        with open(full_path, "wb") as out:
             out.write(data)
         mode = modes.get(rel_path)
         if mode and mode & 0o111:
@@ -242,20 +203,17 @@ async def extract_zip_to_directory(zip_path: str, target_dir: str) -> None:
 
 
 async def convert_directory_to_zip_in_place(dir_path: str, zip_path: str) -> None:
-    """`convertDirectoryToZipInPlace`: zip, write atomically, remove the directory."""
     zip_data = await create_zip_from_directory(dir_path)
     await atomic_write_to_zip_cache(zip_path, zip_data)
     shutil.rmtree(dir_path, ignore_errors=True)
 
 
 def get_marketplace_json_relative_path(marketplace_name: str) -> str:
-    """`getMarketplaceJsonRelativePath`: `marketplaces/<sanitized name>.json`."""
     sanitized = re.sub(r"[^a-zA-Z0-9\-_]", "-", marketplace_name)
     return os.path.join("marketplaces", f"{sanitized}.json")
 
 
 def is_marketplace_source_supported_by_zip_cache(source: Mapping[str, Any]) -> bool:
-    """`isMarketplaceSourceSupportedByZipCache`: github, git, url and settings sources."""
     return source.get("source") in ("github", "git", "url", "settings")
 
 

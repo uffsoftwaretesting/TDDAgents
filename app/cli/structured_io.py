@@ -1,32 +1,3 @@
-"""
-The SDK protocol over stdio: NDJSON in, NDJSON out, and the control requests both ways.
-
-Ported from `reference/claude-code/src/cli/structuredIO.ts` -> `StructuredIO` (`read`,
-`processLine`, `write`, `sendRequest`, `prependUserMessage`, `injectControlResponse`,
-`getPendingPermissionRequests`, `setUnexpectedResponseCallback`, `createCanUseTool`,
-`createHookCallback`, `handleElicitation`, `createSandboxAskCallback`, `sendMcpMessage`),
-`serializeDecisionReason`, `buildRequiresActionDetails`, `MAX_RESOLVED_TOOL_USE_IDS`,
-`SANDBOX_NETWORK_ACCESS_TOOL_NAME`, `executePermissionRequestHooksForSDK` and `exitWithMessage`.
-
-Reading: the input arrives in blocks; complete lines are parsed one by one (`requestId` accepted
-for `request_id`). `keep_alive` is dropped, `update_environment_variables` is applied to the
-environment, a `control_response` settles the request it answers (a duplicate for a tool use
-already settled is ignored; an unknown one goes to the orphan callback), an unknown type is logged
-and skipped, and `user`, `control_request`, `assistant` and `system` messages are yielded. A line
-that is not JSON, a `control_request` without its `request`, or a user message whose role is not
-`user` ends the process with upstream's error. When the input closes, every pending request fails
-with "Tool permission stream closed before response received".
-
-Writing: everything goes through `outbound` (`Stream`), the single writer that keeps a
-`control_request` from overtaking the stream events queued before it.
-
-`create_can_use_tool` is the SDK host's permission prompt: an 'ask' becomes a `can_use_tool`
-request raced against the PermissionRequest hooks (whichever decides first wins; the loser's
-request is cancelled with `control_cancel_request`). **TDDAgents**: an `allow` whose
-`updatedInput` differs is re-checked against the rule-based gate (the TDD phase tier among it), as
-a PermissionRequest hook's `updatedInput` is, so no host answer can open a phase-forbidden write.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -51,40 +22,31 @@ from app.utils.stream import Stream
 
 logger = logging.getLogger(__name__)
 
-#: `SANDBOX_NETWORK_ACCESS_TOOL_NAME`.
 SANDBOX_NETWORK_ACCESS_TOOL_NAME = "SandboxNetworkAccess"
-#: `MAX_RESOLVED_TOOL_USE_IDS`: the settled tool uses remembered against duplicate responses.
 MAX_RESOLVED_TOOL_USE_IDS = 1000
-#: The message a pending request fails with when the input closes.
 STREAM_CLOSED_BEFORE_RESPONSE = "Tool permission stream closed before response received"
 
-#: A response's payload in, the validated value out (upstream's zod `schema.parse`).
 Parser = Callable[[Any], Any]
 
 
 class StreamClosedError(RuntimeError):
-    """`sendRequest` after the input closed (`Stream closed`)."""
+    ...
 
 
 class RequestAbortedError(RuntimeError):
-    """`AbortError`: the request's signal fired."""
+    ...
 
 
 class ControlRequestError(RuntimeError):
-    """The host answered a control request with `subtype: 'error'`."""
+    ...
 
 
 def exit_with_message(message: str) -> NoReturn:
-    """`exitWithMessage`: the message on stderr, exit code 1."""
     print(message, file=sys.stderr)
     sys.exit(1)
 
 
 def serialize_decision_reason(reason: Mapping[str, Any] | None) -> str | None:
-    """
-    `serializeDecisionReason`: the reason text the host is shown, for the reason types that
-    carry one (`classifier` included: TDDAgents' auto mode is the external build's classifier).
-    """
     if not reason:
         return None
     kind = reason.get("type")
@@ -97,7 +59,6 @@ def serialize_decision_reason(reason: Mapping[str, Any] | None) -> str | None:
 def build_requires_action_details(
     tool: Any, input_args: dict[str, Any], tool_use_id: str, request_id: str
 ) -> dict[str, Any]:
-    """`buildRequiresActionDetails`: what a session waiting on the host is waiting for."""
     try:
         description = None
         activity = getattr(tool, "get_activity_description", None)
@@ -108,7 +69,7 @@ def build_requires_action_details(
             description = summary(input_args) if summary is not None else None
         if description is None:
             description = tool.user_facing_name(input_args)
-    except Exception:  # noqa: BLE001 - a bad description must never break permission handling
+    except Exception:
         description = tool.name
     return {"tool_name": tool.name, "action_description": description, "tool_use_id": tool_use_id,
             "request_id": request_id, "input": input_args}
@@ -122,10 +83,6 @@ class _Pending:
 
 
 async def stdin_blocks() -> AsyncIterator[str]:
-    """
-    The process's stdin as text blocks (upstream's `process.stdin`): a pipe or terminal through
-    the event loop, a regular file read whole.
-    """
     stdin = sys.stdin
     try:
         regular = _is_regular(stdin.fileno())
@@ -153,8 +110,6 @@ def _is_regular(fd: int) -> bool:
 
 
 class StructuredIO:
-    """`StructuredIO`."""
-
     def __init__(
         self, input_blocks: AsyncIterable[str], replay_user_messages: bool = False,
         *, write_stdout: Callable[[str], None] | None = None,
@@ -165,19 +120,13 @@ class StructuredIO:
         self._pending: dict[str, _Pending] = {}
         self.input_closed = False
         self._unexpected_response_callback: Callable[[dict[str, Any]], Awaitable[None]] | None = None
-        #: `resolvedToolUseIds`, oldest first.
         self._resolved_tool_use_ids: OrderedDict[str, None] = OrderedDict()
         self._prepended_lines: list[str] = []
-        #: `outbound`: the one FIFO every stdout message goes through.
         self.outbound: Stream[dict[str, Any]] = Stream()
         self._write_stdout = write_stdout or _write_to_stdout
         self._exit = exit_with
         self.structured_input = self._read()
-        #: Called with each `can_use_tool` request's details while the host decides
-        #: (`notifySessionStateChanged('requires_action')`), and with `None` when none is pending.
         self.on_permission_state: Callable[[dict[str, Any] | None], None] | None = None
-
-    # ── reading ──────────────────────────────────────────────────────────────
 
     def _track_resolved_tool_use_id(self, request: Mapping[str, Any]) -> None:
         inner = request.get("request") or {}
@@ -187,7 +136,6 @@ class StructuredIO:
                 self._resolved_tool_use_ids.popitem(last=False)
 
     def prepend_user_message(self, content: str) -> None:
-        """`prependUserMessage`: a user turn read before the next input line."""
         self._prepended_lines.append(json.dumps({
             "type": "user", "session_id": "", "message": {"role": "user", "content": content},
             "parent_tool_use_id": None,
@@ -226,12 +174,10 @@ class StructuredIO:
                 pending.future.set_exception(StreamClosedError(STREAM_CLOSED_BEFORE_RESPONSE))
 
     def get_pending_permission_requests(self) -> list[dict[str, Any]]:
-        """`getPendingPermissionRequests`."""
         return [p.request for p in self._pending.values()
                 if (p.request.get("request") or {}).get("subtype") == "can_use_tool"]
 
     def set_unexpected_response_callback(self, callback: Callable[[dict[str, Any]], Awaitable[None]]) -> None:
-        """`setUnexpectedResponseCallback`: where a response nobody waits for goes."""
         self._unexpected_response_callback = callback
 
     def _settle(self, pending: _Pending, response: Mapping[str, Any]) -> None:
@@ -246,14 +192,10 @@ class StructuredIO:
             return
         try:
             pending.future.set_result(pending.parse(payload))
-        except Exception as error:  # noqa: BLE001 - a schema failure rejects the request, as zod's parse
+        except Exception as error:
             pending.future.set_exception(error)
 
     def inject_control_response(self, message: Mapping[str, Any]) -> None:
-        """
-        `injectControlResponse`: settle a pending request from elsewhere, and tell the host to
-        cancel its own prompt for it.
-        """
         response = message.get("response") or {}
         request_id = response.get("request_id")
         pending = self._pending.pop(str(request_id), None) if request_id else None
@@ -264,7 +206,6 @@ class StructuredIO:
         self._settle(pending, response)
 
     async def process_line(self, line: str) -> dict[str, Any] | None:
-        """`processLine`."""
         if not line:
             return None
         try:
@@ -319,22 +260,12 @@ class StructuredIO:
             return None
         return message if self.replay_user_messages else None
 
-    # ── writing ──────────────────────────────────────────────────────────────
-
     async def write(self, message: Mapping[str, Any]) -> None:
-        """`write`: one NDJSON line on stdout."""
         self._write_stdout(ndjson_safe_stringify(message) + "\n")
 
     def send_request(
         self, request: dict[str, Any], parse: Parser | None, signal: Any = None, request_id: str | None = None,
     ) -> Awaitable[Any]:
-        """
-        `sendRequest`: a `control_request` to the host, awaited until its `control_response`. As the
-        JavaScript async function runs to its first `await` when called, the request is checked and
-        enqueued at the call, and the returned awaitable waits for the answer. `signal` (a
-        `CancelToken`) cancels it: the host is sent `control_cancel_request` and the call fails at once
-        with `RequestAbortedError`.
-        """
         request_id = request_id or str(uuid_module.uuid4())
         message = {"type": "control_request", "request_id": request_id, "request": request}
         future: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
@@ -366,12 +297,9 @@ class StructuredIO:
 
         return answer()
 
-    # ── what the run asks the host ───────────────────────────────────────────
-
     def create_can_use_tool(
         self, on_permission_prompt: Callable[[dict[str, Any]], None] | None = None
     ) -> Callable[..., Awaitable[PermissionResult]]:
-        """`createCanUseTool`: the host's permission prompt, raced against PermissionRequest hooks."""
         from app.tool import CancelToken
 
         async def can_use_tool(
@@ -405,7 +333,7 @@ class StructuredIO:
                         return decision
                 answer = await sdk_task
                 return await _decision_from_host(answer, tool, input_args, context)
-            except Exception as error:  # noqa: BLE001 - any failure is a deny, as upstream's catch
+            except Exception as error:
                 sdk_task.add_done_callback(_swallow)
                 return permission_prompt_tool_result_to_permission_decision(
                     {"behavior": "deny", "message": f"Tool permission request failed: {error}",
@@ -420,8 +348,6 @@ class StructuredIO:
         return can_use_tool
 
     def create_hook_callback(self, callback_id: str, timeout: float | None = None) -> Any:
-        """`createHookCallback`: a `callback` hook answered by the host (`hook_callback`)."""
-
         async def callback(hook_input: Mapping[str, Any], tool_use_id: str | None, abort: Any = None) -> dict[str, Any]:
             request: dict[str, Any] = {"subtype": "hook_callback", "callback_id": callback_id,
                                        "input": dict(hook_input)}
@@ -430,7 +356,7 @@ class StructuredIO:
             try:
                 output = await self.send_request(request, _hook_output, abort)
                 return dict(output)
-            except Exception as error:  # noqa: BLE001 - a failing callback is an empty hook output
+            except Exception as error:
                 print(f"Error in hook callback {callback_id}: {error}", file=sys.stderr)
                 return {}
 
@@ -442,7 +368,6 @@ class StructuredIO:
         self, server_name: str, message: str, requested_schema: Mapping[str, Any] | None = None,
         signal: Any = None, mode: str | None = None, url: str | None = None, elicitation_id: str | None = None,
     ) -> dict[str, Any]:
-        """`handleElicitation`: the host answers an MCP server's elicitation; any failure cancels."""
         request = {"subtype": "elicitation", "mcp_server_name": server_name, "message": message, "mode": mode,
                    "url": url, "elicitation_id": elicitation_id,
                    "requested_schema": dict(requested_schema) if requested_schema is not None else None}
@@ -450,12 +375,10 @@ class StructuredIO:
             result = await self.send_request({k: v for k, v in request.items() if v is not None},
                                              _elicitation_response, signal)
             return dict(result)
-        except Exception:  # noqa: BLE001 - upstream answers every failure with a cancel
+        except Exception:
             return {"action": "cancel"}
 
     def create_sandbox_ask_callback(self) -> Callable[[Mapping[str, Any]], Awaitable[bool]]:
-        """`createSandboxAskCallback`: network access asked as a synthetic tool's permission."""
-
         async def ask(host_pattern: Mapping[str, Any]) -> bool:
             host = host_pattern.get("host")
             try:
@@ -464,21 +387,19 @@ class StructuredIO:
                     "input": {"host": host}, "tool_use_id": str(uuid_module.uuid4()),
                     "description": f"Allow network connection to {host}?",
                 }, parse_permission_prompt_output)
-            except Exception:  # noqa: BLE001 - any failure denies the connection
+            except Exception:
                 return False
             return bool(result.get("behavior") == "allow")
 
         return ask
 
     async def send_mcp_message(self, server_name: str, message: Mapping[str, Any]) -> Any:
-        """`sendMcpMessage`: a JSON-RPC message to an SDK MCP server, and its response."""
         response = await self.send_request(
             {"subtype": "mcp_message", "server_name": server_name, "message": dict(message)}, _mcp_response)
         return response["mcp_response"]
 
 
 def _swallow(task: asyncio.Future[Any]) -> None:
-    """`sdkPromise.catch(() => {})`: the losing request's expected failure is not an error."""
     if not task.cancelled():
         task.exception()
 
@@ -498,14 +419,12 @@ def _blocked_path(result: PermissionResult) -> str | None:
 
 
 def _hook_output(raw: Any) -> dict[str, Any]:
-    """`hookJSONOutputSchema().parse`: an object."""
     if not isinstance(raw, Mapping):
-        raise ValueError("hook callback output: Expected object")  # noqa: TRY004 - a schema parse error
+        raise ValueError("hook callback output: Expected object")
     return dict(raw)
 
 
 def _elicitation_response(raw: Any) -> dict[str, Any]:
-    """`SDKControlElicitationResponseSchema().parse`: an `action` of accept, decline or cancel."""
     if not isinstance(raw, Mapping) or raw.get("action") not in ("accept", "decline", "cancel"):
         raise ValueError("elicitation response: Expected an action of accept, decline or cancel")
     return dict(raw)
@@ -520,10 +439,6 @@ def _mcp_response(raw: Any) -> dict[str, Any]:
 async def _decision_from_host(
     answer: Mapping[str, Any], tool: Any, input_args: dict[str, Any], context: Any
 ) -> PermissionResult:
-    """
-    `permissionPromptToolResultToPermissionDecision`, then (TDDAgents) a changed input re-checked
-    against the rule-based gate, the TDD phase tier among it, before it is allowed.
-    """
     from app.utils.permissions.permissions import check_rule_based_permissions
 
     decision = permission_prompt_tool_result_to_permission_decision(answer, tool, input_args, context)
@@ -538,7 +453,6 @@ async def _decision_from_host(
 async def execute_permission_request_hooks_for_sdk(
     tool: Any, tool_use_id: str, input_args: dict[str, Any], context: Any
 ) -> PermissionResult | None:
-    """`executePermissionRequestHooksForSDK`: the first hook that decides, or `None`."""
     from app.utils.permissions.permissions import (
         extract_permission_context,
         run_permission_request_hooks_for_headless_agent,
@@ -549,7 +463,6 @@ async def execute_permission_request_hooks_for_sdk(
 
 
 def _write_to_stdout(text: str) -> None:
-    """`writeToStdout`."""
     sys.stdout.write(text)
     sys.stdout.flush()
 

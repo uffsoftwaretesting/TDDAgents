@@ -1,42 +1,3 @@
-"""
-Context usage: what fills the model's window, by category (`/context`, `get_context_usage`).
-
-Ported from `reference/claude-code/src/utils/analyzeContext.ts` -> `TOOL_TOKEN_COUNT_OVERHEAD`,
-`countTokensWithFallback`, `ContextData` (and its category, grid-square, memory-file, MCP-tool,
-agent and skill shapes), `countToolDefinitionTokens`, `extractSectionName`, `countSystemTokens`,
-`countMemoryFileTokens`, `countBuiltInToolTokens`, `countSlashCommandTokens`,
-`countSkillTokens`, `countMcpToolTokens`, `countCustomAgentTokens`, `processAssistantMessage`,
-`processUserMessage`, `processAttachment`, `approximateMessageTokens`, `analyzeContextUsage`;
-`src/utils/api.ts` -> `toolToAPISchema` (its base `{name, description, input_schema}`);
-`src/skills/loadSkillsDir.ts` -> `estimateSkillFrontmatterTokens`;
-`src/tools/ToolSearchTool/prompt.ts` -> `isDeferredTool`.
-
-The result is upstream's `ContextData` with its camelCase keys, so it is the SDK's
-`SDKControlGetContextUsageResponse` (`src/entrypoints/sdk/controlSchemas.ts`) as it stands: an
-optional key upstream leaves `undefined` is absent. The categories, their order, names and
-theme colours, the reserved buffer, the free space and the grid are upstream's arithmetic.
-
-**Counting.** Upstream counts each piece with the token-counting API (`countTokens`, then a
-Haiku fallback). TDDAgents has no counting endpoint (its runs may be OpenAI's), so the counter
-is a seam, `count_tokens`, defaulting to `rough_count_tokens`: the existing
-`roughTokenCountEstimation` over the messages, plus `TOOL_TOKEN_COUNT_OVERHEAD` once when tools
-are present, standing in for the tool preamble the API adds (the overhead upstream's per-tool
-counts subtract). The message breakdown is upstream's rough estimate in any case.
-
-**Messages** are LangChain's here: an `ai` message's blocks are its content plus its
-`tool_calls` as `tool_use` blocks; a `tool` message is one `tool_result` block; a meta user
-message carrying an attachment (`additional_kwargs["attachment"]`) is upstream's attachment
-message; a `system` message (the compact boundary) is never input.
-
-Not ported: the ant-only details (`systemTools`, `systemPromptSections`,
-`deferredBuiltinTools`; TDDAgents is the external build, `USER_TYPE` is `external`), tool search
-(no `ToolSearch` tool: nothing is deferred, so the deferred categories never appear and an MCP
-tool is never `isLoaded`, as upstream's `isDeferredTool` says for an MCP tool without
-`alwaysLoad`), `getRuntimeMainLoopModel` (no `opusplan` / plan-mode Haiku switch), the beta
-headers of `getContextWindowForModel`, and the reactive-only and context-collapse reserved-buffer
-suppressions (both feature-gated off, as in `app/services/compact/auto_compact.py`).
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -82,20 +43,15 @@ RESERVED_CATEGORY_NAME = "Autocompact buffer"
 MANUAL_COMPACT_BUFFER_NAME = "Compact buffer"
 FREE_SPACE_NAME = "Free space"
 
-#: `TOOL_TOKEN_COUNT_OVERHEAD`: the tool preamble the API adds once per call when tools are present.
 TOOL_TOKEN_COUNT_OVERHEAD = 500
 
-#: Agent sources as upstream names them (`SettingSource`); `built-in` and the rest pass through.
 AGENT_SOURCES: Mapping[str, str] = {"user": "userSettings", "project": "projectSettings"}
 
-
-# ── the result (`ContextData`, the SDK response) ───────────────────────────────
 
 class ContextCategory(TypedDict):
     name: str
     tokens: int
     color: str
-    #: These tokens are deferred and do not count toward the usage.
     isDeferred: NotRequired[bool]
 
 
@@ -105,7 +61,6 @@ class GridSquare(TypedDict):
     categoryName: str
     tokens: int
     percentage: int
-    #: 0-1: how full this one square is.
     squareFullness: float
 
 
@@ -191,26 +146,17 @@ class ContextData(TypedDict):
     autoCompactThreshold: NotRequired[int]
     isAutoCompactEnabled: bool
     messageBreakdown: MessageBreakdownData
-    #: The last API response's usage, when there is one.
     apiUsage: ApiUsage | None
 
 
-# ── counting ────────────────────────────────────────────────────────────────
-
-#: `countMessagesTokensWithAPI`'s shape: messages and tool schemas in, a count or `None` out.
 TokenCounter = Callable[[Sequence[Message], Sequence[Mapping[str, Any]]], Awaitable[int | None]]
 
 
 def json_stringify(value: Any) -> str:
-    """`jsonStringify` (`JSON.stringify` without spacing)."""
     return json.dumps(value, separators=(",", ":"), ensure_ascii=False, default=str)
 
 
 async def rough_count_tokens(messages: Sequence[Message], tools: Sequence[Mapping[str, Any]]) -> int | None:
-    """
-    The default counter: `roughTokenCountEstimation` over the messages and the tool schemas, and
-    the API's tool preamble (`TOOL_TOKEN_COUNT_OVERHEAD`) once when there are tools.
-    """
     total = rough_token_count_estimation_for_messages(messages)
     if tools:
         total += rough_token_count_estimation(json_stringify(list(tools))) + TOOL_TOKEN_COUNT_OVERHEAD
@@ -220,16 +166,14 @@ async def rough_count_tokens(messages: Sequence[Message], tools: Sequence[Mappin
 async def count_tokens_with_fallback(
     messages: Sequence[Message], tools: Sequence[Mapping[str, Any]], count_tokens: TokenCounter
 ) -> int | None:
-    """`countTokensWithFallback`: the counter's answer, or `None` when it fails (logged)."""
     try:
         return await count_tokens(messages, tools)
-    except Exception:  # noqa: BLE001 - a failed count reads as no count, as upstream's does
+    except Exception:
         logger.exception("countTokensWithFallback: counting failed (%d tools)", len(tools))
         return None
 
 
 def _js_round(value: float) -> int:
-    """`Math.round`: halves go up."""
     return math.floor(value + 0.5)
 
 
@@ -239,12 +183,10 @@ def _env_truthy(name: str) -> bool:
 
 
 def tool_to_api_schema(tool: Tool) -> dict[str, Any]:
-    """`toolToAPISchema`'s base: the name, the prompt as the description, the input schema."""
     return {"name": tool.name, "description": tool.prompt, "input_schema": tool.input_schema}
 
 
 async def count_tool_definition_tokens(tools: Sequence[Tool], count_tokens: TokenCounter) -> int:
-    """`countToolDefinitionTokens`: one count for the tools' schemas together, 0 when there is none."""
     result = await count_tokens_with_fallback([], [tool_to_api_schema(t) for t in tools], count_tokens)
     if not result:
         logger.debug("countToolDefinitionTokens returned %s for %d tools", result, len(tools))
@@ -252,14 +194,10 @@ async def count_tool_definition_tokens(tools: Sequence[Tool], count_tokens: Toke
 
 
 def is_deferred_tool(tool: Tool) -> bool:
-    """`isDeferredTool`: an MCP tool is (no `alwaysLoad` here); nothing else sets `shouldDefer`."""
     return bool(tool.is_mcp)
 
 
-# ── the system prompt ───────────────────────────────────────────────────────
-
 def extract_section_name(content: str) -> str:
-    """`extractSectionName`: the first Markdown heading, else the first line, cut at 40 characters."""
     heading = re.search(r"^#+\s+(.+)$", content, re.MULTILINE)
     if heading:
         return heading.group(1).strip()
@@ -270,10 +208,6 @@ def extract_section_name(content: str) -> str:
 async def count_system_tokens(
     effective_system_prompt: Sequence[str], system_context: Mapping[str, str], count_tokens: TokenCounter
 ) -> tuple[int, list[dict[str, Any]]]:
-    """
-    `countSystemTokens` -> `(systemPromptTokens, systemPromptSections)`: each non-empty section,
-    named by its heading, then each system-context value (`gitStatus`), counted on its own.
-    """
     entries = [(extract_section_name(c), c) for c in effective_system_prompt if c] + [
         (name, c) for name, c in system_context.items() if c]
     if not entries:
@@ -284,14 +218,7 @@ async def count_system_tokens(
     return sum(n or 0 for n in counts), sections
 
 
-# ── memory files, tools, agents, skills ─────────────────────────────────────
-
 async def count_memory_file_tokens(workspace: Any, count_tokens: TokenCounter) -> tuple[int, list[MemoryFile]]:
-    """
-    `countMemoryFileTokens` -> `(claudeMdTokens, memoryFileDetails)`. Simple mode
-    (`TDDAGENTS_SIMPLE`, upstream's `CLAUDE_CODE_SIMPLE`) loads none, so reports none.
-    `filterInjectedMemoryFiles` keeps every file (its GrowthBook flag is off).
-    """
     if _env_truthy("TDDAGENTS_SIMPLE"):
         return 0, []
     files = get_memory_files(workspace)
@@ -303,10 +230,6 @@ async def count_memory_file_tokens(workspace: Any, count_tokens: TokenCounter) -
 
 
 async def count_built_in_tool_tokens(tools: Sequence[Tool], count_tokens: TokenCounter) -> int:
-    """
-    `countBuiltInToolTokens`' `builtInToolTokens`: every non-MCP tool's schema, counted together.
-    Without tool search no built-in is deferred, so they are all always loaded.
-    """
     built_in = [t for t in tools if not t.is_mcp]
     if not built_in:
         return 0
@@ -314,14 +237,12 @@ async def count_built_in_tool_tokens(tools: Sequence[Tool], count_tokens: TokenC
 
 
 def _skill_tool_commands(skill_registry: Any) -> list[Any]:
-    """`getSkillToolCommands(cwd)`: the run's model-invocable skills."""
     return [] if skill_registry is None else list(skill_registry.get_skill_tool_commands())
 
 
 async def count_slash_command_tokens(
     tools: Sequence[Tool], skill_registry: Any, count_tokens: TokenCounter
 ) -> tuple[int, int]:
-    """`countSlashCommandTokens` -> `(slashCommandTokens, totalCommands)`: the Skill tool's schema."""
     total = len(_skill_tool_commands(skill_registry))
     skill_tool = find_tool_by_name(tools, SKILL_TOOL_NAME)
     if skill_tool is None:
@@ -330,32 +251,23 @@ async def count_slash_command_tokens(
 
 
 def estimate_skill_frontmatter_tokens(skill: Any) -> int:
-    """`estimateSkillFrontmatterTokens`: the name, description and `when_to_use`, roughly."""
     text = " ".join(part for part in (skill.name, skill.description, skill.when_to_use) if part)
     return rough_token_count_estimation(text)
 
 
 def count_skill_tokens(tools: Sequence[Tool], skill_registry: Any) -> list[SkillFrontmatter]:
-    """
-    `countSkillTokens`' `skillFrontmatter`: each skill the Skill tool lists, by its frontmatter
-    (its body loads only on invocation). None without the Skill tool; a failure reports none.
-    """
     try:
         skills = _skill_tool_commands(skill_registry)
         if find_tool_by_name(tools, SKILL_TOOL_NAME) is None:
             return []
         return [{"name": s.user_facing_name(), "source": s.source, "tokens": estimate_skill_frontmatter_tokens(s)}
                 for s in skills]
-    except Exception:  # noqa: BLE001 - skills must not fail the whole analysis (upstream's catch)
+    except Exception:
         logger.exception("countSkillTokens failed")
         return []
 
 
 async def count_mcp_tool_tokens(tools: Sequence[Tool], count_tokens: TokenCounter) -> tuple[int, list[McpTool]]:
-    """
-    `countMcpToolTokens` -> `(mcpToolTokens, mcpToolDetails)`: one count for every MCP tool,
-    less the one preamble, shared out by each tool's rough size (name, description, schema).
-    """
     mcp_tools = [t for t in tools if t.is_mcp]
     total = max(0, await count_tool_definition_tokens(mcp_tools, count_tokens) - TOOL_TOKEN_COUNT_OVERHEAD)
     estimates = [rough_token_count_estimation(json_stringify(tool_to_api_schema(t))) for t in mcp_tools]
@@ -381,10 +293,6 @@ def _active_agents(agent_definitions: Mapping[str, Any] | Iterable[Any]) -> list
 async def count_custom_agent_tokens(
     agent_definitions: Mapping[str, Any] | Iterable[Any], count_tokens: TokenCounter
 ) -> tuple[int, list[Agent]]:
-    """
-    `countCustomAgentTokens` -> `(agentTokens, agentDetails)`: each non-built-in agent's type and
-    description (upstream's `whenToUse`), the text the Agent tool lists it by.
-    """
     custom = [a for a in _active_agents(agent_definitions) if a.source != "built-in"]
     counts = await asyncio.gather(*(
         count_tokens_with_fallback([HumanMessage(content=" ".join([a.name, a.description or ""]))], [],
@@ -396,11 +304,7 @@ async def count_custom_agent_tokens(
     return sum(d["tokens"] for d in details), details
 
 
-# ── messages ────────────────────────────────────────────────────────────────
-
 class MessageBreakdown:
-    """`MessageBreakdown`: the running totals `approximateMessageTokens` fills."""
-
     def __init__(self) -> None:
         self.total_tokens = 0
         self.tool_call_tokens = 0
@@ -418,7 +322,6 @@ def _add(totals: dict[str, int], name: str, tokens: int) -> None:
 
 
 def assistant_blocks(message: Message) -> list[dict[str, Any]]:
-    """An `ai` message's content blocks, its tool calls among them as `tool_use` blocks (once each)."""
     content = message.content
     if isinstance(content, str):
         blocks: list[dict[str, Any]] = [{"type": "text", "text": content}] if content else []
@@ -444,7 +347,6 @@ def _attachment_of(message: Message) -> Mapping[str, Any] | None:
 
 
 def process_assistant_message(message: Message, breakdown: MessageBreakdown) -> None:
-    """`processAssistantMessage`: each block, a tool call by its tool's name."""
     for block in assistant_blocks(message):
         tokens = rough_token_count_estimation(json_stringify(block))
         if block.get("type") == "tool_use":
@@ -455,10 +357,6 @@ def process_assistant_message(message: Message, breakdown: MessageBreakdown) -> 
 
 
 def process_user_message(message: Message, breakdown: MessageBreakdown, names: Mapping[str, str]) -> None:
-    """
-    `processUserMessage`: a string whole, else each block, a tool result by the name of the tool
-    that asked for it. A `tool` message is a user message's `tool_result` block upstream.
-    """
     if message.type == "tool":
         blocks: list[Any] = [_tool_result_block(message)]
     elif isinstance(message.content, str):
@@ -478,25 +376,16 @@ def process_user_message(message: Message, breakdown: MessageBreakdown, names: M
 
 
 def process_attachment(attachment: Mapping[str, Any], breakdown: MessageBreakdown) -> None:
-    """`processAttachment`: the attachment record, by its type."""
     tokens = rough_token_count_estimation(json_stringify(attachment))
     breakdown.attachment_tokens += tokens
     _add(breakdown.attachments_by_type, str(attachment.get("type") or "unknown"), tokens)
 
 
 def normalize_messages_for_api(messages: Sequence[Message]) -> list[Message]:
-    """
-    `normalizeMessagesForAPI`, as this build's request makes it (`claude.py::build_request_messages`):
-    no `system` record, then `app/utils/messages.py::normalize_messages_for_api`.
-    """
     return normalize_request_messages([m for m in messages if m.type != "system"])
 
 
 async def approximate_message_tokens(messages: Sequence[Message], count_tokens: TokenCounter) -> MessageBreakdown:
-    """
-    `approximateMessageTokens`: the breakdown by kind (rough estimates), and the total the
-    counter gives for the messages as the API receives them.
-    """
     compacted = microcompact_messages(messages, is_main_thread=True).messages
     breakdown = MessageBreakdown()
     names: dict[str, str] = {}
@@ -519,10 +408,7 @@ async def approximate_message_tokens(messages: Sequence[Message], count_tokens: 
     return breakdown
 
 
-# ── the grid ────────────────────────────────────────────────────────────────
-
 def _category_squares(category: ContextCategory, squares: int, context_window: int, total: int) -> list[GridSquare]:
-    """`createCategorySquares`: full squares, the last one partly full when the share is not whole."""
     exact = category["tokens"] / context_window * total
     whole = math.floor(exact)
     fraction = exact - whole
@@ -538,11 +424,6 @@ def _category_squares(category: ContextCategory, squares: int, context_window: i
 def build_grid_rows(
     categories: Sequence[ContextCategory], context_window: int, terminal_width: int | None
 ) -> list[list[GridSquare]]:
-    """
-    `analyzeContextUsage`'s grid: 10x10 (20x10 for a 1M window), 5x5 (5x10) below 80 columns.
-    Every non-deferred category takes at least one square, free space fills the middle, and the
-    reserved buffer closes it.
-    """
     narrow = terminal_width is not None and terminal_width != 0 and terminal_width < 80
     width = (5 if narrow else 20) if context_window >= 1_000_000 else (5 if narrow else 10)
     height = 10 if context_window >= 1_000_000 else (5 if narrow else 10)
@@ -579,7 +460,6 @@ def build_grid_rows(
 
 
 def _format_message_breakdown(breakdown: MessageBreakdown) -> MessageBreakdownData:
-    """The message breakdown as upstream returns it: tools by calls + results, attachments by size."""
     tools: dict[str, dict[str, int]] = {}
     for name, tokens in breakdown.tool_calls_by_type.items():
         tools[name] = {**tools.get(name, {"callTokens": 0, "resultTokens": 0}), "callTokens": tokens}
@@ -602,12 +482,9 @@ def _format_message_breakdown(breakdown: MessageBreakdown) -> MessageBreakdownDa
     }
 
 
-# ── the analysis ────────────────────────────────────────────────────────────
-
 def _effective_system_prompt(
     tool_context: Any, tools: Sequence[Tool], custom_system_prompt: str | None, append_system_prompt: str | None
 ) -> list[str]:
-    """`getSystemPrompt` + `buildEffectiveSystemPrompt`, from the run's section cache."""
     agent_prompt = tool_context.agent_system_prompt
     default: list[str] = []
     if agent_prompt is None and not custom_system_prompt:
@@ -633,18 +510,11 @@ async def analyze_context_usage(
     original_messages: Sequence[Message] | None = None,
     count_tokens: TokenCounter = rough_count_tokens,
 ) -> ContextData:
-    """
-    `analyzeContextUsage`: the window, by category, in upstream's order. `tool_context` is the
-    run's main-thread `ToolContext`: its workspace, `run_id` (the memoized prompt sections and
-    system context), MCP clients, skill registry and agent prompt stand for upstream's globals.
-    `original_messages` (before microcompact) give the API usage, as the status line reads it.
-    """
     context_window = get_context_window_for_model(model)
     effective = _effective_system_prompt(tool_context, tools, custom_system_prompt, append_system_prompt)
     system_context = get_session_context(tool_context.run_id, tool_context.workspace).system_context
     skill_registry = tool_context.skill_registry
 
-    # Upstream's one `Promise.all` of seven; `asyncio.gather` is typed up to six arguments.
     messages_task = asyncio.ensure_future(approximate_message_tokens(messages, count_tokens))
     (
         (system_prompt_tokens, _sections),

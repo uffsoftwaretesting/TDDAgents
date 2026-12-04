@@ -1,18 +1,3 @@
-"""
-Parse and validate an MCPB/DXT `manifest.json`, and derive an extension id.
-
-Ported from `reference/claude-code/src/utils/dxt/helpers.ts` -> `validateManifest`,
-`parseAndValidateManifestFromText`, `parseAndValidateManifestFromBytes`, `generateExtensionId`.
-
-The schema is `@anthropic-ai/mcpb`'s `McpbManifestSchema` (`app/utils/dxt/mcpb.py`). A failure
-reads as upstream's: Zod 3's `error.flatten()` (`fieldErrors` grouped by the issue's first path
-segment in first-seen order, then the path-less `formErrors`), `field: msg, msg` parts joined
-with `; `, after `Invalid manifest: `.
-
-Divergence: a JSON syntax error is Python's `json` message (`Expecting value: line 1 column 1
-(char 0)`), not V8's `JSON.parse` wording, after the same `Invalid JSON in manifest.json: ` prefix.
-"""
-
 from __future__ import annotations
 
 import json
@@ -28,7 +13,6 @@ _EDGE_DASHES = re.compile(r"^-+|-+\Z")
 
 
 async def validate_manifest(manifest_json: Any) -> McpbManifest:
-    """`validateManifest`: the parsed manifest, or `ValueError('Invalid manifest: ...')`."""
     result = safe_parse_manifest(manifest_json)
     if result.success and result.data is not None:
         return result.data
@@ -44,7 +28,6 @@ async def validate_manifest(manifest_json: Any) -> McpbManifest:
 
 
 async def parse_and_validate_manifest_from_text(manifest_text: str) -> McpbManifest:
-    """`parseAndValidateManifestFromText`."""
     try:
         manifest_json = json.loads(manifest_text)
     except ValueError as exc:
@@ -53,7 +36,6 @@ async def parse_and_validate_manifest_from_text(manifest_text: str) -> McpbManif
 
 
 async def parse_and_validate_manifest_from_bytes(manifest_data: bytes) -> McpbManifest:
-    """`parseAndValidateManifestFromBytes`: UTF-8 (`TextDecoder`: a leading BOM dropped, bad bytes replaced)."""
     text = manifest_data.decode("utf-8", errors="replace").removeprefix("﻿")
     return await parse_and_validate_manifest_from_text(text)
 
@@ -68,7 +50,6 @@ def _sanitize(value: str) -> str:
 def generate_extension_id(
     manifest: McpbManifest, prefix: Literal["local.unpacked", "local.dxt"] | None = None
 ) -> str:
-    """`generateExtensionId`: `[<prefix>.]<author>.<name>`, each part sanitized."""
     sanitized_author = _sanitize(manifest["author"]["name"])
     sanitized_name = _sanitize(manifest["name"])
     if prefix:

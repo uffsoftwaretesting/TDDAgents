@@ -1,12 +1,3 @@
-"""
-The dialog for a tool without its own: `Name(input)`, the description, why it asks.
-
-Ported from `reference/claude-code/src/components/permissions/FallbackPermissionRequest.tsx`:
-title `Tool use`, `{userFacingName}({renderToolUseMessage(input, verbose: true)})` (an MCP name
-already ends in ` (MCP)`), the description truncated to `DESCRIPTION_MAX_LINES` lines, and
-`PermissionRuleExplanation` for a 'tool'.
-"""
-
 from __future__ import annotations
 
 from typing import Any
@@ -17,7 +8,6 @@ from app.components.permissions.permission_rule_explanation import (
 )
 from app.types.permissions import PermissionResult
 
-#: `FallbackPermissionRequest.tsx`: the description is cut to three lines.
 DESCRIPTION_MAX_LINES = 3
 
 

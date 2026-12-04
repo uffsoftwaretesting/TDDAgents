@@ -1,23 +1,3 @@
-"""
-`/hooks`' dialog: a read-only browser of the configured hooks.
-
-Ported from `reference/claude-code/src/components/hooks/HooksConfigMenu.tsx` -> `HooksConfigMenu`:
-its view states (`select-event` -> `select-matcher` -> `select-hook` -> `view-hook`, an event without
-matchers going straight to its hooks), Esc going back one view (closing the dialog from the first
-with `Hooks dialog dismissed`), the per-event and total counts, and the "Hook Configuration -
-Disabled" screen shown instead when settings set `disableAllHooks` (saying whether a managed
-settings file did it). The menu edits nothing: it points at settings.json or at asking TDDAgents.
-
-The hooks are read when the dialog opens (`groupHooksByEventAndMatcher`, from the settings files as
-they are now, the run's session hooks and its plugins' hooks); `HooksMenuContext` carries what it
-reads them from. Upstream re-reads the policy flags when policy settings change while the dialog is
-open (`useSettingsChange`); here every view reads the settings files when it is drawn, so there is
-nothing to subscribe to.
-
-*Divergence:* the disabled screen's "· StatusLine will not be displayed" line is left out (this
-build has no status line).
-"""
-
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
@@ -47,8 +27,6 @@ ESC_TO_CLOSE = "Esc to close"
 
 @dataclass(frozen=True, slots=True)
 class HooksMenuContext:
-    """What the menu reads: the run's settings files, its tool names, and its session and plugin hooks."""
-
     locations: SettingsLocations
     tool_names: tuple[str, ...] = ()
     session_matchers: Mapping[str, Sequence[HookMatcher]] = field(default_factory=dict)
@@ -60,28 +38,23 @@ def _policy(context: HooksMenuContext) -> dict[str, object]:
 
 
 def hooks_disabled(context: HooksMenuContext) -> bool:
-    """`settings?.disableAllHooks === true`, over the merged settings."""
     return get_initial_settings(context.locations).get("disableAllHooks") is True
 
 
 def disabled_by_policy(context: HooksMenuContext) -> bool:
-    """Disabled, and by the managed settings."""
     return hooks_disabled(context) and _policy(context).get("disableAllHooks") is True
 
 
 def restricted_by_policy(context: HooksMenuContext) -> bool:
-    """Policy's `allowManagedHooksOnly`."""
     return _policy(context).get("allowManagedHooksOnly") is True
 
 
 def hooks_by_event(grouped: HooksByEventAndMatcher) -> tuple[dict[str, int], int]:
-    """The hook count of each event, and the total."""
     counts = {event: sum(len(hooks) for hooks in matchers.values()) for event, matchers in grouped.items()}
     return counts, sum(counts.values())
 
 
 def render_disabled(total_hooks_count: int, by_policy: bool) -> list[str]:
-    """The "Hook Configuration - Disabled" screen."""
     lines = [
         "Hook Configuration - Disabled", "",
         (f"All hooks are currently disabled{' by a managed settings file' if by_policy else ''}. You have "
@@ -96,14 +69,12 @@ def render_disabled(total_hooks_count: int, by_policy: bool) -> list[str]:
 
 
 async def run_hooks_config_menu(io: DialogIO, context: HooksMenuContext) -> str:
-    """`HooksConfigMenu`: the dialog, until Esc closes it; its result is what the REPL shows."""
     tool_names = context.tool_names
     metadata = get_hook_event_metadata(tool_names)
     grouped = group_hooks_by_event_and_matcher(
         context.locations, tool_names, context.session_matchers, context.registered_matchers)
     counts, total = hooks_by_event(grouped)
     if hooks_disabled(context):
-        # Any line closes it, as Esc does: the screen has nothing to pick (2026-11-17).
         await io.ask("\n".join([*render_disabled(total, disabled_by_policy(context)), ESC_TO_CLOSE]),
                      lambda _line: CANCELLED, ESC_TO_CLOSE, CANCELLED)
         return DISMISSED
@@ -128,7 +99,6 @@ async def _browse_hooks(
     io: DialogIO, context: HooksMenuContext, grouped: HooksByEventAndMatcher, event: str, matcher: str,
     has_matchers: bool,
 ) -> bool:
-    """`select-hook` and `view-hook`; whether Esc leaves for the events (an event without matchers)."""
     metadata = get_hook_event_metadata(context.tool_names)[event]
     while True:
         hook = await select_hook(io, event, matcher, get_hooks_for_matcher(grouped, event, matcher), metadata)

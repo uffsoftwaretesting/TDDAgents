@@ -1,42 +1,3 @@
-"""
-`SettingsSchema().safeParse` for this build: the ported settings schema, checked the way Zod checks it.
-
-Upstream validates every settings document against its Zod `SettingsSchema`
-(`reference/claude-code/src/utils/settings/types.ts`) and ignores a document that fails
-(`settings.ts` -> `parseSettingsFileUncached`). This build has no Zod: the schema is the JSON Schema
-`app/utils/settings/types.py` -> `settings_json_schema` ports (every key upstream declares), and
-`safe_parse_settings` validates a document against it with `jsonschema`, reporting each failure as
-the Zod issue it stands for (`app/utils/settings/validation.py` -> `SchemaIssue`), then runs the
-refinements JSON Schema cannot express, as Zod runs them after the shape:
-
-* the `hooks` block's checks (`app/schemas/hooks.py` -> `hooks_schema_errors`: an http hook's URL, ...);
-* `PermissionRuleSchema`'s `.superRefine` (`app/utils/settings/permission_validation.py`): a rule in
-  `permissions.allow` / `deny` / `ask` that `validate_permission_rule` rejects. A settings file has its
-  invalid rules filtered out before (`filterInvalidPermissionRules`), so only an unfiltered document
-  (the SDK's inline flag settings, an edit checked by `validate_settings_file_content`) meets it;
-* `AllowedMcpServerEntrySchema` / `DeniedMcpServerEntrySchema`'s "exactly one of" `.refine`;
-* `.nonnegative()` before `.int()` (`cleanupPeriodDays`), which Zod's JSON Schema does not print;
-* the plugin keys, validated by their own port (`app/utils/settings/types.py` -> `parse_plugin_settings`,
-  with `extraKnownMarketplaces`' `.check`), and left out of the JSON Schema run so each issue is
-  reported once.
-
-Before the shape: `strictPluginOnlyCustomization`'s `z.preprocess` drops unknown surface names from an
-array; `env`'s `z.coerce.string()` turns each value into `String(value)` (`js_string`); and a
-`.catch(undefined)` key (`strictPluginOnlyCustomization`, `effortLevel`) with an invalid value is dropped
-instead of failing the document. `z.string().url()` (`format: "uri"`) is `new URL()`, approximated by
-`app/utils/plugins/schemas.py` -> `is_url`; `.int()` reports a fractional number as `expected int`, and a
-record of the wrong type as `expected record`, as Zod.
-
-**Unknown keys follow Zod:** the top-level object, `permissions` and `sandbox` are `.passthrough()`, so
-their unknown keys are kept; every other object strips its unknown keys from the parsed document
-(`strip_unknown_keys`), as Zod returns `result.data`. `strict` (`SettingsSchema().strict()`) refuses a
-top-level key the schema does not declare (`app/utils/settings/types.py` -> `STRICT_SETTINGS_KEYS`).
-
-A discriminated union (a hook's `type`, a marketplace source's `source`) reports the issues of the
-branch its discriminator selects, and `invalid_union` ("Invalid input") when none matches; a plain
-union reports `invalid_union`.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -50,14 +11,11 @@ from jsonschema import ValidationError as JsonSchemaError
 
 from app.utils.settings.validation import UNDEFINED, SchemaIssue, get_received_type
 
-#: The issue `AllowedMcpServerEntrySchema` / `DeniedMcpServerEntrySchema`'s `.refine` adds.
 MCP_ENTRY_EXACTLY_ONE = 'Entry must have exactly one of "serverName", "serverCommand", or "serverUrl"'
-#: `.regex(..., message)`: the custom messages of the patterns this schema checks.
 PATTERN_MESSAGES: dict[str, str] = {
     "^[a-zA-Z0-9_-]+$": "Server name can only contain letters, numbers, hyphens, and underscores",
 }
 _MCP_ENTRY_KEYS = ("allowedMcpServers", "deniedMcpServers")
-#: The `permissions` arrays of `PermissionRuleSchema` strings (its `.superRefine`).
 _PERMISSION_RULE_KEYS = ("allow", "deny", "ask")
 _MCP_ENTRY_FIELDS = ("serverName", "serverCommand", "serverUrl")
 _STRICT_PLUGIN_ONLY = "strictPluginOnlyCustomization"
@@ -73,13 +31,11 @@ def _schema() -> dict[str, Any]:
 
 
 def _is_url(value: Any) -> bool:
-    """`z.string().url()`: `new URL(value)` succeeds (a non-string is the type check's to report)."""
     from app.utils.plugins.schemas import is_url
 
     return not isinstance(value, str) or is_url(value)
 
 
-#: The one format the schema declares (`format: "uri"`, `z.string().url()`), checked as Zod checks it.
 _FORMAT_CHECKER = FormatChecker(formats=())
 _FORMAT_CHECKER.checks("uri")(_is_url)
 
@@ -90,10 +46,6 @@ def _validator() -> Draft202012Validator:
 
 
 def _js_type(schema_type: Any, value: Any = None) -> str:
-    """
-    A JSON Schema type as Zod names it: `integer` is a `number`, or an `int` once the value is a number
-    (`.int()`'s own type check).
-    """
     if isinstance(schema_type, list):
         return " | ".join(_js_type(t, value) for t in schema_type)
     if schema_type == "integer":
@@ -102,14 +54,12 @@ def _js_type(schema_type: Any, value: Any = None) -> str:
 
 
 def _js_number(value: float) -> str:
-    """`String(number)`: an integral value without a fraction, a JS exponent without padding zeros."""
     if value.is_integer() and abs(value) < 1e21:
         return str(int(value))
     return re.sub(r"e([+-])0*(\d)", r"e\1\2", repr(value))
 
 
 def js_string(value: Any) -> str:
-    """`String(value)` for a JSON value: what `z.coerce.string()` makes of it."""
     if isinstance(value, str):
         return value
     if isinstance(value, bool):
@@ -121,7 +71,6 @@ def js_string(value: Any) -> str:
     if isinstance(value, float):
         return _js_number(value)
     if isinstance(value, list):
-        # `Array.prototype.toString`: `null` items are empty.
         return ",".join("" if item is None else js_string(item) for item in value)
     return "[object Object]"
 
@@ -132,7 +81,6 @@ def _invalid_type(path: tuple[str | int, ...], expected: str, value: Any) -> Sch
 
 
 def _missing(path: tuple[str | int, ...], schema: Mapping[str, Any]) -> SchemaIssue:
-    """A required property that is absent: what Zod reports for its schema given `undefined`."""
     if "const" in schema:
         return SchemaIssue(code="invalid_value", path=path, values=(schema["const"],), input=UNDEFINED,
                            message="Invalid input")
@@ -145,7 +93,6 @@ def _missing(path: tuple[str | int, ...], schema: Mapping[str, Any]) -> SchemaIs
 
 
 def _discriminator(branches: Sequence[Any]) -> str | None:
-    """The property every branch fixes with a `const` (a `z.discriminatedUnion`'s key), if any."""
     if not branches or not all(isinstance(b, Mapping) and isinstance(b.get("properties"), Mapping) for b in branches):
         return None
     common = set(branches[0]["properties"])
@@ -158,13 +105,11 @@ def _discriminator(branches: Sequence[Any]) -> str | None:
 
 
 def _issues(error: JsonSchemaError) -> list[SchemaIssue]:
-    """The Zod issues one `jsonschema` error stands for."""
     path = tuple(error.absolute_path)
     validator = error.validator
     value = error.instance
     rule: Any = error.validator_value
     if "propertyNames" in error.absolute_schema_path:
-        # `z.record(z.enum(...), ...)` with a key outside the enum.
         return [SchemaIssue(code="invalid_key", path=(*path, str(value)), input=value,
                             message="Invalid key in record")]
     if validator == "type":
@@ -198,7 +143,6 @@ def _issues(error: JsonSchemaError) -> list[SchemaIssue]:
         key = _discriminator(branches)
         if key is not None:
             if not isinstance(value, Mapping):
-                # `$ZodDiscriminatedUnion` checks the input is an object before reading its discriminator.
                 return [_invalid_type(path, "object", value)]
             matching = [i for i, b in enumerate(branches) if b["properties"][key]["const"] == value.get(key)]
             if matching:
@@ -211,7 +155,6 @@ def _issues(error: JsonSchemaError) -> list[SchemaIssue]:
 
 
 def _split(line: str) -> SchemaIssue:
-    """A `path: message` issue line (the hooks and plugin validators') as a `custom` issue."""
     where, separator, message = line.partition(": ")
     if not separator:
         return SchemaIssue(code="custom", path=(), message=line)
@@ -220,10 +163,6 @@ def _split(line: str) -> SchemaIssue:
 
 
 def _preprocess(document: Mapping[str, Any]) -> dict[str, Any]:
-    """
-    What runs before the shape checks: `strictPluginOnlyCustomization`'s `z.preprocess`, `env`'s
-    `z.coerce.string()` values, and the `.catch(undefined)` keys, dropped when their value is invalid.
-    """
     from app.utils.settings.types import CATCH_SETTINGS_KEYS, COERCED_STRING_RECORD_KEYS, CUSTOMIZATION_SURFACES
 
     data = dict(document)
@@ -241,7 +180,6 @@ def _preprocess(document: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _refinements(data: Mapping[str, Any], shape_issues: Iterable[SchemaIssue]) -> list[SchemaIssue]:
-    """The checks JSON Schema cannot express, on the values whose shape passed."""
     from app.schemas.hooks import hooks_schema_errors
     from app.utils.settings.permission_validation import permission_rule_issue_message, validate_permission_rule
     from app.utils.settings.types import NONNEGATIVE_INTEGER_SETTINGS_KEYS
@@ -282,7 +220,6 @@ def _refinements(data: Mapping[str, Any], shape_issues: Iterable[SchemaIssue]) -
     return issues
 
 
-#: A union branch's validator, by the branch (the schema is built once, so its parts live as long).
 _BRANCH_VALIDATORS: dict[int, tuple[Mapping[str, Any], Draft202012Validator]] = {}
 
 
@@ -295,11 +232,6 @@ def _branch_validator(branch: Mapping[str, Any]) -> Draft202012Validator:
 
 
 def strip_unknown_keys(schema: Mapping[str, Any], value: Any) -> Any:
-    """
-    The parsed value Zod returns for a valid input: an object without `additionalProperties` loses its
-    unknown keys; a `.passthrough()` object keeps them; a record and an array are stripped item by item;
-    a union strips with the first branch the value satisfies.
-    """
     if "anyOf" in schema:
         for branch in schema["anyOf"]:
             if _branch_validator(branch).is_valid(value):
@@ -321,10 +253,6 @@ def strip_unknown_keys(schema: Mapping[str, Any], value: Any) -> Any:
 
 
 def safe_parse_settings(document: Any, *, strict: bool = False) -> tuple[dict[str, Any] | None, list[SchemaIssue]]:
-    """
-    `SettingsSchema().safeParse(document)`: the parsed document, or `None` and its issues. `strict` is
-    `SettingsSchema().strict()`: a top-level key outside the schema is an `unrecognized_keys` issue.
-    """
     from app.utils.settings.types import STRICT_SETTINGS_KEYS, parse_plugin_settings
 
     if not isinstance(document, Mapping):

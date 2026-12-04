@@ -1,15 +1,3 @@
-"""
-Plan-mode configuration.
-
-Ported from `reference/claude-code/src/utils/planModeV2.ts` -> `getPlanModeV2AgentCount`,
-`getPlanModeV2ExploreAgentCount`, `isPlanModeInterviewPhaseEnabled`, `getPewterLedgerVariant`.
-The environment variables are renamed (`CLAUDE_CODE_*` -> `TDDAGENTS_*`).
-
-*Divergences:* there are no subscription tiers, so the Plan-agent count is upstream's default
-for them (1); there is no GrowthBook, so the interview phase and `tengu_pewter_ledger` take their
-external defaults (off, and the control arm).
-"""
-
 from __future__ import annotations
 
 import os
@@ -35,17 +23,14 @@ def _count(name: str, default: int) -> int:
 
 
 def get_plan_mode_v2_agent_count() -> int:
-    """`getPlanModeV2AgentCount`: the env override (1-10), else 1."""
     return _count(PLAN_V2_AGENT_COUNT_ENV, 1)
 
 
 def get_plan_mode_v2_explore_agent_count() -> int:
-    """`getPlanModeV2ExploreAgentCount`: the env override (1-10), else 3."""
     return _count(PLAN_V2_EXPLORE_AGENT_COUNT_ENV, 3)
 
 
 def is_plan_mode_interview_phase_enabled() -> bool:
-    """`isPlanModeInterviewPhaseEnabled`, external build: the env switch, else off."""
     value = os.environ.get(PLAN_MODE_INTERVIEW_PHASE_ENV)
     if is_env_truthy(value):
         return True
@@ -55,7 +40,6 @@ def is_plan_mode_interview_phase_enabled() -> bool:
 
 
 def get_pewter_ledger_variant() -> str | None:
-    """`getPewterLedgerVariant`: the Phase 4 experiment arm; `None` is the control arm."""
     return None
 
 

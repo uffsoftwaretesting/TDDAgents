@@ -84,6 +84,8 @@ also_copy = ["app/", "requirements.txt", ".tddagents/", "docs/", "scripts/"]
 line-length = 120
 
 [tool.ruff.lint]
+extend-select = ["PGH004"]
+ignore = ["BLE001", "ASYNC230", "B023", "FLY002", "TRY004", "S110", "B033"]
 # flake8 is the project linter of record (setup.cfg); these are its codes, so a `# noqa`
 # for them is not an unused directive to ruff. BLE001 marks every deliberate catch-all
 # (CLAUDE.md), also where ruff's rule stays quiet (the handler logs or re-raises); S311,

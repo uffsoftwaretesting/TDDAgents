@@ -1,12 +1,3 @@
-"""
-`TaskStop` (Phase 8).
-
-Ported from `reference/claude-code/src/tools/TaskStopTool/TaskStopTool.ts` -> `TaskStopTool`
-and `prompt.ts`: stop a running background task by id. Upstream's `shouldDefer` (deferred tool
-search) has no subject here; the tool is always in the main thread's pool and disallowed for
-workers (`ALL_AGENT_DISALLOWED_TOOLS`).
-"""
-
 from __future__ import annotations
 
 import json
@@ -33,7 +24,6 @@ TASK_STOP_SCHEMA: dict[str, Any] = {
 
 
 def _prompt() -> str:
-    """`DESCRIPTION`, kept with upstream's leading and trailing newline."""
     return "\n" + parse_markdown_frontmatter(PROMPT_PATH.read_text(encoding="utf-8"))[1].strip() + "\n"
 
 
@@ -42,8 +32,6 @@ def _task_id(args: dict[str, Any]) -> str | None:
 
 
 def build_task_stop_tool() -> BuiltTool:
-    """The `TaskStop` tool."""
-
     def validate(args: dict[str, Any], context: ToolContext) -> ValidationResult:
         task_id = _task_id(args)
         if not task_id:

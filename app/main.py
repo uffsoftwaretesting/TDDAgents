@@ -1,54 +1,3 @@
-"""
-The TDDAgents entry point.
-
-A session is one conversation (`app/cli/print.py`) that opens in plan mode: the Analyst, Claude
-Code's Plan Mode ported, gathers the requirements, writes the plan file (the engineering
-specification and the `Implementation Plan` of sub-requirements) and asks for its approval with
-`ExitPlanMode`. Once approved, the same conversation develops the sub-requirements test-first.
-
-Two modes, as claude-code has them:
-
-* **Interactive** (default): the session is a REPL (`app/screens/repl.py`) that opens straight on the
-  prompt, under the title; the first message typed is the request (a prompt argument or `--spec` gives
-  it at once). The user answers the Analyst's questions, approves the plan (or keeps planning by
-  typing what to change), then talks to the agents while they work, edits the plan (`/plan`),
-  re-plans (`/requirements`), interrupts (Esc, `/interrupt`) or sends a message at once
-  (`/send-anyways`).
-* **Headless** (`-p/--print`, upstream `claude -p` -> `runHeadless`): the request comes from
-  `--spec FILE`, the prompt argument or stdin, and nobody is asked anything. As upstream's `-p`,
-  the plan's approval is denied, so a headless session plans and stops unplanned (exit 1). A
-  question the agents ask (`AskUserQuestion`) stops the session there too, and
-  `--thread-id <id> "<answer>"` continues it with the answer as the next prompt, as upstream's
-  `claude -p --resume <id> "<prompt>"`. The exit code is 0 only when there is an approved plan and
-  every sub-requirement completed its Red -> Green -> Refactor cycle.
-
-`-p --thread-id <id> --rewind-files <user-message-id>` (upstream's hidden `--rewind-files`) puts
-the session's files back as they were when that user message was sent, then exits; it needs
-`TDDAGENTS_ENABLE_SDK_FILE_CHECKPOINTING`, as file checkpointing in any headless run does
-(`app/utils/file_history.py`).
-
-`--thread-id` continues a session from its transcript, TDD plan and plan file. It runs in the
-thread's own project; `--permission-mode`, `--settings` and `--dangerously-skip-permissions` are
-upstream's startup flags for it, and `--coordinator` turns on coordinator mode
-(`TDDAGENTS_COORDINATOR_MODE`). `--plugin-dir <path>` (repeatable) loads a plugin directory for
-this process only (upstream's session plugins, `<name>@inline`). `-d/--debug [filter]`,
-`--debug-file <path>` and the hidden `-d2e/--debug-to-stderr` are upstream's debug options
-(`app/utils/debug.py`): hook execution and settings reloads are written to
-`<config home>/debug/<thread id>.txt`.
-
-`plugin …` (alias `plugins`) is upstream's `claude plugin` subcommand (`main.tsx`'s `pluginCmd`,
-handlers in `app/cli/handlers/plugins.py`): `validate`, `list`, `install`, `uninstall`, `enable`,
-`disable`, `update`, and `marketplace add|list|remove|update`. It runs without a session; its
-project scope is the directory it runs in, as upstream's, or with `--thread-id <id>` that session's
-project folder (user decision 2026-11-02: the session projects live outside the repository;
-`plugin_cli_locations`).
-
-`doctor` is upstream's `claude doctor` (`main.tsx`'s `doctor` command, `app/cli/handlers/util.py` ->
-`doctor_handler`): the `/doctor` screen without a session, for the directory it runs in, or with
-`--thread-id <id>` that session's project folder (user decision 2026-11-04). `-v` / `--version`
-prints `VERSION`, as upstream's `.version(...)`.
-"""
-
 import argparse
 import json
 import logging
@@ -59,7 +8,6 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-# Allows running this file directly without losing absolute `app.*` imports.
 if __package__ in (None, ""):
     project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if project_root not in sys.path:
@@ -95,9 +43,7 @@ logging.basicConfig(
     level=logging.WARNING,
     format=TERMINAL_LOG_FORMAT,
 )
-# TDDAgents' own warnings go to the debug log, as upstream's `logForDebugging` (2026-11-10).
 install_terminal_log_filter()
-# Silences verbose logs from base libraries
 for noisy_logger in ("httpx", "httpcore", "anthropic", "e2b"):
     logging.getLogger(noisy_logger).setLevel(logging.ERROR)
 
@@ -106,10 +52,6 @@ logger.setLevel(logging.INFO)
 
 
 def read_initial_request(args: argparse.Namespace) -> str | None:
-    """
-    The initial request from the command line: `--spec FILE`, else the prompt argument, else
-    (headless) piped stdin. `None` when none was given.
-    """
     if args.spec:
         return Path(args.spec).read_text(encoding="utf-8").strip()
     if args.prompt:
@@ -128,14 +70,12 @@ def build_parser() -> argparse.ArgumentParser:
         description="Runs the TDDAgents pipeline: requirements, plan, then test-driven development of the plan.",
     )
     parser.add_argument("prompt", nargs="?", default=None, help="The initial request (instead of the menu).")
-    # `main.tsx`: `.version(`${MACRO.VERSION} (Claude Code)`, '-v, --version', 'Output the version number')`.
     parser.add_argument("-v", "--version", action="version", version=f"{VERSION} (TDDAgents)",
                         help="Output the version number")
     parser.add_argument("-p", "--print", action="store_true", help="Headless: ask nothing, exit non-zero on failure.")
     parser.add_argument("--spec", default=None, help="Read the initial request from this file.")
     parser.add_argument("--fresh", action="store_true", help="Forces a new run by generating a random thread_id.")
     parser.add_argument("--thread-id", default=None, help="Explicitly sets the thread_id (continues that session).")
-    # `main.tsx`'s session flags: the thread id is the session id (user decision 2026-11-01).
     parser.add_argument("-c", "--continue", dest="continue_session", action="store_true",
                         help="Continue the most recent conversation")
     parser.add_argument("-r", "--resume", nargs="?", const=True, default=None,
@@ -157,14 +97,12 @@ def build_parser() -> argparse.ArgumentParser:
     sandbox_mode.add_argument("--no-sandbox", action="store_true",
                               help="Run this session without the sandbox (flag settings: sandbox.enabled false).")
     parser.add_argument("--coordinator", action="store_true", help="Run development in coordinator mode.")
-    # `main.tsx`'s debug options (`app/utils/debug.py`).
     parser.add_argument("-d", "--debug", nargs="?", const=True, default=None, metavar="filter",
                         help='Enable debug mode with optional category filtering (e.g., "api,hooks" or "!1p,!file")')
     parser.add_argument("-d2e", "--debug-to-stderr", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--debug-file", default=None, metavar="<path>",
                         help="Write debug logs to a specific file path (implicitly enables debug mode)")
     parser.add_argument("--verbose", action="store_true", help="Override verbose mode setting from config")
-    # `main.tsx`'s SDK options (only with --print).
     parser.add_argument("--output-format", choices=OUTPUT_FORMATS, default=None,
                         help='Output format (only works with --print): "text" (default), "json" (single result), '
                              'or "stream-json" (realtime streaming)')
@@ -197,10 +135,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--append-system-prompt", default=None,
                         help="Append a system prompt to the default system prompt")
     parser.add_argument("--append-system-prompt-file", default=None, help=argparse.SUPPRESS)
-    # `main.tsx`: "Restore files to state at the specified user message and exit (requires --resume)",
-    # hidden from the help (`.hideHelp()`).
     parser.add_argument("--rewind-files", default=None, metavar="<user-message-id>", help=argparse.SUPPRESS)
-    # `main.tsx`: one directory per flag, repeatable; collected in order.
     parser.add_argument("--plugin-dir", dest="plugin_dir", action="append", default=[], metavar="<path>",
                         help="Load plugins from a directory for this session only "
                              "(repeatable: --plugin-dir A --plugin-dir B)")
@@ -208,10 +143,6 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def apply_plugin_dirs(plugin_dirs: Sequence[str]) -> None:
-    """
-    `main.tsx`'s preAction for `--plugin-dir`: the directories become the session's inline
-    plugins (`setInlinePlugins`), and the plugin loader's memo is cleared.
-    """
     if not plugin_dirs:
         return
     from app.bootstrap.state import set_inline_plugins
@@ -222,7 +153,6 @@ def apply_plugin_dirs(plugin_dirs: Sequence[str]) -> None:
 
 
 def max_budget_usd(value: str) -> float:
-    """`--max-budget-usd`'s parser (`main.tsx`): a positive number."""
     try:
         amount = float(value)
     except ValueError:
@@ -233,7 +163,6 @@ def max_budget_usd(value: str) -> float:
 
 
 def json_schema_flag(value: str) -> dict[str, Any]:
-    """`--json-schema`'s `jsonParse`: a JSON object."""
     import json
 
     try:
@@ -246,7 +175,6 @@ def json_schema_flag(value: str) -> dict[str, Any]:
 
 
 def agents_flag(value: str) -> dict[str, Any]:
-    """`--agents`: the JSON object of agents, parsed (`parseAgentsFromJson`, source `flagSettings`)."""
     import json
 
     from app.tools.agent_tool.load_agents_dir import parse_agents_from_json
@@ -258,12 +186,10 @@ def agents_flag(value: str) -> dict[str, Any]:
     return dict(parse_agents_from_json(parsed))
 
 
-#: `--output-format`'s choices.
 OUTPUT_FORMATS = ("text", "json", "stream-json")
 
 
 def validate_sdk_flags(args: argparse.Namespace) -> str | None:
-    """`main.tsx`'s checks on the SDK flags, in its order: the first error, or `None`."""
     output_format = args.output_format or "text"
     input_format = args.input_format
     if input_format and input_format not in ("text", "stream-json"):
@@ -281,7 +207,6 @@ def validate_sdk_flags(args: argparse.Namespace) -> str | None:
 
 
 def headless_options(args: argparse.Namespace) -> HeadlessOptions:
-    """The `-p` run's output and input options."""
     return HeadlessOptions(
         output_format=args.output_format or "text",
         input_format=args.input_format or "text",
@@ -298,11 +223,10 @@ def headless_options(args: argparse.Namespace) -> HeadlessOptions:
 
 
 class SessionFlagError(ValueError):
-    """A session flag `main.tsx` refuses, with its message."""
+    ...
 
 
 def recent_threads(term: str | None = None) -> list[str]:
-    """The sessions, most recently active first, whose id or first request contains `term`."""
     from app.cli.print import thread_transcript
     from app.workspace.local import workspaces_root
 
@@ -321,7 +245,6 @@ def recent_threads(term: str | None = None) -> list[str]:
 
 
 def first_request(thread_id: str) -> str:
-    """The session's initial request, as its reports recorded it ('' when there is none)."""
     from app.workspace.local import workspaces_root
 
     path = workspaces_root() / thread_id / "metrics_and_logging" / "initial_user_prompt.txt"
@@ -333,7 +256,6 @@ def first_request(thread_id: str) -> str:
 
 
 def pick_thread(term: str | None) -> str | None:
-    """The interactive `--resume` picker: a numbered list of the sessions; `None` when cancelled."""
     threads = recent_threads(term)
     if not threads:
         print("No conversations found to resume.")
@@ -354,11 +276,6 @@ def pick_thread(term: str | None) -> str | None:
 
 
 def resolve_session_flags(args: argparse.Namespace) -> str | None:
-    """
-    `main.tsx` / `print.ts`'s `--continue`, `--resume`, `--session-id` and `--fork-session`: the
-    thread to run (a fork's new one), or `None` when the flags name none. `SessionFlagError` carries
-    upstream's message.
-    """
     import uuid as uuid_module
 
     from app.cli.print import fork_thread, most_recent_thread, thread_transcript
@@ -399,7 +316,6 @@ def resolve_session_flags(args: argparse.Namespace) -> str | None:
 
 
 def resolve_thread_id(args: argparse.Namespace, initial_input: str | None) -> str:
-    """`--thread-id`, else a fresh id with `--fresh`, else one derived from the request."""
     if args.thread_id:
         return str(args.thread_id)
     if args.fresh or initial_input is None:
@@ -424,17 +340,12 @@ def session_options(args: argparse.Namespace) -> SessionOptions:
 
 
 def system_prompt_flag(text: str | None, file: str | None) -> str | None:
-    """`--system-prompt` or its `-file` form, read (`main.tsx`); `None` when neither is given."""
     if file:
         return Path(file).read_text(encoding="utf-8")
     return text
 
 
 def _write_token_report(artifacts_dir: str, *, on_terminal: bool = True) -> tuple[int, int]:
-    """
-    Logs token usage and persists a report to artifacts_dir/token_usage.txt; the total and cached
-    tokens. With `on_terminal` false the log line reaches the session log only (the summary box shows it).
-    """
     from app.services.api.claude import get_global_token_tracker
     from app.utils.debug import OFF_TERMINAL
 
@@ -469,10 +380,6 @@ def _write_text(path: str, title: str, body: str) -> None:
 
 
 def planning_dialogue(transcript_path: str | None) -> str:
-    """
-    The planning phase as the user saw it, read from the transcript: the user's messages, the
-    Analyst's text, the questions it asked with their answers, up to the approved `ExitPlanMode`.
-    """
     import json
 
     if not transcript_path or not os.path.exists(transcript_path):
@@ -503,7 +410,6 @@ def planning_dialogue(transcript_path: str | None) -> str:
 def write_session_artifacts(
     session_directory: str, request: str | None, outcome: DevelopmentOutcome | None
 ) -> str:
-    """The initial request, the approved plan and the planning dialogue; returns the artifacts dir."""
     artifacts_dir = os.path.join(session_directory, "metrics_and_logging")
     os.makedirs(artifacts_dir, exist_ok=True)
     if request:
@@ -522,10 +428,6 @@ def write_session_artifacts(
 
 
 def write_subreq_results(artifacts_dir: str, plan: TddPlan | None, terminal: Terminal | None) -> None:
-    """
-    Each sub-requirement's outcome (Phase 11): done (its Red -> Green -> Refactor observed), the one the
-    session stopped on with the terminal reason, or not run.
-    """
     if plan is None or not plan.items:
         _write_text(os.path.join(artifacts_dir, "subreq_results.txt"), "SUB-REQUIREMENT RESULTS", "(no results)")
         return
@@ -550,10 +452,6 @@ def write_subreq_results(artifacts_dir: str, plan: TddPlan | None, terminal: Ter
 
 
 def session_dir(workspace: Any, thread_id: str) -> str:
-    """
-    The session's directory, beside the project (Phase 13): `<workspaces root>/<thread>/`. The
-    reports live there, outside the project's git tree and never in TDDAgents' own folder.
-    """
     from app.workspace.local import workspaces_root
 
     run_dir = getattr(workspace, "run_dir", None)
@@ -561,12 +459,6 @@ def session_dir(workspace: Any, thread_id: str) -> str:
 
 
 def write_final_test_run(artifacts_dir: str, workspace: Any, settings_path: str | None = None) -> str:
-    """
-    Run the project's declared setup and test commands once more, in a clean copy of the project built
-    from its manifests alone (`app/tdd/final_run.py`, 2026-11-03), and record it in `final_test_run.txt`.
-    This is the result anyone checking the project out gets. Returns the one-line summary printed in
-    the report.
-    """
     from app.tdd.final_run import run_final
 
     run_dir = getattr(workspace, "run_dir", None) or os.path.dirname(os.path.abspath(artifacts_dir))
@@ -579,7 +471,6 @@ def write_final_test_run(artifacts_dir: str, workspace: Any, settings_path: str 
 
 
 def waiting_text(thread_id: str, question: Sequence[dict[str, Any]], headless: bool) -> str:
-    """What the user is told when the agents stopped on a question nobody could answer."""
     flag = "-p " if headless else ""
     return "\n".join([
         "\n❓ The agents are waiting for your answer:", render_questions(question),
@@ -589,10 +480,6 @@ def waiting_text(thread_id: str, question: Sequence[dict[str, Any]], headless: b
 
 def report(thread_id: str, workspace: Any, request: str | None, outcome: DevelopmentOutcome,
            settings_path: str | None = None, *, color: bool = False) -> None:
-    """
-    Write the reports beside the project, run its suite once more, then print the outcome: one summary
-    box with `color` (an interactive terminal, 2026-11-17), the report lines otherwise.
-    """
     target = session_dir(workspace, thread_id)
     os.makedirs(target, exist_ok=True)
     artifacts_dir = write_session_artifacts(target, request, outcome)
@@ -623,7 +510,6 @@ def report(thread_id: str, workspace: Any, request: str | None, outcome: Develop
 
 def _print_report_box(thread_id: str, workspace: Any, artifacts_dir: str, outcome: DevelopmentOutcome,
                       final_run: str | None, tokens: tuple[int, int]) -> None:
-    """`report`'s summary as one box (`app/components/session_summary.py`)."""
     import shutil
 
     from app.components.logo_v2.logo_v2 import display_folder
@@ -644,11 +530,6 @@ def _print_report_box(thread_id: str, workspace: Any, artifacts_dir: str, outcom
 
 
 def rewind_files(args: argparse.Namespace, initial_input: str | None, write_stdout: Any = None) -> int:
-    """
-    `print.ts`'s `--rewind-files` (print mode only, as upstream): restore the session's files to
-    their state at a user message, then exit. It needs the session (`--thread-id`, upstream's
-    `--resume`) and is a standalone operation, so a prompt is refused.
-    """
     if not args.thread_id:
         sys.stderr.write("Error: --rewind-files requires --thread-id\n")
         return 1
@@ -662,12 +543,10 @@ def rewind_files(args: argparse.Namespace, initial_input: str | None, write_stdo
                                  session_options(args), write_out=write_stdout)
 
 
-#: `main.tsx`'s `plugin` command and its alias.
 PLUGIN_COMMANDS = ("plugin", "plugins")
 
 
 def build_plugin_parser() -> argparse.ArgumentParser:
-    """`main.tsx`'s `pluginCmd` and `marketplaceCmd` (commander), as argparse subcommands."""
     from app.services.plugins.plugin_operations import (
         VALID_INSTALLABLE_SCOPES,
         VALID_UPDATE_SCOPES,
@@ -736,12 +615,6 @@ def build_plugin_parser() -> argparse.ArgumentParser:
 
 
 def plugin_cli_locations(thread_id: str | None = None) -> Any:
-    """
-    The settings the `plugin` subcommand reads and writes: upstream's process settings, whose
-    project is the directory the command runs in (`getOriginalCwd()`), or, with `--thread-id`,
-    that session's project folder (`<workspaces root>/<thread id>/project`, a fork's link resolved).
-    An unknown thread raises `LookupError`.
-    """
     from app.utils.settings.settings import MANAGED_DIR, SettingsLocations
     from app.workspace.local import PROJECT_DIRNAME, workspaces_root
 
@@ -754,7 +627,6 @@ def plugin_cli_locations(thread_id: str | None = None) -> Any:
 
 
 def run_plugin_command(argv: Sequence[str]) -> int:
-    """`claude plugin …`: parse, then run the handler (each returns the exit code)."""
     import asyncio
 
     from app.cli.handlers import plugins as handlers
@@ -798,16 +670,10 @@ def run_plugin_command(argv: Sequence[str]) -> int:
     return int(asyncio.run(work))
 
 
-#: `main.tsx`'s `doctor` command.
 DOCTOR_COMMAND = "doctor"
 
 
 def run_doctor_command(argv: Sequence[str]) -> int:
-    """
-    `claude doctor` (`doctorHandler`), for the directory it runs in, or, with `--thread-id`, that
-    session's project folder (user decision 2026-11-04: TDDAgents runs from its own repository, so the
-    current directory is never a session's project; the `plugin` subcommand has the same option).
-    """
     import asyncio
 
     from app.cli.handlers.util import DOCTOR_DESCRIPTION, doctor_handler
@@ -851,18 +717,13 @@ def main(argv: list[str] | None = None) -> int:
 
 
 class FlagSettingsError(Exception):
-    """`--settings` (with the sandbox flags) cannot be turned into a flag settings file."""
+    ...
 
 
-#: `loadSettingsFromFlag`'s temp file name (upstream's prefix is `claude-settings`).
 FLAG_SETTINGS_PREFIX = "tddagents-settings"
 
 
 def sandbox_flag_settings(args: argparse.Namespace) -> dict[str, Any] | None:
-    """
-    The settings `--no-sandbox` / `--sandbox` stand for (TDDAgents' own flags, user decisions 2026-11-20):
-    `sandbox.enabled` false, or the profile in `.tddagents/settings.sandbox.json`; `None` without either.
-    """
     if getattr(args, "no_sandbox", False):
         return {"sandbox": {"enabled": False}}
     if getattr(args, "sandbox", False):
@@ -878,15 +739,6 @@ def _write_flag_settings(text: str) -> str:
 
 
 def load_settings_from_flag(settings: str | None, overlay: Mapping[str, Any] | None) -> str | None:
-    """
-    `main.tsx` `loadSettingsFromFlag`: the session's flag settings file. A value that looks like JSON
-    (`{...}`) is parsed and written to a content-hash temp file (`generateTempFilePath`), so the same
-    settings get the same path; anything else is a path, resolved, that must exist. Upstream prints
-    the error and exits 1; here `FlagSettingsError` carries the message to `main`.
-
-    TDDAgents' sandbox flags give an `overlay`, merged over the `--settings` document (which needs to be
-    a JSON object then) into one flag file; the user's own file is never written.
-    """
     if settings is None and overlay is None:
         return None
     document: Any = {}
@@ -906,7 +758,6 @@ def load_settings_from_flag(settings: str | None, overlay: Mapping[str, Any] | N
             except FileNotFoundError as error:
                 raise FlagSettingsError(f"Error: Settings file not found: {path}") from error
             except (OSError, UnicodeDecodeError) as error:
-                # `loadSettingsFromFlag`'s outer catch: a directory, an unreadable file, bytes that are not text.
                 raise FlagSettingsError(f"Error processing settings: {error}") from error
             if overlay is None:
                 return str(path)
@@ -931,26 +782,19 @@ def _write_flag_settings_or_fail(text: str) -> str:
 
 
 def apply_debug_flags(args: argparse.Namespace) -> Any:
-    """
-    `--debug [filter]`, `--debug-file` and `--debug-to-stderr` (`app/utils/debug.py`); in debug mode
-    TDDAgents' own log records go to the debug log too. Returns the handler to remove afterwards.
-    """
     from app.utils.debug import configure_debug, install_debug_log_handler, set_has_formatted_output
 
     configure_debug(args.debug, debug_file=args.debug_file, to_stderr=args.debug_to_stderr)
-    # `main.tsx`: in --print mode, JSON on stdout makes a multiline debug message JSON too.
     set_has_formatted_output(bool(args.print and args.output_format in ("json", "stream-json")))
     return install_debug_log_handler()
 
 
 def run_entry(args: argparse.Namespace) -> int:
-    """`main` after the flags are applied: the REPL, or `-p` with stdout kept for the result."""
     if args.coordinator:
         os.environ["TDDAGENTS_COORDINATOR_MODE"] = "1"
     apply_plugin_dirs(args.plugin_dir)
     if not args.print:
         return run_main(args)
-    # `-p`: stdout carries only what `runHeadless` writes; everything else goes to stderr.
     from contextlib import redirect_stdout
 
     from app.utils.stream_json_stdout_guard import (
@@ -973,7 +817,6 @@ def run_entry(args: argparse.Namespace) -> int:
 
 
 def run_main(args: argparse.Namespace, write_stdout: Any = None) -> int:
-    """The session `main` opens, its reports, and the exit code."""
     stream_input = args.print and args.input_format == "stream-json"
     try:
         session_thread = resolve_session_flags(args)
@@ -987,8 +830,6 @@ def run_main(args: argparse.Namespace, write_stdout: Any = None) -> int:
     initial_input = read_initial_request(args)
     if args.rewind_files and args.print:
         return rewind_files(args, initial_input, write_stdout)
-    # The interactive start opens straight on the prompt (2026-11-17, as upstream's REPL with no prompt):
-    # the first message typed is the request. `-p` still needs one.
     if args.print and not args.thread_id and not initial_input and not stream_input:
         print("Error: Input must be provided either through stdin or as a prompt argument when using --print",
               file=sys.stderr)
@@ -999,7 +840,6 @@ def run_main(args: argparse.Namespace, write_stdout: Any = None) -> int:
         logger.info("🔑 thread_id: %s", thread_id)
     from app.utils.debug import set_debug_session_id
 
-    # The debug log is named after the session (`getDebugLogPath`'s `getSessionId()`).
     set_debug_session_id(thread_id)
     from app.cli.print import session_workspace
 
@@ -1021,8 +861,6 @@ def run_main(args: argparse.Namespace, write_stdout: Any = None) -> int:
             print("\n" + "=" * 80)
             print("🚀  TDDAGENTS SESSION (HEADLESS)")
             print("=" * 80)
-        # On a session that already exists, the prompt is the user's next message (upstream's
-        # `--resume <id> "<prompt>"`): the answer to the question the agents stopped on.
         request = None if resuming else initial_input
         resumed_prompt = initial_input if resuming else None
         try:
@@ -1036,20 +874,15 @@ def run_main(args: argparse.Namespace, write_stdout: Any = None) -> int:
             print(f"\n🛑 Interrupted. Continue later with --thread-id {thread_id}.")
             return 130
         except TrustDialogExit as refused:
-            # The trust dialog's "No, exit" (1) or Esc (0): `gracefulShutdownSync(code)`, no session.
             return refused.exit_code
         except SandboxUnavailableError as unavailable:
-            # `print.ts` / `REPL.tsx`: the sandbox is required and cannot run, or failed to start (exit 1).
             sys.stderr.write(str(unavailable))
             return 1
-        # A session opened with no request takes its first typed message as the request.
         report(thread_id, workspace, request or outcome.first_request, outcome, getattr(args, "settings", None),
                color=not args.print and sys.stdout.isatty())
         if outcome.question:
             print(waiting_text(thread_id, outcome.question, args.print))
         if args.print:
-            # `gracefulShutdownSync(lastMessage?.type === 'result' && lastMessage?.is_error ? 1 : 0)`; no
-            # result at all is upstream's thrown 'No messages returned'.
             return 1 if outcome.result is None or outcome.result.get("is_error") else 0
         return 0 if outcome.completed else 1
     finally:

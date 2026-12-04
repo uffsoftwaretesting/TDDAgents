@@ -1,52 +1,3 @@
-"""
-One worker's run (Phase 7): the port of `runAgent`.
-
-Ported from `reference/claude-code/src/tools/AgentTool/runAgent.ts` -> `runAgent`, with the
-context construction of `utils/forkedAgent.ts` -> `createSubagentContext`. A worker is a
-second `run_loop` over a fresh message list (its prompt, plus any SubagentStart context),
-with its own system prompt, its own resolved tool pool and its own identity. What it shares
-with its parent is decided exactly as upstream decides it:
-
-* **App state.** A synchronous worker writes through its parent's `set_app_state`
-  (`shareSetAppState: !isAsync`). That is what lets a tester's `RunTests` end RED on the
-  coordinator's ledger — the ledger *is* app state. An asynchronous worker's writes are
-  discarded except its task state, which reaches the root store (upstream's
-  `setAppStateForTasks`), and it keeps its own denial tally.
-* **Permission mode.** The definition's `permissionMode` applies unless the parent runs in
-  `bypassPermissions`, `acceptEdits` or `auto`; an asynchronous worker never prompts.
-* **Abort.** A synchronous worker shares its parent's cancel token; an asynchronous one gets
-  its own (Phase 8), so it survives the main thread being cancelled and is stopped by
-  `TaskStop` instead.
-
-Two TDDAgents additions keep the TDD barriers inside the worker: the resolved pool is
-filtered by the live phase ledger (barrier 2, `assemble_tool_pool`), re-derived between
-turns when the phase moves; and the worker's transitions never reach the parent's event
-sink — sidechains are excluded from the sub-requirement's flow (Part L). The worker's
-`Stop` hooks fire as `SubagentStop`, because its context carries an `agent_id`.
-
-`maxTurns` is upstream's own optional ceiling and applies only when a definition declares it:
-the worker ends before the turn past the limit is sent, where upstream yields its
-`max_turns_reached` attachment and stops.
-
-Preloaded skills (`skillsToPreload`) are resolved against the run's shared skill registry
-and appended after the SubagentStart context, as upstream appends them.
-
-Not ported: MCP servers per agent, frontmatter hooks (no session-hook
-store here), effort, the fork path's exact-tools prefix, Perfetto tracing, agent metadata
-files, and the monitor task kill (no monitors here). The worker's background shells are killed
-when it ends (`killShellTasksForAgent`).
-
-Skill preloading for agents (Phase 8).
-
-Ported from `reference/claude-code/src/tools/AgentTool/runAgent.ts` -> the `skillsToPreload`
-loop and `resolveSkillName`. Each skill an agent's frontmatter names (`skills:`) is loaded into
-the worker's first messages as one `isMeta` user message: the skill-format loading metadata,
-then the skill's text with no arguments. A name that resolves to nothing is logged and skipped.
-
-Skills come from `getSkillToolCommands` — the ones the model may invoke — so a skill with
-`disable-model-invocation` cannot be preloaded either.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -86,21 +37,18 @@ from app.utils.model.model import get_agent_model
 
 logger = logging.getLogger(__name__)
 
-#: Parent modes a definition's `permissionMode` never overrides.
 _PERMISSIVE_PARENT_MODES = frozenset({
     PermissionMode.BYPASS_PERMISSIONS, PermissionMode.ACCEPT_EDITS, PermissionMode.AUTO,
 })
 
-#: Upstream drops `gitStatus` from these agents' system context.
 _NO_GIT_STATUS_AGENT_TYPES = frozenset({"Explore", "Plan"})
 
 
 class _MaxTurnsReached(Exception):
-    """Raised from the worker's event sink to end the run before the turn past `maxTurns`."""
+    ...
 
 
 def create_agent_id(label: str | None = None) -> str:
-    """`utils/uuid.ts` -> `createAgentId`: `a` + 16 hex digits, or `a<label>-<hex>`."""
     suffix = secrets.token_hex(8)
     return f"a{label}-{suffix}" if label else f"a{suffix}"
 
@@ -108,15 +56,11 @@ def create_agent_id(label: str | None = None) -> str:
 def _agent_get_app_state(
     parent_get: Callable[[], AppState], permission_mode: str | None, is_async: bool
 ) -> Callable[[], AppState]:
-    """`runAgent`'s `agentGetAppState`: the definition's mode and the no-prompt flag."""
-
     def get() -> AppState:
         state = parent_get()
         context = state.tool_permission_context
         if permission_mode and context.mode not in _PERMISSIVE_PARENT_MODES:
             context = replace(context, mode=PermissionMode(permission_mode))
-        # `runAgent.ts`: `bubble` always shows prompts (they surface to the parent's terminal);
-        # otherwise an async agent cannot show one, so its prompts are avoided.
         if is_async and permission_mode != PermissionMode.BUBBLE:
             context = replace(context, should_avoid_permission_prompts=True)
         if context is state.tool_permission_context:
@@ -127,12 +71,6 @@ def _agent_get_app_state(
 
 
 def _task_state_only(root: Callable[[Callable[[AppState], AppState]], None]) -> Callable[..., None]:
-    """
-    A background worker's `set_app_state`: upstream gives it a no-op `setAppState` and the root
-    `setAppStateForTasks`; here one setter does both — the `tasks` an updater produces reach the
-    root store, and every other change (the ledger, todos) is discarded.
-    """
-
     def set_tasks(updater: Callable[[AppState], AppState]) -> None:
         def apply(state: AppState) -> AppState:
             updated = updater(state)
@@ -144,22 +82,16 @@ def _task_state_only(root: Callable[[Callable[[AppState], AppState]], None]) -> 
 
 
 def _write_agent_metadata(store: Any, agent_id: str, agent_type: str, description: str | None) -> None:
-    """`writeAgentMetadata`, fire-and-forget as upstream's `void ... .catch(log)`."""
     try:
         extra = {"description": description} if description else {}
         store.write_agent_metadata(agent_id, {"agentType": agent_type, **extra})
-    except Exception as exc:  # noqa: BLE001 - upstream's `.catch` swallows any failure
+    except Exception as exc:
         logger.debug("Failed to write agent metadata: %s", exc)
 
 
 def _phase_filtered_pool(
     resolved: Sequence[Tool], get_app_state: Callable[[], AppState]
 ) -> Callable[[], tuple[Any, ...]]:
-    """
-    The worker's `refresh_tools`: the resolved pool under the live phase and the worker's deny
-    rules (`AgentTool`'s `assembleToolPool(workerPermissionContext, …)`), rebuilt only when
-    either moves.
-    """
     cache: dict[str, Any] = {"key": None}
 
     def refresh() -> tuple[Any, ...]:
@@ -177,7 +109,6 @@ def _phase_filtered_pool(
 
 
 async def _subagent_start_context(parent: ToolContext, agent_id: str, agent_type: str) -> list[Message]:
-    """SubagentStart hooks' additional context, as one `hook_additional_context` attachment."""
     contexts: list[str] = []
     async for result in execute_subagent_start_hooks(parent, agent_id, agent_type):
         contexts.extend(result.additional_contexts or ())
@@ -194,7 +125,6 @@ async def _subagent_start_context(parent: ToolContext, agent_id: str, agent_type
 
 
 def _is_recordable(message: Any) -> bool:
-    """`isRecordableMessage`: assistant, user and compact-boundary messages."""
     return isinstance(message, (AIMessage, HumanMessage, ToolMessage)) or is_compact_boundary_message(message)
 
 
@@ -214,15 +144,6 @@ def run_agent(
     cancel: CancelToken | None = None,
     description: str | None = None,
 ) -> AsyncIterator[Message]:
-    """
-    `runAgent`: the worker's messages, as its loop produces them.
-
-    A plain function returning the worker's async generator rather than an async generator
-    itself, so `aclose()` on the result always reaches the generator that owns the cleanup —
-    including under mutmut, whose trampoline for a top-level async generator re-yields from
-    an inner one (`async for i in ...: yield i`) and never forwards `aclose()`.
-    """
-
     worker_id = agent_id or create_agent_id()
 
     async def worker_run() -> AsyncIterator[Message]:
@@ -239,8 +160,6 @@ def run_agent(
         get_app_state = _agent_get_app_state(parent.get_app_state, agent_definition.permission_mode, is_async)
         resolved = resolve_agent_tools(agent_definition, available_tools, is_async=is_async).resolved_tools
         refresh_tools = _phase_filtered_pool(resolved, get_app_state)
-        # `agentAbortController`: an override, else a fresh one for a background worker (it must
-        # outlive a cancelled main thread), else the parent's.
         worker_cancel = cancel if cancel is not None else CancelToken() if is_async else parent.cancel
         worker = replace(
             parent,
@@ -256,15 +175,7 @@ def run_agent(
             read_file_state={},
             nested_memory_attachment_triggers=set(),
             loaded_nested_memory_paths=set(),
-            # Upstream hands every agent the parent's `canUseTool` (`AgentTool.tsx` l.603-608 -> `runAgent.ts`
-            # l.748-756): a synchronous worker's asks reach the user's terminal. A background one cannot show
-            # them: `_agent_get_app_state` sets `should_avoid_permission_prompts` (`agentGetAppState`), so the
-            # pipeline denies before asking, unless the agent is `bubble` (2026-11-21).
             can_use_tool=parent.can_use_tool,
-            # `createSubagentContext` copies neither `requestPrompt` nor the REPL's progress hooks. It
-            # stubs `updateFileHistoryState` (`() => {}`); here a synchronous worker, which shares the
-            # parent's state (and ledger), keeps the parent's, so a rewind reverts its edits too (user
-            # decision 2026-11-01). A background worker keeps upstream's stub.
             request_prompt=None,
             update_file_history_state=noop_update_file_history_state if is_async else parent.update_file_history_state,
             on_progress=None,
@@ -272,7 +183,6 @@ def run_agent(
             on_stream_chunk=None,
             agent_id=agent_id,
             agent_type=agent_type,
-            # `createSubagentContext`: the worker's model is its own (`worker_config`).
             main_loop_model=None,
             agent_system_prompt=tuple(system_prompt),
             custom_system_prompt=None,
@@ -287,8 +197,6 @@ def run_agent(
         turns = {"count": 1}
 
         def on_event(event: Any) -> None:
-            """The worker's own sink: never the parent's (sidechains are not the flow)."""
-            # A `Terminated` reason is never `NEXT_TURN`, so only the next-turn transition counts.
             if event.reason != Continue.NEXT_TURN:
                 return
             turns["count"] += 1
@@ -305,9 +213,6 @@ def run_agent(
         events = run_loop(initial_loop_state(tuple(initial), worker), worker_config, worker_deps)
         try:
             async for event in events:
-                # A worker never labels its batches (`!toolUseContext.agentId`), so only the loop's
-                # verdict is skipped; the summary type is excluded for the type checker. A SubagentStop
-                # summary is UI the worker's transcript does not keep.
                 if isinstance(event, (Terminated, ToolUseSummaryMessage, StopHookSummaryMessage)):
                     continue
                 if store is not None and _is_recordable(event):
@@ -316,12 +221,10 @@ def run_agent(
         except _MaxTurnsReached:
             logger.info("[Agent: %s] Reached max turns limit (%s)", agent_type, agent_definition.max_turns)
         finally:
-            # `run_loop` is an async generator; closing it runs its cleanup (history repair).
             close = getattr(events, "aclose", None)
             if close is not None:
                 await close()
             worker.read_file_state.clear()
-            # `runAgent.ts`: the agent's background shells end with it (`killShellTasksForAgent`).
             kill_shell_tasks_for_agent(agent_id, parent.get_app_state, parent.set_app_state, parent.command_queue)
             parent.set_app_state(lambda s: s if agent_id not in s.todos else replace(
                 s, todos={k: v for k, v in s.todos.items() if k != agent_id}))
@@ -334,7 +237,6 @@ def _has_command(name: str, commands: Sequence[SkillCommand]) -> bool:
 
 
 def resolve_skill_name(skill_name: str, commands: Sequence[SkillCommand], agent_type: str) -> str | None:
-    """`resolveSkillName`: exact, then the agent's plugin prefix, then a `:name` suffix."""
     if _has_command(skill_name, commands):
         return skill_name
     plugin_prefix = agent_type.split(":")[0]
@@ -346,7 +248,6 @@ def resolve_skill_name(skill_name: str, commands: Sequence[SkillCommand], agent_
 def skill_preload_messages(
     agent_skills: Sequence[str], registry: SkillRegistry, *, agent_type: str, session_id: str = ""
 ) -> list[Message]:
-    """The preloaded skills' messages, in frontmatter order."""
     commands = registry.get_skill_tool_commands()
     messages: list[Message] = []
     for skill_name in agent_skills:

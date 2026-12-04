@@ -1,40 +1,3 @@
-"""
-Memory files: the instruction hierarchy the model reads as `claudeMd` user context.
-
-Ported from `reference/claude-code/src/utils/claudemd.ts` (`getMemoryFiles`,
-`processMemoryFile`, `processMdRules`, `parseMemoryFileContent`, `stripHtmlComments`,
-`extractIncludePathsFromTokens`, `getClaudeMds`), `src/utils/frontmatterParser.ts` (`FRONTMATTER_REGEX`,
-`splitPathInFrontmatter`) and `src/utils/format.ts` (`formatFileSize`).
-
-Load order, lowest priority first (the model weighs later files more):
-
-1. Managed  `/etc/tddagents/TDDAGENTS.md`, `/etc/tddagents/.tddagents/rules/**/*.md`
-2. User     `~/.tddagents/TDDAGENTS.md`, `~/.tddagents/rules/**/*.md`
-3. Project  `TDDAGENTS.md`, `.tddagents/TDDAGENTS.md`, `.tddagents/rules/**/*.md`
-4. Local    `TDDAGENTS.local.md`
-5. AutoMem  `<config home>/projects/<project>/memory/MEMORY.md` (`app/memdir/paths.py`), then
-   TeamMem `<auto memory>/team/MEMORY.md` — **off unless auto memory is opted into**
-   (`app/memdir/paths.py::is_auto_memory_enabled`), because Part I5 requires every run to be an
-   independent sample and upstream's AutoMem persists across conversations.
-
-Names are TDDAgents' (`TDDAGENTS.md`, `.tddagents/`) where upstream's are product-specific
-(`CLAUDE.md`, `.claude/`); everything else follows upstream: `@include` directives (max depth
-5, text extensions only, external includes only from User memory), conditional rules
-(frontmatter `paths:`) excluded from eager loading, block-level HTML comment stripping, and
-the `getClaudeMds` rendering.
-
-Divergences forced by this architecture:
-
-* Managed/User/AutoMem files are read from the host; Project/Local files are read through
-  the `Workspace` protocol, so they work in the sandbox. The workspace root is the original
-  cwd, and the protocol cannot see above it, so the upward walk is the root alone.
-* Upstream lexes with `marked`; here a CommonMark block scanner finds fenced and indented
-  code and type-2 HTML (comment) blocks, and inline code spans are skipped for `@include`.
-* `claudeMdExcludes` and the `InstructionsLoaded` hook are not ported (no
-  settings key, hook event or feature for them exists here). Workspace rules directories
-  are listed without following symlinks, since the protocol does not expose them.
-"""
-
 from __future__ import annotations
 
 import os
@@ -59,7 +22,6 @@ MEMORY_INSTRUCTION_PROMPT = (
     "Codebase and user instructions are shown below. Be sure to adhere to these instructions. "
     "IMPORTANT: These instructions OVERRIDE any default behavior and you MUST follow them exactly as written."
 )
-#: Recommended max character count for a memory file (`getLargeMemoryFiles`).
 MAX_MEMORY_CHARACTER_COUNT = 40000
 MAX_INCLUDE_DEPTH = 5
 
@@ -69,8 +31,6 @@ CONFIG_DIR_NAME = ".tddagents"
 MANAGED_DIR = "/etc/tddagents"
 
 
-#: "Unbounded" for `Workspace.list_files`: the largest depth a protobuf int32/uint32
-#: accepts, since the sandbox forwards it to envd. Not a policy ceiling.
 UNBOUNDED_DEPTH = 2**31 - 1
 
 TEXT_FILE_EXTENSIONS = frozenset({
@@ -107,8 +67,6 @@ class MemoryFileInfo:
     raw_content: str | None = None
 
 
-# ── sources: where a memory file lives ───────────────────────────────────────
-
 class MemorySource(Protocol):
     def key(self, path: str) -> str: ...
     def read(self, path: str) -> str | None: ...
@@ -118,8 +76,6 @@ class MemorySource(Protocol):
 
 
 class HostSource:
-    """Host filesystem (Managed, User, AutoMem). Symlinks are resolved for dedup."""
-
     def key(self, path: str) -> str:
         return "host:" + os.path.normpath(path)
 
@@ -133,7 +89,6 @@ class HostSource:
             return None
 
     def rule_files(self, rules_dir: str) -> list[str]:
-        """`processMdRules`: every `.md` below `rules_dir`, following symlinks once."""
         out: list[str] = []
         visited: set[str] = set()
 
@@ -164,12 +119,10 @@ class HostSource:
         return self, os.path.normpath(os.path.join(os.path.dirname(base), include))
 
     def is_internal(self) -> bool:
-        return False  # host files are outside the workspace (the original cwd)
+        return False
 
 
 class WorkspaceSource:
-    """Project/Local files, through the `Workspace` protocol."""
-
     def __init__(self, ws: Any) -> None:
         self.ws = ws
 
@@ -198,13 +151,11 @@ class WorkspaceSource:
         try:
             return self, normalize_path(posixpath.join(posixpath.dirname(base), include))
         except WorkspaceError:
-            return None  # escapes the workspace: not readable through the protocol
+            return None
 
     def is_internal(self) -> bool:
         return True
 
-
-# ── parsing ──────────────────────────────────────────────────────────────────
 
 def expand_braces(pattern: str) -> list[str]:
     match = re.match(r"^([^{]*)\{([^}]+)\}(.*)$", pattern)
@@ -218,7 +169,6 @@ def expand_braces(pattern: str) -> list[str]:
 
 
 def split_path_in_frontmatter(value: Any) -> list[str]:
-    """`frontmatterParser.ts` -> `splitPathInFrontmatter`: comma split outside braces, then expand."""
     if isinstance(value, list):
         return [p for item in value for p in split_path_in_frontmatter(item)]
     if not isinstance(value, str):
@@ -245,7 +195,6 @@ def split_path_in_frontmatter(value: Any) -> list[str]:
 
 
 def parse_frontmatter(markdown: str) -> tuple[dict[str, Any], str]:
-    """`parseFrontmatter`: YAML between leading `---` lines; content is the rest, untouched."""
     match = FRONTMATTER_REGEX.match(markdown)
     if not match:
         return {}, markdown
@@ -268,10 +217,6 @@ def parse_frontmatter_paths(raw: str) -> tuple[str, tuple[str, ...] | None]:
 
 
 def lex_blocks(content: str) -> list[tuple[str, str]]:
-    """
-    Split markdown into ('code' | 'html' | 'text', raw) blocks, enough of CommonMark for
-    what upstream uses `marked` for: fenced/indented code and type-2 (comment) HTML blocks.
-    """
     lines = content.splitlines(keepends=True)
     blocks: list[tuple[str, str]] = []
     i = 0
@@ -329,10 +274,6 @@ def _strip_comment_blocks(blocks: list[tuple[str, str]]) -> tuple[str, bool]:
 
 
 def strip_html_comments(content: str) -> tuple[str, bool]:
-    """
-    `stripHtmlComments`: remove block-level `<!-- ... -->` comments; comments inside code
-    and inline in a paragraph are kept, and an unclosed comment is left in place.
-    """
     if "<!--" not in content:
         return content, False
     return _strip_comment_blocks(lex_blocks(content))
@@ -351,7 +292,6 @@ def _is_valid_include(path: str) -> bool:
 
 
 def extract_include_paths(blocks: list[tuple[str, str]]) -> list[str]:
-    """`extractIncludePathsFromTokens`: raw `@path` references from text (never code)."""
     found: list[str] = []
 
     def scan(text: str) -> None:
@@ -376,7 +316,6 @@ def extract_include_paths(blocks: list[tuple[str, str]]) -> list[str]:
 
 
 def format_file_size(size: int) -> str:
-    """`format.ts` -> `formatFileSize`."""
     def fmt(value: float, unit: str) -> str:
         text = f"{value:.1f}"
         return (text.removesuffix(".0")) + unit
@@ -393,7 +332,6 @@ def format_file_size(size: int) -> str:
 
 
 def parse_memory_file_content(raw: str, path: str, type: MemoryType) -> tuple[MemoryFileInfo | None, list[str]]:
-    """`parseMemoryFileContent`: frontmatter, comment strip, @includes, MEMORY.md truncation."""
     ext = os.path.splitext(path)[1]
     if ext and ext.lower() not in TEXT_FILE_EXTENSIONS:
         return None, []
@@ -410,8 +348,6 @@ def parse_memory_file_content(raw: str, path: str, type: MemoryType) -> tuple[Me
     return info, includes
 
 
-# ── loading ──────────────────────────────────────────────────────────────────
-
 def process_memory_file(
     source: MemorySource,
     path: str,
@@ -421,7 +357,6 @@ def process_memory_file(
     depth: int = 0,
     parent: str | None = None,
 ) -> list[MemoryFileInfo]:
-    """`processMemoryFile`: the file, then its @includes (recursively), parent first."""
     key = source.key(path)
     if key in processed or depth >= MAX_INCLUDE_DEPTH:
         return []
@@ -454,7 +389,6 @@ def process_md_rules(
     source: MemorySource, rules_dir: str, type: MemoryType, processed: set[str], include_external: bool,
     conditional_rule: bool = False,
 ) -> list[MemoryFileInfo]:
-    """`processMdRules`: unconditional rules eagerly; conditional (`paths:`) ones are skipped."""
     out: list[MemoryFileInfo] = []
     for path in source.rule_files(rules_dir):
         files = process_memory_file(source, path, type, processed, include_external)
@@ -473,7 +407,6 @@ def get_memory_files(
     managed_dir: str = MANAGED_DIR,
     env: Mapping[str, str] | None = None,
 ) -> list[MemoryFileInfo]:
-    """`getMemoryFiles`: Managed, User, Project, Local, then AutoMem when enabled."""
     host = HostSource()
     user_dir = os.path.join(home if home is not None else os.path.expanduser("~"), CONFIG_DIR_NAME)
     processed: set[str] = set()
@@ -495,7 +428,6 @@ def get_memory_files(
     project = str(getattr(ws, "root", "sandbox"))
     locations = SettingsLocations(project_root=Path(project), home=Path(home) if home is not None else None)
     settings = load_settings(locations) if ws is not None and getattr(ws, "root", None) is not None else {}
-    # `memdir`: the auto-memory index, then the team one, each only when its memory is on.
     entries: list[tuple[str, MemoryType]] = []
     if is_auto_memory_enabled(env, settings):
         entries.append((get_auto_mem_entrypoint(project, locations), "AutoMem"))
@@ -522,7 +454,6 @@ _DEFAULT_DESCRIPTION = " (user's private global instructions for all projects)"
 
 
 def get_claude_mds(files: list[MemoryFileInfo]) -> str:
-    """`getClaudeMds`: the rendered `claudeMd` user-context value."""
     memories = [
         (f"Contents of {f.path}{_DESCRIPTIONS.get(f.type, _DEFAULT_DESCRIPTION)}:\n\n"
          + (f'<team-memory-content source="shared">\n{f.content.strip()}\n</team-memory-content>'

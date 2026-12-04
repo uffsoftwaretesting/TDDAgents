@@ -1,50 +1,3 @@
-"""
-The hooks around one tool call.
-
-Ported from `reference/claude-code/src/services/tools/toolHooks.ts` -> `runPreToolUseHooks`,
-`runPostToolUseHooks`, `runPostToolUseFailureHooks`, and
-`src/utils/permissions/PermissionResult.ts` -> `getRuleBehaviorDescription`.
-
-Each runner turns `executeHooks`' aggregated stream into what the tool pipeline acts on:
-
-* **PreToolUse** — a permission verdict (a blocking error is a deny; otherwise the
-  aggregated `permissionDecision`, deny > ask > allow), a rewritten input when a hook
-  rewrote without deciding, `continue: false` (the call still resolves, then the run stops
-  with `hook_stopped`), and additional context. A cancelled run stops the call.
-* **PostToolUse / PostToolUseFailure** — additive only: blocking errors and additional
-  context become messages after the tool result, and `continue: false` stops the run. They
-  cannot un-run the tool.
-
-A hook's verdict is only an opinion here; `services/tools/tool_hooks.py` re-checks it against
-the permission rules and the TDD phase tier, so no hook can approve a phase-forbidden write.
-
-Resolving a PreToolUse hook's verdict against the permission rules.
-
-Ported from `reference/claude-code/src/services/tools/toolHooks.ts` ->
-`resolveHookPermissionDecision`, whose own docstring states the invariant it exists for:
-
-    Encapsulates the invariant that hook 'allow' does NOT bypass settings.json
-    deny/ask rules — checkRuleBasedPermissions still applies (inc-4788 analog).
-
-* **allow** — re-checked with `check_rule_based_permissions` only (the TDD managed tier,
-  deny and ask rules, the tool's deny, content ask rules, safety checks). No objection: the
-  hook's allow stands, so it *does* skip an 'ask' no rule produced (a passthrough, a
-  default-mode write) — in headless and dontAsk runs too, exactly as upstream. A rule deny
-  wins; a rule ask goes to the full gate. A tool that requires interaction goes to the full
-  gate unless the hook supplied `updatedInput` (the hook *was* the interaction).
-* **deny** — final, on the original input.
-* **ask** — upstream's `forceDecision`, which skips `hasPermissionsToUseTool` entirely.
-  *Divergence (TDD, and v2.1.101's "ask no longer overrides deny" fix):* the TDD tier and
-  deny rules run first; only then is the hook's ask handled as an ask — denied under
-  dontAsk, offered to PermissionRequest hooks when no prompt can be shown, else returned.
-* **no verdict** — the full gate.
-
-The verdict comes from `app/services/tools/tool_hooks.py::run_pre_tool_use_hooks`.
-
-Not ported: upstream's `requireCanUseTool` context flag (speculative overlays), which this
-loop has no use for.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -80,10 +33,6 @@ PERMISSION_DENIED_RETRY_MESSAGE = (
 async def run_permission_denied_hooks(
     context: Any, tool_name: str, tool_input: Mapping[str, Any], tool_use_id: str, reason: str
 ) -> bool:
-    """
-    The PermissionDenied block of `checkPermissionsAndCallTool`: after an auto-mode classifier
-    denial, whether any hook said `retry`.
-    """
     from app.utils.hooks.hooks import execute_permission_denied_hooks
 
     retry = False
@@ -96,7 +45,6 @@ async def run_permission_denied_hooks(
 
 
 def get_rule_behavior_description(behavior: str) -> str:
-    """`getRuleBehaviorDescription`."""
     if behavior == "allow":
         return "allowed"
     if behavior == "deny":
@@ -110,14 +58,12 @@ def _permission_mode(context: Any) -> str | None:
         return None
     try:
         return str(get_state().tool_permission_context.mode)
-    except Exception:  # noqa: BLE001 - a context without permissions reports no mode
+    except Exception:
         return None
 
 
 @dataclass
 class PreToolHooksOutcome:
-    """Everything `runPreToolUseHooks` yielded, folded the way `toolExecution.ts` folds it."""
-
     attachments: list[HookAttachment] = field(default_factory=list)
     verdict: HookPermissionVerdict | None = None
     updated_input: dict[str, Any] | None = None
@@ -130,9 +76,6 @@ async def run_pre_tool_use_hooks(
     context: Any, tool_name: str, tool_input: Mapping[str, Any], tool_use_id: str,
     tool_input_summary: str | None = None,
 ) -> PreToolHooksOutcome:
-    """`runPreToolUseHooks`, consumed in place (the `switch` in `checkPermissionsAndCallTool`)."""
-    # Imported here: `app.tools.tools` imports the tool pipeline, which imports this module.
-
     outcome = PreToolHooksOutcome()
     hook_name = f"PreToolUse:{tool_name}"
     cancel = getattr(context, "cancel", None)
@@ -203,8 +146,6 @@ async def run_pre_tool_use_hooks(
 
 @dataclass
 class PostToolHooksOutcome:
-    """What `runPostToolUseHooks` / `runPostToolUseFailureHooks` yielded."""
-
     attachments: list[HookAttachment] = field(default_factory=list)
     prevent_continuation: bool = False
     updated_mcp_tool_output: Any = None
@@ -218,7 +159,6 @@ async def run_post_tool_use_hooks(
     tool_use_id: str,
     is_mcp: bool = False,
 ) -> PostToolHooksOutcome:
-    """`runPostToolUseHooks`."""
     return await _run_post(
         "PostToolUse",
         tool_name,
@@ -239,7 +179,6 @@ async def run_post_tool_use_failure_hooks(
     tool_use_id: str,
     is_interrupt: bool | None = None,
 ) -> PostToolHooksOutcome:
-    """`runPostToolUseFailureHooks`."""
     return await _run_post(
         "PostToolUseFailure",
         tool_name,
@@ -268,8 +207,6 @@ async def _run_post(
                         )
                     )
                     continue
-                # A JSON `block` yields both a blocking error and its attachment; the
-                # blocking-error branch below builds the same attachment (#31301).
                 if attachment is not None and attachment.type != "hook_blocking_error":
                     outcome.attachments.append(attachment)
                 if result.blocking_error is not None:
@@ -306,7 +243,7 @@ async def _run_post(
                     )
                 if result.updated_mcp_tool_output is not None and is_mcp:
                     outcome.updated_mcp_tool_output = result.updated_mcp_tool_output
-            except Exception as exc:  # noqa: BLE001 - one bad result must not drop the rest
+            except Exception as exc:
                 outcome.attachments.append(
                     HookAttachment(
                         type="hook_error_during_execution",
@@ -327,8 +264,6 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class HookPermissionVerdict:
-    """A PreToolUse hook's permission opinion, as the dispatcher reports it."""
-
     behavior: PermissionBehavior | None = None
     message: str = ""
     updated_input: dict[str, Any] | None = None
@@ -336,8 +271,6 @@ class HookPermissionVerdict:
 
 @dataclass(frozen=True, slots=True)
 class ResolvedPermission:
-    """`resolveHookPermissionDecision`'s `{decision, input}`."""
-
     decision: PermissionResult
     input: dict[str, Any]
 
@@ -349,7 +282,6 @@ async def resolve_hook_permission_decision(
     context: ToolContext,
     tool_use_id: str = "",
 ) -> ResolvedPermission:
-    """`resolveHookPermissionDecision`: the decision and the input the tool will run on."""
     behavior = hook_verdict.behavior if hook_verdict is not None else None
     hook_name = f"PreToolUse:{tool.name}"
 
@@ -361,7 +293,6 @@ async def resolve_hook_permission_decision(
             return ResolvedPermission(decision=decision, input=hook_input)
         rule_check = await check_rule_based_permissions(tool, hook_input, context)
         if rule_check is None:
-            # No rule objects: the hook's approval stands and the prompt is skipped.
             return ResolvedPermission(
                 decision=PermissionResult(
                     behavior=PermissionBehavior.ALLOW,
@@ -372,7 +303,6 @@ async def resolve_hook_permission_decision(
             )
         if rule_check.behavior == PermissionBehavior.DENY:
             return ResolvedPermission(decision=rule_check, input=hook_input)
-        # An ask rule: the prompt is required despite the hook's approval.
         decision = await has_permissions_to_use_tool(tool, hook_input, context, tool_use_id)
         return ResolvedPermission(decision=decision, input=hook_input)
 

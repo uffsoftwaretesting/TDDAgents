@@ -1,44 +1,3 @@
-"""
-The Skill tool (Phase 8).
-
-Ported from `reference/claude-code/src/tools/SkillTool/SkillTool.ts` -> `SkillTool`
-(`validateInput`, `checkPermissions`, `call`, `mapToolResultToToolResultBlockParam`,
-`skillHasOnlySafeProperties`, `executeForkedSkill`);
-`utils/processUserInput/processSlashCommand.tsx` -> `getMessagesForPromptSlashCommand`;
-`utils/forkedAgent.ts` -> `prepareForkedCommandContext`, `createGetAppStateWithAllowedTools`,
-`extractResultText`.
-
-**Inline** (the default): the result says `Launching skill: <name>` and the skill's text joins
-the conversation as an `isMeta` user message (`newMessages`), so it reaches the model next turn.
-The skill's `allowed-tools` become `command`-source allow rules through a context modifier,
-for the rest of the turn's calls and the turns after it, exactly as upstream's
-`alwaysAllowRules.command`. A skill `model` becomes the context's `main_loop_model` the same
-way (`resolveSkillModelOverride`: a `[1m]` session keeps `[1m]` on a model that supports it).
-
-**TDD:** those rules are ordinary allow rules. The TDD phase tier runs above every rule in the
-gate (`utils/permissions/permissions.py::tdd_phase_denial`), so a skill granting `WriteFile` cannot write
-implementation in RED; it can only spare an 'ask' the phase already permits.
-
-**Fork** (`context: fork`): the skill runs as a worker (`run_agent`, synchronous) on the agent
-its `agent` field names — upstream's `general-purpose` fallback, else the first agent — with the
-allowed tools granted on the worker's state only, and the worker's last text is the result.
-**TDD:** when that agent has a `phase`, the fork goes through the Agent tool's phase-on-spawn
-(`app/tdd/phase_on_spawn.py`, user decision 2026-10-25): GREEN needs a confirmed RED,
-REFACTOR a completed cycle, RED restarts the cycle, and a refused move fails the call before any
-worker runs. Only `RunTests` can record an observation.
-
-Permissions are upstream's: a `Skill(name)` / `Skill(prefix:*)` deny or allow rule decides; a
-skill with only safe properties (no `allowed-tools`, no `hooks`) is allowed; anything else asks,
-which a headless run denies.
-
-Divergences: the result messages are not tagged with the tool use id
-(`tagMessagesWithToolUseID`, a UI concern); the `command_permissions` attachment, which upstream
-never shows the model, is not emitted.
-Not ported: remote skills, `addInvokedSkill` (no post-compact skill attachment), skill `hooks`
-registration (no session-hook store), effort, progress events, and the user-input attachments
-upstream computes for the skill text (no at-mention source in this build).
-"""
-
 from __future__ import annotations
 
 import logging
@@ -88,7 +47,6 @@ SKILL_TOOL_SCHEMA: dict[str, Any] = {
     },
     "required": ["skill"],
 }
-#: `SkillTool.maxResultSizeChars`.
 MAX_RESULT_SIZE_CHARS = 100_000
 DEFAULT_FORK_AGENT = "general-purpose"
 FORK_DEFAULT_RESULT = "Skill execution completed"
@@ -100,7 +58,6 @@ def _command_name(skill: str) -> str:
 
 
 def skill_has_only_safe_properties(command: SkillCommand) -> bool:
-    """`skillHasOnlySafeProperties`: of our fields, only `allowed-tools` and `hooks` are unsafe."""
     return not command.allowed_tools and not command.hooks
 
 
@@ -112,14 +69,12 @@ def _rule_matches(rule_content: str, command_name: str) -> bool:
 
 
 def _skill_rules(rules: Sequence[PermissionRule]) -> list[PermissionRule]:
-    """`getRuleByContentsForTool`: the tool's rules that carry content, in order."""
     return [r for r in rules if r.tool_name == SKILL_TOOL_NAME and r.rule_content is not None]
 
 
 def with_allowed_tools(
     permission_context: ToolPermissionContext, allowed_tools: Sequence[str]
 ) -> ToolPermissionContext:
-    """`alwaysAllowRules.command` extended with `allowed_tools` (deduplicated, order kept)."""
     rules = list(permission_context.always_allow_rules)
     for value in allowed_tools:
         tool_name, content = permission_rule_value_from_string(value)
@@ -133,7 +88,6 @@ def with_allowed_tools(
 def get_app_state_with_allowed_tools(
     base: Callable[[], AppState], allowed_tools: Sequence[str]
 ) -> Callable[[], AppState]:
-    """`createGetAppStateWithAllowedTools`."""
     if not allowed_tools:
         return base
 
@@ -146,7 +100,6 @@ def get_app_state_with_allowed_tools(
 
 
 def context_with_allowed_tools(context: ToolContext, allowed_tools: Sequence[str]) -> ToolContext:
-    """The context modifier's permission half: app state and, when set, the context's own copy."""
     if not allowed_tools:
         return context
     perm = context.permission_context
@@ -159,13 +112,11 @@ def context_with_allowed_tools(context: ToolContext, allowed_tools: Sequence[str
 
 
 def format_skill_loading_metadata(skill_name: str) -> str:
-    """`formatSkillLoadingMetadata`."""
     return "\n".join([f"<command-message>{skill_name}</command-message>",
                       f"<command-name>{skill_name}</command-name>", "<skill-format>true</skill-format>"])
 
 
 def coordinator_skill_summary(command: SkillCommand) -> str:
-    """`getMessagesForPromptSlashCommand`'s coordinator branch: the skill described, not loaded."""
     parts = [f'Skill "/{command.name}" is available for workers.']
     if command.description:
         parts.append(f"Description: {command.description}")
@@ -182,13 +133,11 @@ def coordinator_skill_summary(command: SkillCommand) -> str:
 
 
 def model_supports_1m(model: str) -> bool:
-    """`modelSupports1M` on the resolved id (`getCanonicalName` has no table to consult here)."""
     canonical = parse_user_specified_model(model).lower()
     return "claude-sonnet-4" in canonical or "opus-4-6" in canonical
 
 
 def resolve_skill_model_override(skill_model: str, current_model: str) -> str:
-    """`resolveSkillModelOverride`: keep a `[1m]` session's window when the skill's model allows it."""
     if has_1m_context(skill_model) or not has_1m_context(current_model):
         return skill_model
     return skill_model + "[1m]" if model_supports_1m(skill_model) else skill_model
@@ -206,7 +155,6 @@ def _text_of(message: AIMessage) -> str:
 
 
 def extract_result_text(agent_messages: Sequence[Message], default_text: str = "Execution completed") -> str:
-    """`extractResultText`: the last assistant message's text, or the default."""
     last = next((m for m in reversed(agent_messages) if isinstance(m, AIMessage)), None)
     if last is None:
         return default_text
@@ -214,7 +162,6 @@ def extract_result_text(agent_messages: Sequence[Message], default_text: str = "
 
 
 def select_fork_agent(command: SkillCommand, definitions: Mapping[str, AgentDefinition]) -> AgentDefinition:
-    """`prepareForkedCommandContext`'s agent: the named one, `general-purpose`, else the first."""
     agents = list(definitions.values())
     name = command.agent or DEFAULT_FORK_AGENT
     found = next((a for a in agents if a.name == name), None) or next(
@@ -234,12 +181,10 @@ def build_skill_tool(
     deps: LoopDeps,
     agent_definitions: Mapping[str, AgentDefinition] | None = None,
 ) -> BuiltTool:
-    """The Skill tool for one run; `config`/`deps`/`agent_definitions` drive forked skills."""
-
     definitions = dict(agent_definitions or {})
 
     def validate_input(args: dict[str, Any], context: ToolContext) -> ValidationResult:
-        skill = str(args["skill"])  # required by the schema, which is validated first
+        skill = str(args["skill"])
         if not skill.strip():
             return ValidationResult(valid=False, message=f"Invalid skill format: {skill}", error_code=1)
         name = _command_name(skill)
@@ -306,8 +251,6 @@ def build_skill_tool(
         )
 
     async def _forked(command: SkillCommand, name: str, skill_args: str, context: ToolContext) -> ToolResult:
-        # Imported here: the worker loop pulls in the Agent tool's modules, which import this
-        # package's light modules (`app.skills`), never this one.
         from app.context import enhance_system_prompt_with_env_details
         from app.tdd.phase_on_spawn import phase_on_spawn
         from app.tdd.suite_fingerprint import spawn_test_baseline, spawn_test_hashes

@@ -1,49 +1,3 @@
-"""
-Running one agent hook: a small verifier loop that must answer through `StructuredOutput`.
-
-Ported from:
-- `reference/claude-code/src/utils/hooks/execAgentHook.ts` -> `execAgentHook`
-  (`MAX_AGENT_TURNS = 50`, the 60 s default timeout, the verifier system prompt, the
-  `dontAsk` + `Read(/<transcript>)` session rule)
-- `reference/claude-code/src/utils/hooks/hookHelpers.ts` -> `createStructuredOutputTool`,
-  `registerStructuredOutputEnforcement`
-- `reference/claude-code/src/tools/SyntheticOutputTool/SyntheticOutputTool.ts` ->
-  `SYNTHETIC_OUTPUT_TOOL_NAME`, `SyntheticOutputTool`
-
-Outcomes, as upstream:
-
-* `ok: true` -> `success` with an empty `hook_success` attachment;
-* `ok: false` -> `blocking` ("Agent hook condition was not met: ..."), with **no**
-  `prevent_continuation` (unlike a prompt hook);
-* no structured output — the agent stopped without calling the tool, or hit
-  `MAX_AGENT_TURNS` — -> `cancelled`, silently;
-* aborted or timed out (the hook's `timeout` seconds, else 60 s) -> `cancelled`;
-* any other error -> `non_blocking_error` ("Error executing agent hook: ...").
-
-`MAX_AGENT_TURNS` is upstream's own ceiling, ported with its constant: it counts assistant
-messages, which here, as upstream, are one per content block.
-
-The loop is reached through `AgentHookRunner`, so tests drive it with a fake. The production
-runner (`build_agent_hook_runner`) drives `run_loop` with:
-
-* the verifier system prompt and no user/system context, as upstream's `query()` call;
-* **the TDD stop hook does not apply.** The verifier is not a TDD worker and has no cycle to
-  complete; its only Stop hook is upstream's structured-output enforcement ("You MUST call
-  the StructuredOutput tool ...");
-* `dontAsk` mode plus a session allow rule for reading the transcript, as upstream.
-
-The verifier's pool is upstream's: the parent's tools (already the parent's phase-filtered
-pool) minus `HOOK_AGENT_DISALLOWED_TOOLS`, plus `StructuredOutput`. Its context reads the
-**parent's** app state — the phase ledger and permission context — with only upstream's two
-overrides (`dontAsk`, the transcript read rule), so the TDD phase tier and the parent's deny
-rules hold for every verifier call: in RED a verifier cannot write a production path.
-
-*Divergence (TDD, the one):* upstream's verifier shares the parent's `setAppState`; here its
-app-state writes are **discarded** (`discard_app_state_update`), so a verifier's `RunTests`
-can never move the parent's phase ledger — only the TDD workers' `RunTests` may (barrier 1).
-Upstream's `setResponseLength` spinner and analytics have no equivalent.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -69,15 +23,9 @@ from app.utils.shell_command import ABORT_POLL_SECONDS, is_aborted
 
 logger = logging.getLogger("TDDOrchestrator.Hooks")
 
-#: `execAgentHook`: `hook.timeout ? hook.timeout * 1000 : 60000`.
 DEFAULT_AGENT_HOOK_TIMEOUT_MS = 60000
-#: `execAgentHook`: `const MAX_AGENT_TURNS = 50` — upstream's ceiling, kept.
 MAX_AGENT_TURNS = 50
-#: `SYNTHETIC_OUTPUT_TOOL_NAME`.
 SYNTHETIC_OUTPUT_TOOL_NAME = "StructuredOutput"
-#: `ALL_AGENT_DISALLOWED_TOOLS` (`src/constants/tools.ts`) as the external build has it,
-#: mapped onto this repo's names: this repo's set (`tools/agent_tool/agent_tool_utils.py`) plus `Agent` and
-#: its legacy alias `Task`, which upstream disallows for every non-ant user.
 HOOK_AGENT_DISALLOWED_TOOLS: frozenset[str] = frozenset({"Agent", "Task"})
 
 STRUCTURED_OUTPUT_PROMPT = (
@@ -87,7 +35,6 @@ STRUCTURED_OUTPUT_PROMPT = (
 STRUCTURED_OUTPUT_ENFORCEMENT_MESSAGE = (
     f"You MUST call the {SYNTHETIC_OUTPUT_TOOL_NAME} tool to complete this request. Call this tool now."
 )
-#: `createStructuredOutputTool`'s `inputJSONSchema`.
 STRUCTURED_OUTPUT_INPUT_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -100,7 +47,6 @@ STRUCTURED_OUTPUT_INPUT_SCHEMA: dict[str, Any] = {
 
 
 def agent_hook_system_prompt(transcript_path: str) -> str:
-    """The verifier system prompt, product name renamed."""
     return (
         "You are verifying a stop condition in TDDAgents. Your task is to verify that the agent "
         "completed the given plan. The conversation transcript is available at: "
@@ -115,8 +61,6 @@ def agent_hook_system_prompt(transcript_path: str) -> str:
 
 @dataclass(frozen=True, slots=True)
 class AgentHookRequest:
-    """Everything the verifier loop needs."""
-
     prompt: str
     system_prompt: str
     model: str
@@ -128,8 +72,6 @@ class AgentHookRequest:
 
 @dataclass(frozen=True, slots=True)
 class AgentHookRunOutcome:
-    """What the verifier loop produced: the structured output, if any, and how it ended."""
-
     structured_output: Mapping[str, Any] | None = None
     hit_max_turns: bool = False
     turn_count: int = 0
@@ -170,7 +112,6 @@ async def exec_agent_hook(
     transcript_path: str = "",
     default_model: str | None = None,
 ) -> HookResult:
-    """`execAgentHook`. `messages` is unused, kept for signature parity, as upstream."""
     effective_id = tool_use_id or f"hook-{uuid.uuid4()}"
     started = time.monotonic()
     try:
@@ -240,23 +181,17 @@ async def exec_agent_hook(
                 content="",
             ),
         )
-    except Exception as exc:  # noqa: BLE001 - upstream reports every error as non-blocking
+    except Exception as exc:
         return _non_blocking(hook, hook_name, effective_id, hook_event, f"Error executing agent hook: {exc}")
-
-
-# ── production runner ────────────────────────────────────────────────────────
 
 
 @dataclass
 class StructuredOutputHolder:
-    """Where `StructuredOutput` puts what the model returned (upstream's attachment)."""
-
     data: Mapping[str, Any] | None = None
     calls: list[Mapping[str, Any]] = field(default_factory=list)
 
 
 def create_structured_output_tool(holder: StructuredOutputHolder) -> Any:
-    """`createStructuredOutputTool`: `SyntheticOutputTool` with the hook response schema."""
     import jsonschema
 
     from app.tool import PermissionResult, ToolResult, build_tool
@@ -269,7 +204,6 @@ def create_structured_output_tool(holder: StructuredOutputHolder) -> Any:
 
     def call(args: dict[str, Any], context: Any) -> ToolResult:
         holder.calls.append(dict(args))
-        # `createSyntheticOutputTool`'s `call`: the input is checked against the schema there.
         errors = schema_errors(validator, args)
         if errors is not None:
             return ToolResult(content=f"Output does not match required schema: {errors}", is_error=True)
@@ -290,17 +224,12 @@ def create_structured_output_tool(holder: StructuredOutputHolder) -> Any:
 
 
 def disallowed_hook_agent_tools() -> frozenset[str]:
-    """Every tool name a verifier may not use (`ALL_AGENT_DISALLOWED_TOOLS`, mapped)."""
     from app.tools.agent_tool.agent_tool_utils import ALL_AGENT_DISALLOWED_TOOLS
 
     return frozenset(ALL_AGENT_DISALLOWED_TOOLS) | HOOK_AGENT_DISALLOWED_TOOLS
 
 
 def hook_agent_tools(parent_tools: Sequence[Any], structured_output_tool: Any) -> tuple[Any, ...]:
-    """
-    `execAgentHook`'s pool: the parent's tools minus the disallowed set and any existing
-    `StructuredOutput` (a duplicate with another schema), then ours.
-    """
     disallowed = disallowed_hook_agent_tools()
     kept = [
         tool
@@ -311,10 +240,6 @@ def hook_agent_tools(parent_tools: Sequence[Any], structured_output_tool: Any) -
 
 
 def hook_agent_app_state(parent_get_app_state: Callable[[], Any], transcript_path: str) -> Callable[[], Any]:
-    """
-    Upstream's `getAppState` override: the **parent's** state (ledger, rules) read live, with
-    `dontAsk` and `Read(/<transcript>)` as a session rule on top.
-    """
     from app.types.permissions import (
         PermissionBehavior,
         PermissionMode,
@@ -342,7 +267,6 @@ def hook_agent_app_state(parent_get_app_state: Callable[[], Any], transcript_pat
 
 
 def structured_output_enforcement(holder: StructuredOutputHolder) -> Callable[[Any, Any], Awaitable[Any]]:
-    """`registerStructuredOutputEnforcement`: the verifier may not stop without the tool."""
     from app.query.stop_hooks import StopHookResult
 
     async def stop_hook(state: Any, config: Any) -> StopHookResult:
@@ -357,9 +281,7 @@ CallModelFactory = Callable[[str], Callable[[Any, Any], AsyncIterator[Message]]]
 
 
 def _live_call_model(system_prompt: str) -> Callable[[Any, Any], AsyncIterator[Message]]:
-    """The verifier's model call: its own system prompt, the context's tools, one stream."""
-
-    async def call(state: Any, config: Any) -> AsyncIterator[Message]:  # pragma: no cover - live provider
+    async def call(state: Any, config: Any) -> AsyncIterator[Message]:
         from app.config.config import Config
         from app.services.api.claude import (
             convert_tool_to_langchain,
@@ -379,10 +301,6 @@ def _live_call_model(system_prompt: str) -> Callable[[Any, Any], AsyncIterator[M
 
 
 def build_agent_hook_runner(call_model_factory: CallModelFactory | None = None) -> AgentHookRunner:
-    """
-    The production runner: `query()` on `run_loop`. `call_model_factory` maps the system
-    prompt to a `call_model`; it defaults to the live provider and is what tests replace.
-    """
     factory = call_model_factory or _live_call_model
 
     async def run(request: AgentHookRequest) -> AgentHookRunOutcome:
@@ -444,7 +362,6 @@ def build_agent_hook_runner(call_model_factory: CallModelFactory | None = None) 
                     request.abort.abort("structured_output")
                     break
         finally:
-            # `run_loop` is an async generator; closing it runs its cleanup (history repair).
             close = getattr(events, "aclose", None)
             if close is not None:
                 await close()

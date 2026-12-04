@@ -1,10 +1,3 @@
-"""
-Grep: content search through ripgrep, inside the workspace.
-
-Ported from `reference/claude-code/src/tools/GrepTool/GrepTool.ts` -> `GrepTool`,
-`applyHeadLimit`, `formatLimitInfo`; input contract `GrepInput` (`sdk-tools.d.ts`).
-"""
-
 from __future__ import annotations
 
 import shlex
@@ -42,18 +35,14 @@ from app.utils.ripgrep import rip_grep, to_relative_path
 
 PROMPT_PATH = Path(__file__).with_name("prompt.md")
 
-#: `GrepTool.ts` -> `DEFAULT_HEAD_LIMIT`; `head_limit=0` is the explicit unlimited escape.
 DEFAULT_HEAD_LIMIT = 250
 
-#: `GrepTool.ts` -> `VCS_DIRECTORIES_TO_EXCLUDE`.
 VCS_DIRECTORIES_TO_EXCLUDE = (".git", ".svn", ".hg", ".bzr", ".jj", ".sl")
 
-#: `GrepTool.ts` passes `--max-columns 500` to ripgrep.
 MAX_COLUMNS = 500
 
 
 def split_grep_globs(glob: str) -> list[str]:
-    """`GrepTool.call`: split on whitespace, then on commas unless the piece has braces."""
     patterns: list[str] = []
     for raw in glob.split():
         if "{" in raw and "}" in raw:
@@ -64,7 +53,6 @@ def split_grep_globs(glob: str) -> list[str]:
 
 
 def apply_head_limit(items: list[str], limit: int | None, offset: int) -> tuple[list[str], int | None]:
-    """`GrepTool.ts` -> `applyHeadLimit`: report the limit only when it truncated."""
     if limit == 0:
         return items[offset:], None
     effective = DEFAULT_HEAD_LIMIT if limit is None else limit
@@ -73,7 +61,6 @@ def apply_head_limit(items: list[str], limit: int | None, offset: int) -> tuple[
 
 
 def format_limit_info(applied_limit: int | None, applied_offset: int) -> str:
-    """`GrepTool.ts` -> `formatLimitInfo`."""
     parts: list[str] = []
     if applied_limit is not None:
         parts.append(f"limit: {applied_limit}")
@@ -82,7 +69,6 @@ def format_limit_info(applied_limit: int | None, applied_offset: int) -> str:
     return ", ".join(parts)
 
 
-#: Prints each path's mtime in ns (0 when the stat fails), for upstream's mtime sort.
 MTIME_SCRIPT = (
     "import os,sys\n"
     "for p in sys.argv[1:]:\n"
@@ -92,7 +78,6 @@ MTIME_SCRIPT = (
 
 
 def build_grep_args(input_args: dict[str, Any], ignore_globs: list[str] | None = None) -> list[str]:
-    """`GrepTool.call`: the ripgrep argv, flag for flag; `ignore_globs` hide Read-denied files."""
     mode = input_args.get("output_mode", "files_with_matches")
     pattern = str(input_args.get("pattern") or "")
     args = ["--hidden"]
@@ -129,13 +114,12 @@ def build_grep_args(input_args: dict[str, Any], ignore_globs: list[str] | None =
 
 
 def sort_by_mtime(ws: Any, paths: list[str]) -> list[str]:
-    """Newest first, filename as tiebreak; a failed stat sorts as mtime 0 (`allSettled`)."""
     if not paths:
         return paths
     try:
         res = ws.execute(shlex.join(["python3", "-c", MTIME_SCRIPT, *paths]))
         mtimes = [int(x) for x in res.stdout.split()]
-    except Exception:  # noqa: BLE001 - deliberate catch-all (fail-closed / upstream catch)
+    except Exception:
         mtimes = []
     if len(mtimes) != len(paths):
         mtimes = [0] * len(paths)
@@ -180,7 +164,7 @@ def build_grep_tool() -> BuiltTool:
                 extract_permission_context(context), permission_cwd(context), anchor_floating=True
             )
             results = rip_grep(ws, build_grep_args(input_args, ignore), target)
-        except Exception as e:  # noqa: BLE001 - deliberate catch-all (fail-closed / upstream catch)
+        except Exception as e:
             return ToolResult(content=f"Grep error: {e}", is_error=True)
 
         if mode == "content":

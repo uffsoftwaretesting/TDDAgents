@@ -1,10 +1,3 @@
-"""
-Glob: file-pattern search through ripgrep, inside the workspace.
-
-Ported from `reference/claude-code/src/tools/GlobTool/GlobTool.ts` -> `GlobTool`; input
-contract `GlobInput` (`sdk-tools.d.ts`).
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -41,7 +34,6 @@ from app.utils.ripgrep import rip_grep, to_relative_path
 
 PROMPT_PATH = Path(__file__).with_name("prompt.md")
 
-#: `GlobTool.ts` -> `globLimits?.maxResults ?? 100`.
 GLOB_MAX_RESULTS = 100
 
 
@@ -66,7 +58,6 @@ def build_glob_tool() -> BuiltTool:
 
         search_dir = search_target(ws, str(input_args.get("path") or "."))
         if pattern.startswith("/"):
-            # An absolute pattern names its own base directory, as upstream's `extractGlobBaseDirectory`.
             base, pattern = extract_glob_base_directory(pattern)
             search_dir = search_target(ws, base)
         args = ["--files", "--glob", pattern, "--sort=modified", "--no-ignore", "--hidden"]
@@ -75,7 +66,7 @@ def build_glob_tool() -> BuiltTool:
         )
         try:
             paths = [to_relative_path(p) for p in rip_grep(ws, args, search_dir)]
-        except Exception as e:  # noqa: BLE001 - deliberate catch-all (fail-closed / upstream catch)
+        except Exception as e:
             return ToolResult(content=f"Glob error: {e}", is_error=True)
         if not paths:
             return ToolResult(content="No files found",

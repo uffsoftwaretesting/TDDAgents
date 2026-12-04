@@ -1,55 +1,3 @@
-"""
-OAuth for remote (sse / http) MCP servers: discovery, the browser flow, token storage,
-refresh, revocation and step-up.
-
-Ported from `reference/claude-code/src/services/mcp/auth.ts` -> `AUTH_REQUEST_TIMEOUT_MS`,
-`MAX_LOCK_RETRIES`, `SENSITIVE_OAUTH_PARAMS` / `redactSensitiveUrlParams`,
-`NONSTANDARD_INVALID_GRANT_ALIASES` / `normalizeOAuthErrorBody`, `createAuthFetch`,
-`fetchAuthServerMetadata`, `AuthenticationCancelledError`, `getServerKey`,
-`hasMcpDiscoveryButNoToken`, `revokeToken`, `revokeServerTokens`,
-`clearServerTokensFromLocalStorage`, `performMCPOAuthFlow`, `wrapFetchWithStepUpDetection`,
-`ClaudeAuthProvider` (every member but `xaaRefresh`), `readClientSecret`,
-`saveMcpClientSecret`, `clearMcpClientConfig`, `getMcpClientConfig`, `getScopeFromMetadata`.
-The SDK's `auth()` it drives is `app/services/mcp/sdk_auth.py`.
-
-`McpTransportAuth` is the bridge into the Python SDK's transports. Upstream hands the provider
-to the TypeScript transports as `authProvider`: every request carries `Bearer
-<provider.tokens().access_token>`, a 401 runs `auth()` (with the challenge's
-`resource_metadata` and `scope`) and retries once, anything but `AUTHORIZED` throws
-`UnauthorizedError`, and a 403 `insufficient_scope` runs `auth()` again with the new scope
-(once per challenge). The Python transports take an `httpx2.Auth` instead (`auth=`), which is
-where that behaviour lives here. The bridge never raises from inside the request: the Python
-streamable-HTTP transport swallows a request's exception in a background task, which would
-leave `initialize` waiting for the connection timeout. It records the failure and hands the
-401/403 response back; the transport turns that into an error, and the transport wrapper in
-`client.py` re-raises the recorded failure in its place.
-
-TDDAgents substitutions: the client is named `TDDAgents (<server>)`, the success page says
-"Return to TDDAgents.", the refresh lock lives in TDDAgents' config home, and the environment
-variables are `TDDAGENTS_MCP_OAUTH_CLIENT_METADATA_URL` and `TDDAGENTS_MCP_CLIENT_SECRET`
-(upstream's `MCP_OAUTH_CLIENT_METADATA_URL`, `MCP_CLIENT_SECRET`).
-
-Divergences, each with its reason:
-
-* **No CIMD URL of our own.** Upstream's `clientMetadataUrl` falls back to
-  `MCP_CLIENT_METADATA_URL` (`https://claude.ai/oauth/claude-code-client-metadata`), a client
-  metadata document Anthropic hosts for Claude Code. Presenting it would make an authorization
-  server treat TDDAgents as Claude Code, so without the environment override the provider has no
-  metadata URL and the SDK falls back to dynamic client registration.
-* **XAA (cross-app access, SEP-990) is not ported** (`xaa.ts`, `xaaIdpLogin.ts`,
-  `performMCPXaaAuth`, `xaaRefresh`, `settings.xaaIdp` and the `mcp xaa` CLI that configures
-  it). `is_xaa_enabled()` is always false, so every XAA branch of `auth.ts` takes its
-  disabled path; a server configured with `oauth.xaa` fails `perform_mcp_oauth_flow` with an
-  error naming the missing support instead of upstream's "set CLAUDE_CODE_ENABLE_XAA=1".
-* The callback page escapes the provider's error text with `html.escape` (upstream: the `xss`
-  package), and a callback request that carries neither code nor error is closed unanswered.
-* Analytics (`logEvent`: flow start / success / error, refresh outcome) are not ported;
-  the flow's failure-reason attribution existed only for them. `logMCPDebug` is `logger.debug`.
-* The transport bridge discovers and exchanges tokens through `create_auth_fetch()` with the
-  transport's headers; upstream reuses the transport's own fetch (60 s on non-GET requests,
-  none on GET).
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -104,38 +52,27 @@ from app.utils.tool_result_storage import config_home
 
 logger = logging.getLogger(__name__)
 
-#: `AUTH_REQUEST_TIMEOUT_MS`: each OAuth request (discovery, refresh, ...).
 AUTH_REQUEST_TIMEOUT_MS = 30000
-#: `MAX_LOCK_RETRIES`.
 MAX_LOCK_RETRIES = 5
-#: `performMCPOAuthFlow`'s callback timeout (5 minutes).
 AUTHENTICATION_TIMEOUT_MS = 5 * 60 * 1000
-#: `_doRefresh`'s `MAX_ATTEMPTS`.
 MAX_REFRESH_ATTEMPTS = 3
-#: `tokens()`: refresh when the token expires within this many seconds.
 PROACTIVE_REFRESH_WINDOW_S = 300
-#: `saveTokens`: `expires_in || 3600`.
 DEFAULT_EXPIRES_IN_S = 3600
 
 CLIENT_METADATA_URL_ENV = "TDDAGENTS_MCP_OAUTH_CLIENT_METADATA_URL"
 CLIENT_SECRET_ENV = "TDDAGENTS_MCP_CLIENT_SECRET"
-#: `constants/oauth.ts` -> `MCP_CLIENT_METADATA_URL`: none for TDDAgents (module docstring).
 MCP_CLIENT_METADATA_URL: str | None = None
 
-#: `SENSITIVE_OAUTH_PARAMS`.
 SENSITIVE_OAUTH_PARAMS = ("state", "nonce", "code_challenge", "code_verifier", "code")
-#: `NONSTANDARD_INVALID_GRANT_ALIASES` (Slack's spellings of `invalid_grant`).
 NONSTANDARD_INVALID_GRANT_ALIASES = frozenset({"invalid_refresh_token", "expired_refresh_token", "token_expired"})
 
 _TIMEOUT_MESSAGE = re.compile(r"timeout|timed out|etimedout|econnreset", re.IGNORECASE)
 _STEP_UP_SCOPE = re.compile(r"scope=(?:\"([^\"]+)\"|([^\s,]+))")
 
-#: Patched by the tests; upstream's `sleep`.
 _sleep = asyncio.sleep
 
 
 def _debug(server_name: str, message: str) -> None:
-    """`logMCPDebug`."""
     logger.debug("MCP server %s: %s", server_name, message)
 
 
@@ -144,12 +81,10 @@ def _now_ms() -> float:
 
 
 def is_xaa_enabled() -> bool:
-    """`xaaIdpLogin.ts` -> `isXaaEnabled`: XAA is not ported (module docstring)."""
     return False
 
 
 def redact_sensitive_url_params(url: str) -> str:
-    """`redactSensitiveUrlParams`: `[REDACTED]` for state, nonce, PKCE values and the code."""
     try:
         parts = urlsplit(url)
         if not parts.scheme or not parts.netloc:
@@ -163,10 +98,6 @@ def redact_sensitive_url_params(url: str) -> str:
 
 
 def normalize_oauth_error_body(response: httpx2.Response) -> httpx2.Response:
-    """
-    `normalizeOAuthErrorBody`: a 2xx POST whose body is an OAuth error (and not tokens) becomes a
-    400, with Slack's non-standard `invalid_grant` aliases renamed, so the SDK maps it.
-    """
     if not response.is_success:
         return response
     try:
@@ -187,14 +118,12 @@ def normalize_oauth_error_body(response: httpx2.Response) -> httpx2.Response:
         }
     headers = {k: v for k, v in response.headers.items() if k.lower() not in ("content-length", "content-encoding")}
     normalized = httpx2.Response(400, headers=headers, content=json.dumps(error).encode())
-    with contextlib.suppress(RuntimeError):  # a response built without a request has none to carry over
+    with contextlib.suppress(RuntimeError):
         normalized.request = response.request
     return normalized
 
 
 def create_auth_fetch(extra_headers: Mapping[str, str] | None = None) -> FetchLike:
-    """`createAuthFetch`: a fresh 30 s timeout per request; POST answers are normalized."""
-
     async def auth_fetch(
         url: str,
         *,
@@ -217,10 +146,6 @@ async def fetch_auth_server_metadata(
     fetch_fn: FetchLike | None = None,
     resource_metadata_url: str | None = None,
 ) -> dict[str, Any] | None:
-    """
-    `fetchAuthServerMetadata`: the configured (https-only) metadata URL, else RFC 9728 -> RFC 8414
-    discovery, else the legacy path-aware RFC 8414 probe on the server URL itself.
-    """
     if configured_metadata_url:
         if not configured_metadata_url.startswith("https://"):
             raise ValueError(f"authServerMetadataUrl must use https:// (got: {configured_metadata_url})")
@@ -237,7 +162,7 @@ async def fetch_auth_server_metadata(
         info = await discover_oauth_server_info(server_url, **kwargs)
         if info.authorization_server_metadata:
             return info.authorization_server_metadata
-    except Exception as exc:  # noqa: BLE001 - upstream: any error falls through to the legacy probe
+    except Exception as exc:
         _debug(server_name, f"RFC 9728 discovery failed, falling back: {exc}")
     if url_pathname(server_url) == "/":
         return None
@@ -247,14 +172,11 @@ async def fetch_auth_server_metadata(
 
 
 class AuthenticationCancelledError(Exception):
-    """`AuthenticationCancelledError`."""
-
     def __init__(self) -> None:
         super().__init__("Authentication was cancelled")
 
 
 def get_server_key(server_name: str, server_config: McpServerConfig) -> str:
-    """`getServerKey`: `<name>|<first 16 hex of sha256({type, url, headers})>`."""
     config_json = json.dumps(
         {"type": server_config.type, "url": server_config.url, "headers": dict(server_config.headers or {})},
         separators=(",", ":"),
@@ -275,7 +197,6 @@ def _entry(data: SecureStorageData | None, server_key: str) -> dict[str, Any] | 
 
 
 def _merge(*parts: Mapping[str, Any] | None, **fields: Any) -> dict[str, Any]:
-    """`{...a, ...b, k: v}`, dropping keys whose value is `undefined` (`None`), as `JSON.stringify` does."""
     out: dict[str, Any] = {}
     for part in parts:
         out.update(part or {})
@@ -288,10 +209,6 @@ def _write_entry(data: SecureStorageData, server_key: str, entry: dict[str, Any]
 
 
 def has_mcp_discovery_but_no_token(server_name: str, server_config: McpServerConfig) -> bool:
-    """
-    `hasMcpDiscoveryButNoToken`: the server was probed (an entry exists) but holds neither an
-    access nor a refresh token, so a connection is certain to answer 401.
-    """
     if is_xaa_enabled() and server_config.oauth is not None and server_config.oauth.xaa:
         return False
     entry = _entry(get_secure_storage().read(), get_server_key(server_name, server_config))
@@ -299,17 +216,14 @@ def has_mcp_discovery_but_no_token(server_name: str, server_config: McpServerCon
 
 
 def basic_auth_header(client_id: str, client_secret: str) -> str:
-    """`revokeToken`'s `Basic base64(encodeURIComponent(id):encodeURIComponent(secret))`."""
     raw = f"{quote(client_id, safe=_URI_COMPONENT_SAFE)}:{quote(client_secret, safe=_URI_COMPONENT_SAFE)}"
     return f"Basic {base64.b64encode(raw.encode()).decode()}"
 
 
-#: The characters `encodeURIComponent` leaves alone besides alphanumerics.
 _URI_COMPONENT_SAFE = "-_.!~*'()"
 
 
 async def _post_form(endpoint: str, params: Mapping[str, str], headers: Mapping[str, str]) -> None:
-    """`axios.post`: no timeout (axios' default `0`); a non-2xx answer raises `httpx2.HTTPStatusError`."""
     async with httpx2.AsyncClient(timeout=None) as client:
         response = await client.post(endpoint, content=urlencode(dict(params)).encode(), headers=dict(headers))
     response.raise_for_status()
@@ -326,10 +240,6 @@ async def revoke_token(
     access_token: str | None = None,
     auth_method: str = "client_secret_basic",
 ) -> None:
-    """
-    `revokeToken` (RFC 7009): client authentication per RFC 6749 §2.3; a 401 retries once with
-    the access token as `Bearer` and no client credentials, for non-compliant servers.
-    """
     params: dict[str, str] = {"token": token, "token_type_hint": token_type_hint}
     headers = {"Content-Type": "application/x-www-form-urlencoded"}
     if client_id and client_secret:
@@ -358,11 +268,6 @@ async def revoke_token(
 async def revoke_server_tokens(
     server_name: str, server_config: McpServerConfig, *, preserve_step_up_state: bool = False
 ) -> None:
-    """
-    `revokeServerTokens`: best-effort server-side revocation (refresh token first, then access
-    token), then always clear the local entry; `preserve_step_up_state` keeps the step-up scope
-    and the discovery URLs for the next flow.
-    """
     storage = get_secure_storage()
     existing = storage.read()
     if not existing or not isinstance(existing.get("mcpOAuth"), dict):
@@ -401,10 +306,10 @@ async def revoke_server_tokens(
                             client_id=token_data.get("clientId"), client_secret=token_data.get("clientSecret"),
                             access_token=token_data.get("accessToken"), auth_method=auth_method,
                         )
-                    except Exception as exc:  # noqa: BLE001 - upstream logs and continues
+                    except Exception as exc:
                         label = "refresh" if hint == "refresh_token" else "access"
                         _debug(server_name, f"Failed to revoke {label} token: {exc}")
-        except Exception as exc:  # noqa: BLE001 - revocation is best-effort
+        except Exception as exc:
             _debug(server_name, f"Failed to revoke tokens: {exc}")
     else:
         _debug(server_name, "No tokens to revoke")
@@ -432,7 +337,6 @@ async def revoke_server_tokens(
 
 
 def clear_server_tokens_from_local_storage(server_name: str, server_config: McpServerConfig) -> None:
-    """`clearServerTokensFromLocalStorage`: delete the server's whole entry."""
     storage = get_secure_storage()
     existing = storage.read()
     if not existing or not isinstance(existing.get("mcpOAuth"), dict):
@@ -443,8 +347,6 @@ def clear_server_tokens_from_local_storage(server_name: str, server_config: McpS
         storage.update(existing)
         _debug(server_name, "Cleared stored tokens")
 
-
-# ── performMCPOAuthFlow ───────────────────────────────────────────────────────
 
 SUCCESS_PAGE = "<h1>Authentication Successful</h1><p>You can close this window. Return to TDDAgents.</p>"
 STATE_MISMATCH_PAGE = (
@@ -477,13 +379,6 @@ async def perform_mcp_oauth_flow(
     skip_browser_open: bool = False,
     on_waiting_for_callback: Callable[[Callable[[str], None]], None] | None = None,
 ) -> None:
-    """
-    `performMCPOAuthFlow`: open a localhost callback server, run `auth()` to the redirect, wait
-    for the code (the browser's callback, a pasted callback URL through
-    `on_waiting_for_callback`, the abort signal, or the 5-minute timeout), then run `auth()`
-    again to exchange it. Stored credentials are cleared first (keeping a cached step-up scope
-    and resource-metadata URL for this flow).
-    """
     oauth = server_config.oauth
     if oauth is not None and oauth.xaa:
         raise RuntimeError(
@@ -520,7 +415,7 @@ async def perform_mcp_oauth_flow(
             if metadata:
                 provider.set_metadata(metadata)
                 _debug(server_name, f"Fetched OAuth metadata with scope: {get_scope_from_metadata(metadata) or 'NONE'}")
-        except Exception as exc:  # noqa: BLE001 - upstream logs and continues without metadata
+        except Exception as exc:
             _debug(server_name, f"Failed to fetch OAuth metadata: {exc}")
 
         oauth_state = await provider.state()
@@ -560,7 +455,6 @@ async def _await_authorization_code(
     abort_signal: AbortSignal | None,
     on_waiting_for_callback: Callable[[Callable[[str], None]], None] | None,
 ) -> str:
-    """`performMCPOAuthFlow`'s callback `Promise`: the first code, error, abort or timeout wins."""
     loop = asyncio.get_running_loop()
     outcome: asyncio.Future[str] = loop.create_future()
     server: asyncio.Server | None = None
@@ -672,7 +566,7 @@ async def _await_authorization_code(
         server = await asyncio.start_server(handle, "127.0.0.1", port)
     except OSError as exc:
         cleanup()
-        if exc.errno in (98, 48, 10048):  # EADDRINUSE on Linux, macOS, Windows
+        if exc.errno in (98, 48, 10048):
             find_cmd = (f"netstat -ano | findstr :{port}" if sys.platform == "win32"
                         else f"lsof -ti:{port} -sTCP:LISTEN")
             reject_once(RuntimeError(
@@ -691,7 +585,7 @@ async def _await_authorization_code(
             _debug(server_name, f"Initial auth result: {result}")
             if result != "REDIRECT":
                 _debug(server_name, f"Unexpected auth result, expected REDIRECT: {result}")
-        except Exception as exc:  # noqa: BLE001 - upstream: rejects the flow with the wrapped message
+        except Exception as exc:
             _debug(server_name, f"SDK auth error: {exc}")
             cleanup()
             reject_once(RuntimeError(f"SDK auth failed: {exc}"))
@@ -715,11 +609,7 @@ async def _await_authorization_code(
         await asyncio.gather(*tasks, return_exceptions=True)
 
 
-# ── step-up and the provider ──────────────────────────────────────────────────
-
-
 def mark_step_up_from_response(response: httpx2.Response, provider: ClaudeAuthProvider) -> None:
-    """`wrapFetchWithStepUpDetection`'s check: a 403 `insufficient_scope` marks step-up pending."""
     if response.status_code != 403:
         return
     www_auth = response.headers.get("WWW-Authenticate")
@@ -731,12 +621,6 @@ def mark_step_up_from_response(response: httpx2.Response, provider: ClaudeAuthPr
 
 
 def wrap_fetch_with_step_up_detection(base_fetch: FetchLike, provider: ClaudeAuthProvider) -> FetchLike:
-    """
-    `wrapFetchWithStepUpDetection`: mark step-up pending on a 403 `insufficient_scope` before
-    `auth()` sees it, so `tokens()` withholds the refresh token (RFC 6749 §6 forbids raising the
-    scope by refresh) and the SDK goes to the authorization flow.
-    """
-
     async def wrapped(
         url: str,
         *,
@@ -752,7 +636,6 @@ def wrap_fetch_with_step_up_detection(base_fetch: FetchLike, provider: ClaudeAut
 
 
 def get_scope_from_metadata(metadata: Mapping[str, Any] | None) -> str | None:
-    """`getScopeFromMetadata`: `scope`, then `default_scope`, then `scopes_supported` joined."""
     if not metadata:
         return None
     if isinstance(metadata.get("scope"), str):
@@ -776,8 +659,6 @@ def _tokens_from_entry(entry: Mapping[str, Any], expires_in: float, *, refresh: 
 
 
 class ClaudeAuthProvider:
-    """`ClaudeAuthProvider`: the SDK's `OAuthClientProvider` over the secure store."""
-
     def __init__(
         self,
         server_name: str,
@@ -819,7 +700,6 @@ class ClaudeAuthProvider:
 
     @property
     def client_metadata(self) -> dict[str, Any]:
-        """`clientMetadata`: a public client; the metadata's scope when there is one."""
         metadata: dict[str, Any] = {
             "client_name": f"TDDAgents ({self.server_name})",
             "redirect_uris": [self._redirect_uri],
@@ -835,7 +715,6 @@ class ClaudeAuthProvider:
 
     @property
     def client_metadata_url(self) -> str | None:
-        """`clientMetadataUrl` (CIMD, SEP-991): the environment override only (module docstring)."""
         override = os.environ.get(CLIENT_METADATA_URL_ENV)
         if override:
             _debug(self.server_name, f"Using CIMD URL from env: {override}")
@@ -846,19 +725,16 @@ class ClaudeAuthProvider:
         self._metadata = metadata
 
     def mark_step_up_pending(self, scope: str) -> None:
-        """`markStepUpPending`."""
         self._pending_step_up_scope = scope
         _debug(self.server_name, f"Marked step-up pending: {scope}")
 
     async def state(self) -> str:
-        """`state`: 32 random bytes, base64url, generated once per provider."""
         if not self._state:
             self._state = secrets.token_urlsafe(32)
             _debug(self.server_name, "Generated new OAuth state")
         return self._state
 
     async def client_information(self) -> dict[str, Any] | None:
-        """`clientInformation`: the stored registration, else the configured client id."""
         data = get_secure_storage().read()
         stored = _entry(data, self._key)
         if stored and stored.get("clientId"):
@@ -887,11 +763,6 @@ class ClaudeAuthProvider:
         )))
 
     async def tokens(self) -> dict[str, Any] | None:
-        """
-        `tokens`: the stored tokens, refreshed first (once, shared) when they expire within five
-        minutes and a refresh token exists; the refresh token is withheld while a step-up is
-        pending that the current scope does not cover.
-        """
         data = await get_secure_storage().read_async()
         token_data = _entry(data, self._key)
         if not token_data:
@@ -925,14 +796,13 @@ class ClaudeAuthProvider:
                     _debug(self.server_name, "Token refreshed successfully")
                     return refreshed
                 _debug(self.server_name, "Token refresh failed, returning current tokens")
-            except Exception as exc:  # noqa: BLE001 - upstream returns the current tokens
+            except Exception as exc:
                 _debug(self.server_name, f"Token refresh error: {exc}")
         tokens = _tokens_from_entry(token_data, expires_in, refresh=not needs_step_up)
         _debug(self.server_name, "Returning tokens")
         return tokens
 
     async def save_tokens(self, tokens: dict[str, Any]) -> None:
-        """`saveTokens`: clears a pending step-up; `expiresAt` is now + `expires_in` (or 3600 s)."""
         self._pending_step_up_scope = None
         storage = get_secure_storage()
         existing = storage.read() or {}
@@ -949,11 +819,6 @@ class ClaudeAuthProvider:
         )))
 
     async def redirect_to_authorization(self, authorization_url: str) -> None:
-        """
-        `redirectToAuthorization`: remember the URL and its scope; the transport's provider
-        (`handle_redirection` false) persists that scope as the step-up scope and stops there,
-        the flow's provider announces the URL and opens the browser.
-        """
         self._authorization_url = authorization_url
         scopes = dict(parse_qsl(urlsplit(authorization_url).query)).get("scope")
         _debug(self.server_name, f"Authorization URL: {redact_sensitive_url_params(authorization_url)}")
@@ -993,7 +858,6 @@ class ClaudeAuthProvider:
         return self._code_verifier
 
     async def invalidate_credentials(self, scope: InvalidateScope) -> None:
-        """`invalidateCredentials`."""
         storage = get_secure_storage()
         existing = storage.read()
         if not existing or not isinstance(existing.get("mcpOAuth"), dict):
@@ -1020,7 +884,6 @@ class ClaudeAuthProvider:
         _debug(self.server_name, f"Invalidated credentials (scope: {scope})")
 
     async def save_discovery_state(self, state: dict[str, Any]) -> None:
-        """`saveDiscoveryState`: only the two URLs, never the metadata documents."""
         storage = get_secure_storage()
         existing = storage.read() or {}
         previous = _entry(existing, self._key) or {}
@@ -1038,7 +901,6 @@ class ClaudeAuthProvider:
         )))
 
     async def discovery_state(self) -> dict[str, Any] | None:
-        """`discoveryState`: the persisted URLs, else the configured metadata URL's document."""
         cached = (_entry(get_secure_storage().read(), self._key) or {}).get("discoveryState")
         if isinstance(cached, dict) and cached.get("authorizationServerUrl"):
             return _merge(
@@ -1054,16 +916,11 @@ class ClaudeAuthProvider:
                 metadata = await fetch_auth_server_metadata(self.server_name, self._url, metadata_url)
                 if metadata:
                     return {"authorizationServerUrl": metadata["issuer"], "authorizationServerMetadata": metadata}
-            except Exception as exc:  # noqa: BLE001 - upstream logs and answers undefined
+            except Exception as exc:
                 _debug(self.server_name, f"Failed to fetch from configured metadata URL: {exc}")
         return None
 
     async def refresh_authorization(self, refresh_token: str) -> dict[str, Any] | None:
-        """
-        `refreshAuthorization`: under the per-server cross-process lock (5 tries, 1-2 s apart),
-        reuse tokens another process already refreshed, else refresh with the freshest stored
-        refresh token.
-        """
         claude_dir = config_home()
         claude_dir.mkdir(parents=True, exist_ok=True)
         sanitized = re.sub(r"[^a-zA-Z0-9]", "_", self._key)
@@ -1104,7 +961,6 @@ class ClaudeAuthProvider:
                     await release()
 
     async def _do_refresh(self, refresh_token: str) -> dict[str, Any] | None:
-        """`_doRefresh`: up to three attempts, retrying timeouts and transient server errors (1 s, 2 s)."""
         for attempt in range(1, MAX_REFRESH_ATTEMPTS + 1):
             try:
                 auth_fetch = create_auth_fetch()
@@ -1147,7 +1003,7 @@ class ClaudeAuthProvider:
                         return _tokens_from_entry(token_data, expires_in)
                 await self.invalidate_credentials("tokens")
                 return None
-            except Exception as exc:  # noqa: BLE001 - upstream: retry transient failures, else give up
+            except Exception as exc:
                 is_timeout = isinstance(exc, httpx2.TimeoutException) or bool(_TIMEOUT_MESSAGE.search(str(exc)))
                 is_transient = isinstance(exc, (ServerError, TemporarilyUnavailableError, TooManyRequestsError))
                 if not (is_timeout or is_transient) or attempt >= MAX_REFRESH_ATTEMPTS:
@@ -1160,19 +1016,7 @@ class ClaudeAuthProvider:
         return None
 
 
-# ── the transport bridge ──────────────────────────────────────────────────────
-
-
 class McpTransportAuth(httpx2.Auth):
-    """
-    The TypeScript transports' `authProvider` handling, as an `httpx2.Auth`: `Bearer` from
-    `tokens()` on every request (a configured `Authorization` header wins, as upstream's
-    `requestInit` headers do); a 401 runs `auth()` and retries once (a second 401 after a
-    completed flow is an error); a 403 `insufficient_scope` marks step-up pending, runs `auth()`
-    with the challenged scope and retries (once per distinct challenge). A failure is kept in
-    `failure` and the response handed back unchanged.
-    """
-
     def __init__(self, provider: ClaudeAuthProvider, server_url: str, fetch_fn: FetchLike | None = None) -> None:
         self.provider = provider
         self.server_url = server_url
@@ -1184,7 +1028,6 @@ class McpTransportAuth(httpx2.Auth):
         self._last_upscoping_header: str | None = None
 
     async def _authorize(self, request: httpx2.Request, configured_authorization: bool) -> None:
-        """`_commonHeaders`: the provider's `Bearer`, unless the server's configured headers carry one."""
         tokens = await self.provider.tokens()
         if tokens and not configured_authorization:
             request.headers["Authorization"] = f"Bearer {tokens.get('access_token')}"
@@ -1193,7 +1036,7 @@ class McpTransportAuth(httpx2.Auth):
         try:
             result = await sdk_auth(self.provider, server_url=self.server_url, scope=self._scope,
                                     resource_metadata_url=self._resource_metadata_url, fetch_fn=self.fetch_fn)
-        except Exception as exc:  # noqa: BLE001 - the transport's onerror path: recorded, re-raised by client.py
+        except Exception as exc:
             self.failure = exc
             return False
         if result != "AUTHORIZED":
@@ -1202,14 +1045,7 @@ class McpTransportAuth(httpx2.Auth):
         return True
 
     def async_auth_flow(self, request: httpx2.Request) -> AsyncGenerator[httpx2.Request, httpx2.Response]:
-        """
-        httpx's auth flow: a plain method returning the generator, because mutmut's trampoline forwards neither
-        `asend()` (the response httpx sends back) nor `aclose()` into a trampolined generator (CLAUDE.md,
-        gotchas; the same shape as `run_agent`).
-        """
         async def flow() -> AsyncGenerator[httpx2.Request, httpx2.Response]:
-            # Upstream spreads `requestInit.headers` after the provider's header, so a configured
-            # Authorization header (already on the request here) wins over the stored token.
             configured_authorization = "Authorization" in request.headers
             await self._authorize(request, configured_authorization)
             response = yield request
@@ -1251,11 +1087,7 @@ class McpTransportAuth(httpx2.Auth):
         return flow()
 
 
-# ── client secrets ────────────────────────────────────────────────────────────
-
-
 async def read_client_secret() -> str:
-    """`readClientSecret`: `TDDAGENTS_MCP_CLIENT_SECRET`, else a hidden prompt on a TTY."""
     env_secret = os.environ.get(CLIENT_SECRET_ENV)
     if env_secret:
         return env_secret
@@ -1269,7 +1101,6 @@ async def read_client_secret() -> str:
 
 
 def save_mcp_client_secret(server_name: str, server_config: McpServerConfig, client_secret: str) -> None:
-    """`saveMcpClientSecret`."""
     storage = get_secure_storage()
     existing = storage.read() or {}
     slot = existing.get("mcpOAuthClientConfig") if isinstance(existing.get("mcpOAuthClientConfig"), dict) else {}
@@ -1278,7 +1109,6 @@ def save_mcp_client_secret(server_name: str, server_config: McpServerConfig, cli
 
 
 def clear_mcp_client_config(server_name: str, server_config: McpServerConfig) -> None:
-    """`clearMcpClientConfig`."""
     storage = get_secure_storage()
     existing = storage.read()
     slot = (existing or {}).get("mcpOAuthClientConfig")
@@ -1291,7 +1121,6 @@ def clear_mcp_client_config(server_name: str, server_config: McpServerConfig) ->
 
 
 def get_mcp_client_config(server_name: str, server_config: McpServerConfig) -> dict[str, Any] | None:
-    """`getMcpClientConfig`."""
     slot = (get_secure_storage().read() or {}).get("mcpOAuthClientConfig")
     entry = slot.get(get_server_key(server_name, server_config)) if isinstance(slot, dict) else None
     return entry if isinstance(entry, dict) else None

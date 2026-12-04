@@ -1,25 +1,3 @@
-"""
-Hooks that run in the background, and what they report once they finish.
-
-Ported from `reference/claude-code/src/utils/hooks/AsyncHookRegistry.ts` ->
-`registerPendingAsyncHook`, `getPendingAsyncHooks`, `checkForAsyncHookResponses`,
-`removeDeliveredAsyncHooks`, `finalizePendingAsyncHooks`, `clearAllAsyncHooks`, and
-`src/utils/hooks.ts` -> `executeInBackground` (the `asyncRewake` branch).
-
-A hook goes to the background when its config says `async`/`asyncRewake`, or when the first
-line it prints is `{"async": true, ...}`. Its caller gets an immediate success; the process
-keeps running. Between turns the loop asks the registry for finished hooks
-(`check_for_responses`, upstream's `async_hook_responses` attachment source) and hands their
-`systemMessage`/`additionalContext` to the model.
-
-`asyncRewake` hooks are not registered: when one exits 2 its output is queued as a
-notification (upstream's `enqueuePendingNotification`, mode `task-notification`), which the
-loop delivers at the same point.
-
-Upstream keeps one module-level registry per process; here it is **one per run**, owned by
-the run's dispatcher, so concurrent runs cannot see each other's hooks.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -36,14 +14,11 @@ from app.utils.shell_command import CapturedProcess
 
 logger = logging.getLogger("TDDOrchestrator.Hooks")
 
-#: `registerPendingAsyncHook`: `asyncResponse.asyncTimeout || 15000`.
 DEFAULT_ASYNC_TIMEOUT_MS = 15000
 
 
 @dataclass
 class PendingAsyncHook:
-    """`PendingAsyncHook`."""
-
     process_id: str
     hook_id: str
     hook_name: str
@@ -58,8 +33,6 @@ class PendingAsyncHook:
 
 @dataclass(frozen=True, slots=True)
 class AsyncHookResponse:
-    """One element of `checkForAsyncHookResponses`' result."""
-
     process_id: str
     response: Mapping[str, Any]
     hook_name: str
@@ -70,7 +43,6 @@ class AsyncHookResponse:
     tool_name: str | None = None
 
     def attachment(self) -> dict[str, Any]:
-        """The `async_hook_response` attachment upstream builds from this response."""
         return {
             "type": "async_hook_response",
             "processId": self.process_id,
@@ -85,17 +57,11 @@ class AsyncHookResponse:
 
 
 class AsyncHookRegistry:
-    """The run's background hooks and its queue of rewake notifications."""
-
     def __init__(self, queue: CommandQueue | None = None) -> None:
         self._pending: dict[str, PendingAsyncHook] = {}
-        #: The run's command queue (`messageQueueManager.ts`), which the runner shares as
-        #: `ToolContext.command_queue`; a rewake notification is enqueued into it.
         self.queue = queue if queue is not None else CommandQueue()
         self._rewake_tasks: set[asyncio.Future[Any]] = set()
         self._rewake_captures: list[CapturedProcess] = []
-
-    # ── registration ─────────────────────────────────────────────────────────
 
     def register_pending(
         self,
@@ -109,7 +75,6 @@ class AsyncHookRegistry:
         capture: CapturedProcess | None,
         tool_name: str | None = None,
     ) -> None:
-        """`registerPendingAsyncHook`."""
         timeout = async_response.get("asyncTimeout") or DEFAULT_ASYNC_TIMEOUT_MS
         logger.debug("Hooks: Registering async hook %s (%s) with timeout %sms", process_id, hook_name, timeout)
         self._pending[process_id] = PendingAsyncHook(
@@ -124,11 +89,6 @@ class AsyncHookRegistry:
         )
 
     def register_rewake(self, *, hook_name: str, capture: CapturedProcess) -> None:
-        """
-        `executeInBackground`'s `asyncRewake` branch: when the process exits 2, queue its
-        output as a blocking-error notification for the model.
-        """
-
         async def watch() -> None:
             code = await capture.result()
             if code == 2:
@@ -144,18 +104,10 @@ class AsyncHookRegistry:
         self._rewake_tasks.add(task)
         task.add_done_callback(self._rewake_tasks.discard)
 
-    # ── queries ──────────────────────────────────────────────────────────────
-
     def get_pending(self) -> list[PendingAsyncHook]:
-        """`getPendingAsyncHooks`: those whose response has not been delivered."""
         return [hook for hook in self._pending.values() if not hook.response_attachment_sent]
 
     async def check_for_responses(self) -> list[AsyncHookResponse]:
-        """
-        `checkForAsyncHookResponses`: every completed hook's first non-async JSON line,
-        delivered once. A hook with no capture, a killed one, or one that finished with no
-        stdout is dropped; a running one is left alone.
-        """
         responses: list[AsyncHookResponse] = []
         for hook in list(self._pending.values()):
             capture = hook.capture
@@ -200,20 +152,12 @@ class AsyncHookRegistry:
         return responses
 
     def remove_delivered(self, process_ids: list[str]) -> None:
-        """`removeDeliveredAsyncHooks`."""
         for process_id in process_ids:
             hook = self._pending.get(process_id)
             if hook is not None and hook.response_attachment_sent:
                 del self._pending[process_id]
 
-    # ── shutdown ─────────────────────────────────────────────────────────────
-
     async def finalize_pending(self) -> None:
-        """
-        `finalizePendingAsyncHooks`: kill what is still running, then forget everything. A
-        rewake hook still running when the run ends is killed too: upstream's process
-        outlives the turn, but nothing would be left here to deliver its notification to.
-        """
         captures = [hook.capture for hook in self._pending.values() if hook.capture is not None]
         for capture in [*captures, *self._rewake_captures]:
             if capture.status == "running":
@@ -225,7 +169,6 @@ class AsyncHookRegistry:
         self._pending.clear()
 
     def clear(self) -> None:
-        """`clearAllAsyncHooks`."""
         self._pending.clear()
 
 

@@ -1,14 +1,3 @@
-"""
-How a ReadFile call is named and shown.
-
-Ported from `reference/claude-code/src/tools/FileReadTool/UI.tsx` -> `userFacingName`,
-`renderToolUseMessage`, `getToolUseSummary`, `getAgentOutputTaskId`; `FileReadTool.ts` ->
-`getActivityDescription`. The renderers take the `context` that stands in for upstream's
-process-wide cwd (the display path, the task output directory). Not ported: the plan-file and
-agent-output names (`Reading Plan`, `Read agent output`), which need the session's plan directory
-and task registry.
-"""
-
 from __future__ import annotations
 
 import re
@@ -22,10 +11,6 @@ def user_facing_name(input: dict[str, Any] | None) -> str:
 
 
 def render_tool_use_message(input: dict[str, Any], verbose: bool, context: Any = None) -> str | None:
-    """
-    `renderToolUseMessage`: `""` for a task's output file (its id is shown apart), else the path
-    (its display path unless `verbose`) with the pages, or with the line range when `verbose`.
-    """
     file_path = input.get("file_path")
     if not file_path:
         return None
@@ -43,15 +28,13 @@ def render_tool_use_message(input: dict[str, Any], verbose: bool, context: Any =
     return display
 
 
-#: `getAgentOutputTaskId`'s task-id shape.
 _TASK_ID = re.compile(r"^[a-zA-Z0-9_-]+$")
 
 
 def get_agent_output_task_id(file_path: str, context: Any = None) -> str | None:
-    """`getAgentOutputTaskId`: the task id when `file_path` is a task's `.output` file, else `None`."""
     from app.utils.task.disk_output import get_task_output_dir
 
-    if context is None:  # no run, so no task directory to be under
+    if context is None:
         return None
     prefix = f"{get_task_output_dir(context)}/"
     suffix = ".output"
@@ -63,7 +46,6 @@ def get_agent_output_task_id(file_path: str, context: Any = None) -> str | None:
 
 
 def get_tool_use_summary(input: dict[str, Any] | None, context: Any = None) -> str | None:
-    """`getToolUseSummary`: a task output file's task id, else the file's display path."""
     if not input or not input.get("file_path"):
         return None
     file_path = str(input["file_path"])
@@ -71,13 +53,11 @@ def get_tool_use_summary(input: dict[str, Any] | None, context: Any = None) -> s
 
 
 def get_activity_description(input: dict[str, Any] | None, context: Any = None) -> str | None:
-    """`FileReadTool.ts` -> `getActivityDescription`."""
     summary = get_tool_use_summary(input, context)
     return f"Reading {summary}" if summary else "Reading file"
 
 
 def render_tool_result_message(output: Any, verbose: bool) -> str | None:
-    """`renderToolResultMessage`: what was read, by output type; `None` for an unknown output."""
     from app.utils.tool_result_storage import format_file_size
 
     if not isinstance(output, dict):

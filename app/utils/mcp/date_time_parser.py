@@ -1,14 +1,3 @@
-"""
-Turning a natural-language date ("tomorrow at 3pm") into ISO 8601 with the small fast model.
-
-Ported from `reference/claude-code/src/utils/mcp/dateTimeParser.ts` ->
-`parseNaturalLanguageDateTime`, `looksLikeISO8601`, `DateTimeParseResult`. The prompts are
-upstream's, verbatim. `queryHaiku` is injected (`query_haiku`: system prompt, user prompt ->
-the answer's text; `app/services/api/claude.py` -> `query_haiku_for`), and so is the clock
-(`now`, the local time with its timezone), so the parse is testable offline. The abort signal is
-the caller's task: cancelling it cancels the query.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -19,13 +8,12 @@ from datetime import UTC, datetime
 
 logger = logging.getLogger(__name__)
 
-#: `queryHaiku`: (system prompt, user prompt) -> the answer's text.
 QueryHaiku = Callable[[str, str], Awaitable[str]]
 
 UNABLE_TO_PARSE = "Unable to parse date/time from input"
 PARSE_FAILED = "Unable to parse date/time. Please enter in ISO 8601 format manually."
 
-SYSTEM_PROMPT = "\n\n".join([  # noqa: FLY002 - one part per line
+SYSTEM_PROMPT = "\n\n".join([
     "You are a date/time parser that converts natural language into ISO 8601 format.",
     "You MUST respond with ONLY the ISO 8601 formatted string, with no explanation or additional text.",
     "If the input is ambiguous, prefer future dates over past dates.",
@@ -43,8 +31,6 @@ _STARTS_WITH_YEAR = re.compile(r"^\d{4}")
 
 @dataclass(frozen=True, slots=True)
 class DateTimeParseResult:
-    """`DateTimeParseResult`: `value` on success, `error` otherwise."""
-
     success: bool
     value: str = ""
     error: str = ""
@@ -59,13 +45,11 @@ def _timezone(now: datetime) -> str:
 
 
 def _iso_utc(now: datetime) -> str:
-    """`Date.prototype.toISOString`."""
     utc = now.astimezone(UTC)
     return utc.strftime("%Y-%m-%dT%H:%M:%S.") + f"{utc.microsecond // 1000:03d}Z"
 
 
 def build_user_prompt(text: str, fmt: str, now: datetime) -> str:
-    """The user prompt: the current time, the timezone, the weekday, the input and the format wanted."""
     tz = _timezone(now)
     format_description = (
         "YYYY-MM-DD (date only, no time)" if fmt == "date"
@@ -85,11 +69,10 @@ def build_user_prompt(text: str, fmt: str, now: datetime) -> str:
 async def parse_natural_language_date_time(
     text: str, fmt: str, query_haiku: QueryHaiku, now: datetime | None = None
 ) -> DateTimeParseResult:
-    """`parseNaturalLanguageDateTime`: the model's ISO string, or why there is none."""
     moment = now if now is not None else datetime.now().astimezone()
     try:
         parsed = (await query_haiku(SYSTEM_PROMPT, build_user_prompt(text, fmt, moment))).strip()
-    except Exception as error:  # noqa: BLE001 - upstream logs it and hides the details from the user
+    except Exception as error:
         logger.error("Natural-language date parse failed: %s", error)
         return DateTimeParseResult(False, error=PARSE_FAILED)
     if not parsed or parsed == "INVALID" or not _STARTS_WITH_YEAR.match(parsed):
@@ -98,7 +81,6 @@ async def parse_natural_language_date_time(
 
 
 def looks_like_iso_8601(text: str) -> bool:
-    """`looksLikeISO8601`: `YYYY-MM-DD`, alone or followed by `T`."""
     return _ISO_8601.match(text.strip()) is not None
 
 

@@ -1,19 +1,3 @@
-"""
-Running one Bash command: the output file, the spawn, and the working directory it leaves.
-
-Ported from `reference/claude-code/src/utils/Shell.ts` -> `exec`: a `local_bash` task id, the
-task's output file opened for append (stdout and stderr both go there), the command spawned
-through the workspace from the tracked working directory, the parent's copy of the file
-descriptor closed, and a `ShellCommand` whose result arrives when the shell exits. A
-foreground command that finishes leaves its final directory (`pwd -P`) in a temp file, which
-becomes the tracked cwd (`setCwd`) when it is still a directory; the file is then removed.
-`should_use_sandbox` (the caller's `shouldUseSandbox`) runs the command in the run's sandbox: the
-workspace wraps it (`LocalWorkspace._argv`) and cleans up after it, and the cwd file lives in the
-sandbox's writable temp directory (`cwd-<id>`, `bashProvider.ts`).
-Not ported: PowerShell, the shell snapshot (the login shell stands in, unsandboxed) and
-`CLAUDE_CODE_SHELL_PREFIX`.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -38,17 +22,12 @@ from app.workspace.base import WorkspaceError
 
 
 def cwd_file_path(task_id: str, sandbox_tmp_dir: str | None = None) -> str:
-    """
-    Where the shell writes its final directory: `<tmpdir>/tddagents-<id>-cwd` (upstream
-    `claude-<id>-cwd`), or `<sandbox tmp dir>/cwd-<id>` for a sandboxed command, which can write only there.
-    """
     if sandbox_tmp_dir is not None:
         return os.path.join(sandbox_tmp_dir, f"cwd-{task_id}")
     return os.path.join(tempfile.gettempdir(), f"tddagents-{task_id}-cwd")
 
 
 def _track_cwd(context: Any, cwd_file: str, result: ExecResult) -> None:
-    """Only a foreground command moves the tracked directory."""
     try:
         if not result.background_task_id:
             new_cwd = Path(cwd_file).read_text(encoding="utf-8").strip()
@@ -69,7 +48,6 @@ async def exec_shell(
     prevent_cwd_changes: bool = False,
     should_use_sandbox: bool = False,
 ) -> ShellCommand | FinishedShellCommand:
-    """`exec`: start `command` and return its `ShellCommand` (or a finished one if it never ran)."""
     task_id = generate_task_id("local_bash")
     task_output = TaskOutput(task_id, get_task_output_path(context, task_id))
     cancel = getattr(context, "cancel", None)
@@ -88,7 +66,6 @@ async def exec_shell(
     except WorkspaceError as exc:
         return create_failed_command(str(exc), task_output)
     finally:
-        # The child has its own copy of the descriptor.
         os.close(fd)
 
     def on_exit(result: ExecResult) -> None:

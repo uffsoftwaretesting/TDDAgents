@@ -1,15 +1,3 @@
-"""
-Parse a user's marketplace argument into a marketplace source.
-
-Ported from `reference/claude-code/src/utils/plugins/parseMarketplaceInput.ts` -> `parseMarketplaceInput`.
-
-Recognized, in order: git SSH URLs (`user@host:path[.git][#ref]`), http(s) URLs (`.git` or
-`/_git/` -> `git`; a github.com repository URL -> `git` with `.git` appended; anything else ->
-`url`), local paths (`./`, `../`, `/`, `~`; a `.json` file or a directory), and GitHub shorthand
-(`owner/repo`, with `#ref` or `@ref`). Anything else is `None`. The Windows-only path forms are
-not recognized on other platforms, as upstream.
-"""
-
 from __future__ import annotations
 
 import errno
@@ -34,7 +22,6 @@ def _with_ref(source: dict[str, Any], ref: str | None) -> dict[str, Any]:
 
 
 async def parse_marketplace_input(value: str) -> dict[str, Any] | None:
-    """`parseMarketplaceInput`: a `MarketplaceSource`, `{"error": ...}`, or `None` if unrecognized."""
     trimmed = value.strip()
 
     ssh = _SSH.match(trimmed)

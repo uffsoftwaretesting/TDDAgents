@@ -1,22 +1,3 @@
-"""
-The `plugin` and `plugin marketplace` subcommand handlers (`python -m app.main plugin …`).
-
-Ported from `reference/claude-code/src/cli/handlers/plugins.ts` -> `handleMarketplaceError`,
-`printValidationResult`, `pluginValidateHandler`, `pluginListHandler`, `marketplaceAddHandler`,
-`marketplaceListHandler`, `marketplaceRemoveHandler`, `marketplaceUpdateHandler`,
-`pluginInstallHandler`, `pluginUninstallHandler`, `pluginEnableHandler`, `pluginDisableHandler`,
-`pluginUpdateHandler`; and `reference/claude-code/src/cli/exit.ts` -> `cliError`, `cliOk`.
-
-Each handler returns the exit code (upstream exits the process) and writes through `out` / `err`.
-The settings are `locations`: upstream reads its process-wide settings from the directory it runs
-in, so the CLI's project is the current directory, or a session's project folder with `--thread-id`
-(`app/main.py` `plugin_cli_locations`).
-
-Divergences: the `tengu_*` analytics events are not ported, and `plugin list --available` has no
-install counts (`installCounts.ts`, a network fetch, is not ported). `--cowork` keeps upstream's
-hidden flag.
-"""
-
 from __future__ import annotations
 
 import json
@@ -95,14 +76,12 @@ def _stderr(text: str) -> None:
 
 
 def handle_marketplace_error(error: BaseException, action: str, err: Writer) -> int:
-    """`handleMarketplaceError`: `cliError(✘ Failed to <action>: <message>)`."""
     logger.debug("marketplace %s failed: %s", action, error)
     err(f"{CROSS} Failed to {action}: {error}")
     return 1
 
 
 def print_validation_result(result: ValidationResult, out: Writer) -> None:
-    """`printValidationResult`."""
     if result.errors:
         out(f"{CROSS} Found {len(result.errors)} {plural(len(result.errors), 'error')}:\n")
         for error in result.errors:
@@ -117,7 +96,6 @@ def print_validation_result(result: ValidationResult, out: Writer) -> None:
 
 async def plugin_validate_handler(manifest_path: str, *, cowork: bool = False, out: Writer = _stdout,
                                   err: Writer = _stderr) -> int:
-    """`plugin validate <path>`: the manifest, then (inside a plugin package folder) its contents."""
     if cowork:
         set_use_cowork_plugins(True)
     try:
@@ -138,7 +116,7 @@ async def plugin_validate_handler(manifest_path: str, *, cowork: bool = False, o
             return 0
         out(f"{CROSS} Validation failed")
         return 1
-    except Exception as error:  # noqa: BLE001 - upstream reports an unexpected failure and exits 2
+    except Exception as error:
         err(f"{CROSS} Unexpected error during validation: {error}")
         return 2
 
@@ -151,7 +129,6 @@ async def plugin_list_handler(
     *, locations: SettingsLocations, as_json: bool = False, available: bool = False, cowork: bool = False,
     out: Writer = _stdout,
 ) -> int:
-    """`plugin list [--json [--available]]`: the installations, then the session-only (`--plugin-dir`) plugins."""
     if cowork:
         set_use_cowork_plugins(True)
     installed = load_installed_plugins_v2()
@@ -234,12 +211,10 @@ async def plugin_list_handler(
 
 
 def _defined(fields: dict[str, Any]) -> dict[str, Any]:
-    """`JSON.stringify` drops `undefined` fields."""
     return {k: v for k, v in fields.items() if v is not None}
 
 
 async def _available_plugins(locations: SettingsLocations) -> list[dict[str, Any]]:
-    """`--available`: every marketplace plugin not installed here; marketplace failures are ignored."""
     available: list[dict[str, Any]] = []
     try:
         config = await load_known_marketplaces_config()
@@ -255,7 +230,7 @@ async def _available_plugins(locations: SettingsLocations) -> list[dict[str, Any
                         "marketplaceName": marketplace.name, "version": entry.get("version"),
                         "source": entry["source"],
                     }))
-    except Exception as exc:  # noqa: BLE001 - upstream silently ignores marketplace loading errors
+    except Exception as exc:
         logger.debug("plugin list --available: %s", exc)
     return available
 
@@ -264,7 +239,6 @@ async def marketplace_add_handler(
     source: str, *, locations: SettingsLocations, sparse: Sequence[str] | None = None, scope: str | None = None,
     cowork: bool = False, out: Writer = _stdout, err: Writer = _stderr,
 ) -> int:
-    """`plugin marketplace add <source> [--sparse …] [--scope …]`: fetched, then declared in settings."""
     if cowork:
         set_use_cowork_plugins(True)
     try:
@@ -296,7 +270,7 @@ async def marketplace_add_handler(
         else:
             out(f"{TICK} Successfully added marketplace: {result.name} (declared in {chosen} settings)")
         return 0
-    except Exception as error:  # noqa: BLE001 - upstream reports any failure and exits 1
+    except Exception as error:
         return handle_marketplace_error(error, "add marketplace", err)
 
 
@@ -307,7 +281,6 @@ _SOURCE_LABELS = {"github": ("GitHub", "repo"), "git": ("Git", "url"), "url": ("
 async def marketplace_list_handler(
     *, as_json: bool = False, cowork: bool = False, out: Writer = _stdout, err: Writer = _stderr
 ) -> int:
-    """`plugin marketplace list [--json]`."""
     if cowork:
         set_use_cowork_plugins(True)
     try:
@@ -337,14 +310,13 @@ async def marketplace_list_handler(
                 out(f"    Source: {label[0]} ({source.get(label[1])})")
             out("")
         return 0
-    except Exception as error:  # noqa: BLE001 - upstream reports any failure and exits 1
+    except Exception as error:
         return handle_marketplace_error(error, "list marketplaces", err)
 
 
 async def marketplace_remove_handler(
     name: str, *, locations: SettingsLocations, cowork: bool = False, out: Writer = _stdout, err: Writer = _stderr
 ) -> int:
-    """`plugin marketplace remove <name>`."""
     if cowork:
         set_use_cowork_plugins(True)
     try:
@@ -352,14 +324,13 @@ async def marketplace_remove_handler(
         clear_all_caches()
         out(f"{TICK} Successfully removed marketplace: {name}")
         return 0
-    except Exception as error:  # noqa: BLE001 - upstream reports any failure and exits 1
+    except Exception as error:
         return handle_marketplace_error(error, "remove marketplace", err)
 
 
 async def marketplace_update_handler(
     name: str | None, *, cowork: bool = False, out: Writer = _stdout, err: Writer = _stderr
 ) -> int:
-    """`plugin marketplace update [name]`: one marketplace, or all of them."""
     if cowork:
         set_use_cowork_plugins(True)
     try:
@@ -378,7 +349,7 @@ async def marketplace_update_handler(
         clear_all_caches()
         out(f"{TICK} Successfully updated {len(names)} marketplace(s)")
         return 0
-    except Exception as error:  # noqa: BLE001 - upstream reports any failure and exits 1
+    except Exception as error:
         return handle_marketplace_error(error, "update marketplace(s)", err)
 
 
@@ -397,7 +368,6 @@ async def plugin_install_handler(
     plugin: str, *, locations: SettingsLocations, scope: str | None = None, cowork: bool = False,
     out: Writer = _stdout, err: Writer = _stderr,
 ) -> int:
-    """`plugin install <plugin> [--scope user|project|local]` (default `user`)."""
     if cowork:
         set_use_cowork_plugins(True)
     chosen = scope or "user"
@@ -414,7 +384,6 @@ async def plugin_uninstall_handler(
     plugin: str, *, locations: SettingsLocations, scope: str | None = None, keep_data: bool = False,
     cowork: bool = False, out: Writer = _stdout, err: Writer = _stderr,
 ) -> int:
-    """`plugin uninstall <plugin> [--scope …] [--keep-data]`."""
     if cowork:
         set_use_cowork_plugins(True)
     chosen = scope or "user"
@@ -432,7 +401,6 @@ async def plugin_enable_handler(
     plugin: str, *, locations: SettingsLocations, scope: str | None = None, cowork: bool = False,
     out: Writer = _stdout, err: Writer = _stderr,
 ) -> int:
-    """`plugin enable <plugin> [--scope …]` (scope auto-detected when omitted)."""
     if cowork:
         set_use_cowork_plugins(True)
     if _scope_error(scope, cowork, err):
@@ -445,7 +413,6 @@ async def plugin_disable_handler(
     plugin: str | None, *, locations: SettingsLocations, scope: str | None = None, all_plugins: bool = False,
     cowork: bool = False, out: Writer = _stdout, err: Writer = _stderr,
 ) -> int:
-    """`plugin disable [plugin] [--all] [--scope …]`."""
     if all_plugins and plugin:
         err("Cannot use --all with a specific plugin")
         return 1
@@ -470,7 +437,6 @@ async def plugin_update_handler(
     plugin: str, *, locations: SettingsLocations, scope: str | None = None, cowork: bool = False,
     out: Writer = _stdout, err: Writer = _stderr,
 ) -> int:
-    """`plugin update <plugin> [--scope user|project|local|managed]` (default `user`)."""
     if cowork:
         set_use_cowork_plugins(True)
     chosen = scope or "user"

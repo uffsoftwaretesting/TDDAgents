@@ -1,19 +1,3 @@
-"""
-`/doctor`'s context warnings: large memory files, large agent descriptions, large MCP tool context, and
-permission rules that can never apply.
-
-Ported from `reference/claude-code/src/utils/doctorContextWarnings.ts` -> `ContextWarning`,
-`ContextWarnings`, `checkClaudeMdFiles`, `checkAgentDescriptions`, `checkMcpTools`,
-`checkUnreachableRules`, `checkContextWarnings`, `MCP_TOOLS_THRESHOLD`. The memory files are the
-session's (`app/utils/claudemd.py` -> `get_memory_files`; "CLAUDE.md" is "TDDAGENTS.md", the product
-substitution); the agents are the run's active agents; the MCP tools are counted with the counter the
-caller passes (`countMcpToolTokens`); the unreachable rules come from
-`app/utils/permissions/shadowed_rule_detection.py`, without a sandbox (this build has none).
-
-*Divergence:* when counting the MCP tools fails, upstream estimates from each tool's name length plus
-its `description` function's `length` (its arity); here the description text's length is used.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
@@ -34,16 +18,12 @@ from app.utils.status_notice_helpers import (
 from app.utils.string_utils import plural
 from app.utils.tokens import rough_token_count_estimation
 
-#: `MCP_TOOLS_THRESHOLD`.
 MCP_TOOLS_THRESHOLD = 25_000
-#: How many agents or servers a warning names before "(N more …)".
 TOP_CONTRIBUTORS = 5
 
 
 @dataclass(frozen=True, slots=True)
 class ContextWarning:
-    """`ContextWarning`."""
-
     type: Literal["claudemd_files", "agent_descriptions", "mcp_tools", "unreachable_rules"]
     severity: Literal["warning", "error"]
     message: str
@@ -54,8 +34,6 @@ class ContextWarning:
 
 @dataclass(frozen=True, slots=True)
 class ContextWarnings:
-    """`ContextWarnings`."""
-
     claude_md_warning: ContextWarning | None = None
     agent_warning: ContextWarning | None = None
     mcp_warning: ContextWarning | None = None
@@ -63,7 +41,6 @@ class ContextWarnings:
 
 
 def check_claude_md_files(memory_files: Sequence[MemoryFileInfo]) -> ContextWarning | None:
-    """`checkClaudeMdFiles`: the memory files over `MAX_MEMORY_CHARACTER_COUNT` characters, largest first."""
     large = sorted(get_large_memory_files(list(memory_files)), key=lambda f: len(f.content), reverse=True)
     if not large:
         return None
@@ -77,7 +54,6 @@ def check_claude_md_files(memory_files: Sequence[MemoryFileInfo]) -> ContextWarn
 
 
 def check_agent_descriptions(active_agents: Iterable[Any] | None) -> ContextWarning | None:
-    """`checkAgentDescriptions`: the custom agents' descriptions over `AGENT_DESCRIPTIONS_THRESHOLD` tokens."""
     if active_agents is None:
         return None
     agents = list(active_agents)
@@ -95,13 +71,12 @@ def check_agent_descriptions(active_agents: Iterable[Any] | None) -> ContextWarn
 
 
 async def check_mcp_tools(tools: Sequence[Tool], count_tokens: TokenCounter) -> ContextWarning | None:
-    """`checkMcpTools`: the MCP tools' definitions over `MCP_TOOLS_THRESHOLD` tokens, by server."""
     mcp_tools = [tool for tool in tools if tool.is_mcp]
     if not mcp_tools:
         return None
     try:
         total, tool_details = await count_mcp_tool_tokens(tools, count_tokens)
-    except Exception:  # noqa: BLE001 - upstream falls back to a character-based estimate
+    except Exception:
         estimated = sum(rough_token_count_estimation(str(len(tool.name) + len(tool.prompt))) for tool in mcp_tools)
         if estimated <= MCP_TOOLS_THRESHOLD:
             return None
@@ -128,7 +103,6 @@ async def check_mcp_tools(tools: Sequence[Tool], count_tokens: TokenCounter) -> 
 
 
 def check_unreachable_rules(context: ToolPermissionContext) -> ContextWarning | None:
-    """`checkUnreachableRules`: each unreachable allow rule, why, and how to fix it."""
     unreachable = detect_unreachable_rules(context, sandbox_auto_allow_enabled=False)
     if not unreachable:
         return None
@@ -150,7 +124,6 @@ async def check_context_warnings(
     memory_files: Sequence[MemoryFileInfo],
     count_tokens: TokenCounter,
 ) -> ContextWarnings:
-    """`checkContextWarnings`."""
     return ContextWarnings(
         claude_md_warning=check_claude_md_files(memory_files),
         agent_warning=check_agent_descriptions(active_agents),

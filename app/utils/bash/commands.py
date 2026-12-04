@@ -1,23 +1,3 @@
-"""
-Splitting a shell command into subcommands and stripping its output redirections.
-
-Ported from (v2.1.88):
-
-- `src/utils/bash/commands.ts` -> `splitCommandWithOperators`, `splitCommand_DEPRECATED`,
-  `filterControlOperators`, `isCommandList`, `isUnsafeCompoundCommand_DEPRECATED`,
-  `extractOutputRedirections` and its helpers (`handleRedirection`,
-  `handleFileDescriptorRedirection`, `isSimpleTarget`, `hasDangerousExpansion`,
-  `isStaticRedirectTarget`, `reconstructCommand`, `needsQuoting`,
-  `detectCommandSubstitution`).
-- `src/utils/bash/ParsedCommand.ts` -> `RegexParsedCommand_DEPRECATED.getPipeSegments` /
-  `withoutOutputRedirections`, the implementation upstream uses when tree-sitter is
-  unavailable — which is always, here.
-- the `shell-quote` npm package (v1.10.0, `quote.js`) -> `quote`.
-
-Parsing reuses the `shell-quote` port in `bash_security.py`, called with the env function
-upstream passes (`varName => '$' + varName`) so variables stay visible in the split output.
-"""
-
 from __future__ import annotations
 
 import re
@@ -45,8 +25,6 @@ def _preserve_variable(name: str) -> str:
 
 
 def _join_continuations(text: str) -> str:
-    """Odd backslash runs before a newline are a continuation: drop one backslash and the newline."""
-
     def repl(m: re.Match[str]) -> str:
         count = len(m.group(0)) - 1
         return "\\" * (count - 1) if count % 2 == 1 else m.group(0)
@@ -55,7 +33,6 @@ def _join_continuations(text: str) -> str:
 
 
 def is_static_redirect_target(target: str) -> bool:
-    """`isStaticRedirectTarget`: a single literal shell word with no expansion."""
     if re.search(r"[\s'\"]", target):
         return False
     if not target:
@@ -88,7 +65,6 @@ def _placeholders() -> dict[str, str]:
 
 
 def split_command_with_operators(command: str) -> list[str]:
-    """`splitCommandWithOperators`: subcommands and the operators between them."""
     ph = _placeholders()
     processed, heredocs = extract_heredocs_with_map(command)
     joined = _join_continuations(processed)
@@ -150,16 +126,10 @@ def split_command_with_operators(command: str) -> list[str]:
 
 
 def filter_control_operators(commands_and_operators: list[str]) -> list[str]:
-    """`filterControlOperators`."""
     return [p for p in commands_and_operators if p not in ALL_SUPPORTED_CONTROL_OPERATORS]
 
 
 def split_command(command: str) -> list[str]:
-    """
-    `splitCommand_DEPRECATED`: the subcommands, with static output redirections and
-    standard-fd duplications (`2>&1`, `> /dev/null`, `> out.txt`) stripped. Dynamic targets
-    (`> $FILE`, `> ~/x`) are kept, so they stay visible to permission checks.
-    """
     parts: list[str | None] = list(split_command_with_operators(command))
     for i, part in enumerate(parts):
         if part is None:
@@ -217,7 +187,6 @@ def split_command(command: str) -> list[str]:
 
 
 def is_command_list(command: str) -> bool:
-    """`isCommandList`: only separators, globs, and stdout/stderr redirections."""
     ph = _placeholders()
     processed = extract_heredocs_with_map(command)[0]
     parsed = try_parse_shell_command(
@@ -246,14 +215,11 @@ def is_command_list(command: str) -> bool:
 
 
 def is_unsafe_compound_command(command: str) -> bool:
-    """`isUnsafeCompoundCommand_DEPRECATED`: subshells, groups, or anything unparseable."""
     processed = extract_heredocs_with_map(command)[0]
     if not try_parse_shell_command(processed, _preserve_variable).success:
         return True
     return len(split_command(command)) > 1 and not is_command_list(command)
 
-
-# ── extractOutputRedirections ────────────────────────────────────────────────
 
 @dataclass(frozen=True, slots=True)
 class OutputRedirection:
@@ -273,7 +239,6 @@ def _is_operator(part: ParseEntry | None, op: str) -> bool:
 
 
 def is_simple_target(target: ParseEntry | None) -> bool:
-    """`isSimpleTarget`: a non-empty literal path with no expansion."""
     if not isinstance(target, str) or not target:
         return False
     return not (
@@ -288,7 +253,6 @@ def is_simple_target(target: ParseEntry | None) -> bool:
 
 
 def has_dangerous_expansion(target: ParseEntry | None) -> bool:
-    """`hasDangerousExpansion`: covers every non-empty string `is_simple_target` rejects."""
     if isinstance(target, dict):
         return target.get("op") == "glob"
     if not isinstance(target, str) or not target:
@@ -310,7 +274,6 @@ def _is_fd(part: ParseEntry | None) -> bool:
 
 
 def _bang_target(nxt: ParseEntry | None) -> str | None:
-    """`>!file` (no space): the zsh force-clobber target, excluding history expansions."""
     if (
         isinstance(nxt, str)
         and nxt.startswith("!")
@@ -330,7 +293,6 @@ def _handle_fd_redirection(
     kept: list[ParseEntry],
     skip_count: int = 1,
 ) -> tuple[int, bool]:
-    """`handleFileDescriptorRedirection` -> (skip, dangerous)."""
     is_stdout = fd == "1"
     is_file_target = (
         is_simple_target(target) and isinstance(target, str) and re.fullmatch(r"[0-9]+", target) is None
@@ -364,7 +326,6 @@ def _handle_redirection(
     redirections: list[OutputRedirection],
     kept: list[ParseEntry],
 ) -> tuple[int, bool]:
-    """`handleRedirection` -> (skip, dangerous)."""
     if _is_operator(part, ">") or _is_operator(part, ">>"):
         assert isinstance(part, dict)
         operator: RedirectOperator = ">>" if part["op"] == ">>" else ">"
@@ -457,11 +418,6 @@ def _handle_redirection(
 
 
 def extract_output_redirections(cmd: str) -> RedirectionExtraction:
-    """
-    `extractOutputRedirections`: the command without its output redirections, the
-    redirection targets, and whether any target uses expansion that cannot be validated.
-    Fails closed: an unparseable command reports a dangerous redirection.
-    """
     heredoc_extracted, heredocs = extract_heredocs_with_map(cmd)
     processed = _join_continuations(heredoc_extracted)
     parsed_result = try_parse_shell_command(processed, _preserve_variable)
@@ -528,15 +484,12 @@ def extract_output_redirections(cmd: str) -> RedirectionExtraction:
     return RedirectionExtraction(without, tuple(redirections), dangerous)
 
 
-# ── reconstructCommand and shell-quote `quote` ───────────────────────────────
-
 _QUOTE_OPS: tuple[str, ...] = (
     "||", "&&", ";;", "|&", "<(", "<<<", ">>", ">&", "<&", "&", ";", "(", ")", "|", "<", ">",
 )
 _LINE_TERMINATORS = re.compile("[\n\r\u2028\u2029]")
 _GLOB_SHELL_SPECIAL = re.compile(r"""[\s#!"$&'():;<=>@\\^`|]""")
 _JS_WS = "\t\n\x0b\x0c\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
-#: `String.prototype.trim`'s whitespace set, spelled out (no range: `str.strip` takes chars).
 _JS_TRIM_CHARS = (
     "\t\n\x0b\x0c\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
     "\u2028\u2029\u202f\u205f\u3000\ufeff"
@@ -544,7 +497,6 @@ _JS_TRIM_CHARS = (
 
 
 def shell_quote(xs: list[ParseEntry]) -> str:
-    """`shell-quote`'s `quote(xs)`."""
     out: list[str] = []
     for s in xs:
         if s == "":
@@ -613,7 +565,6 @@ def _detect_command_substitution(prev: ParseEntry | None, kept: list[ParseEntry]
 
 
 def reconstruct_command(kept: list[ParseEntry], original_cmd: str) -> str:
-    """`reconstructCommand`: rebuild a command string from the kept tokens."""
     if not kept:
         return original_cmd
     result = ""
@@ -703,13 +654,10 @@ def reconstruct_command(kept: list[ParseEntry], original_cmd: str) -> str:
     return result.strip(_JS_TRIM_CHARS) or original_cmd
 
 
-# ── RegexParsedCommand_DEPRECATED ────────────────────────────────────────────
-
 def get_pipe_segments(command: str) -> list[str]:
-    """`getPipeSegments`: the command split on `|`, each segment re-joined with spaces."""
     try:
         parts = split_command_with_operators(command)
-    except Exception:  # noqa: BLE001 - an unparseable command is one segment, as upstream
+    except Exception:
         return [command]
     segments: list[str] = []
     current: list[str] = []
@@ -726,7 +674,6 @@ def get_pipe_segments(command: str) -> list[str]:
 
 
 def without_output_redirections(command: str) -> str:
-    """`withoutOutputRedirections`: strip redirections only when some were found."""
     if ">" not in command:
         return command
     extraction = extract_output_redirections(command)

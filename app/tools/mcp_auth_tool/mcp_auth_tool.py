@@ -1,32 +1,3 @@
-"""
-The pseudo-tool offered in place of a `needs-auth` MCP server's tools: it starts the server's
-OAuth flow from inside a turn.
-
-Ported from `reference/claude-code/src/tools/McpAuthTool/McpAuthTool.ts` -> `createMcpAuthTool`,
-`McpAuthOutput`, `getConfigUrl`.
-
-`mcp__<server>__authenticate` takes no input and is always allowed. A call starts
-`perform_mcp_oauth_flow` without opening a browser and answers as soon as the flow has an
-authorization URL (`status: "auth_url"`, the URL for the user to open), or has finished without
-one (silent auth). A flow that fails before either answers `status: "error"`. A claude.ai
-connector or a transport other than sse/http answers `status: "unsupported"`.
-
-The flow then continues in the background. When it succeeds, the needs-auth cache is cleared
-and the server is reconnected, and the result is applied to the run. Both are injected, because
-upstream does them through the session's module state (`reconnectMcpServerImpl` reads the cwd,
-`setAppState` swaps the server's `mcp__<server>__` tools, this pseudo-tool among them, for the
-reconnected ones):
-
-* `reconnect(server_name, config) -> ReconnectResult`: `reconnectMcpServerImpl`;
-* `apply_reconnect(server_name, result)`: the `setAppState` update of the run's MCP clients,
-  tools, commands and resources.
-
-`McpConnectionManager` builds this tool with its own `reconnect` and `apply_reconnect`. The
-background continuation is kept in `background` (upstream's `void`), so it is not
-garbage-collected and its owner can cancel it when the session ends. A failed continuation is
-logged, never raised.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -47,25 +18,19 @@ from app.utils.frontmatter_parser import parse_markdown_frontmatter, render_prom
 if TYPE_CHECKING:
     from app.services.mcp.mcp_connection_manager import ReconnectResult
 
-    #: `reconnectMcpServerImpl(server_name, config)`.
     Reconnect = Callable[[str, McpServerConfig], Awaitable[ReconnectResult]]
-    #: The `setAppState` update with the reconnect's result.
     ApplyReconnect = Callable[[str, ReconnectResult], None]
 
 logger = logging.getLogger(__name__)
 
 PROMPT_PATH = Path(__file__).with_name("prompt.md")
-#: `createMcpAuthTool` -> `maxResultSizeChars`.
 MCP_AUTH_MAX_RESULT_SIZE_CHARS = 10_000
-#: The tool half of `mcp__<server>__authenticate`.
 MCP_AUTH_TOOL_NAME = "authenticate"
 
-#: `performMCPOAuthFlow(server_name, config, on_authorization_url, signal, skip_browser_open=...)`.
 PerformOAuthFlow = Callable[..., Awaitable[None]]
 
 
 def get_config_url(config: McpServerConfig) -> str | None:
-    """`getConfigUrl`: the server's URL, for the transports that have one."""
     return config.url
 
 
@@ -78,7 +43,6 @@ def _description(server_name: str, config: McpServerConfig) -> str:
 
 
 def _output(status: str, message: str, auth_url: str | None = None) -> ToolResult:
-    """`McpAuthOutput` as the tool's data; the model reads its `message`."""
     data: dict[str, Any] = {"status": status, "message": message}
     if auth_url is not None:
         data["authUrl"] = auth_url
@@ -86,7 +50,6 @@ def _output(status: str, message: str, auth_url: str | None = None) -> ToolResul
 
 
 def _allow(input: dict[str, Any], _context: Any) -> PermissionResult:
-    """`checkPermissions`: always allowed."""
     return PermissionResult(behavior="allow", updated_input=input)
 
 
@@ -99,23 +62,18 @@ def create_mcp_auth_tool(
     background: set[asyncio.Task[None]],
     perform_oauth_flow: PerformOAuthFlow | None = None,
 ) -> McpBuiltTool:
-    """
-    `createMcpAuthTool`: the `mcp__<server>__authenticate` pseudo-tool of a `needs-auth` server.
-    `perform_oauth_flow` replaces `perform_mcp_oauth_flow`, which is otherwise looked up per call.
-    """
     transport = config.type or "stdio"
     description = _description(server_name, config)
     user_facing = f"{server_name} - authenticate (MCP)"
 
     async def continue_in_background(oauth: asyncio.Future[None]) -> None:
-        """Once OAuth completes: clear the needs-auth cache, reconnect, swap the real tools in."""
         try:
             await oauth
             clear_mcp_auth_cache()
             result = await reconnect(server_name, config)
             apply_reconnect(server_name, result)
             logger.debug("MCP server %s: OAuth complete, reconnected with %d tool(s)", server_name, len(result.tools))
-        except Exception as exc:  # noqa: BLE001 - upstream logs the failed background flow
+        except Exception as exc:
             logger.error("MCP server %s: OAuth flow failed after tool-triggered start: %s", server_name, exc)
 
     async def call(_input: dict[str, Any], _context: Any) -> ToolResult:
@@ -138,15 +96,16 @@ def create_mcp_auth_tool(
             server_name, config, on_authorization_url, controller.signal, skip_browser_open=True))
 
         def on_flow_done(done: asyncio.Future[None]) -> None:
-            """`Promise.race([authUrlPromise, oauthPromise.then(() => null)])`'s second arm."""
             if auth_url.done():
                 return
             if done.cancelled():
                 auth_url.cancel()
-            elif done.exception() is not None:
-                auth_url.set_exception(done.exception())  # type: ignore[arg-type]
             else:
-                auth_url.set_result(None)
+                failure = done.exception()
+                if failure is not None:
+                    auth_url.set_exception(failure)
+                else:
+                    auth_url.set_result(None)
 
         oauth.add_done_callback(on_flow_done)
         task = loop.create_task(continue_in_background(oauth))
@@ -154,7 +113,7 @@ def create_mcp_auth_tool(
         task.add_done_callback(background.discard)
         try:
             url = await asyncio.shield(auth_url)
-        except Exception as exc:  # noqa: BLE001 - upstream turns the failed start into an error result
+        except Exception as exc:
             return _output("error", f"Failed to start OAuth flow for {server_name}: {exc}. Ask the user to run /mcp "
                                     "and authenticate manually.")
         if url:

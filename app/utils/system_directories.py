@@ -1,15 +1,3 @@
-"""
-Cross-platform system directories (home, desktop, documents, downloads).
-
-Ported from `reference/claude-code/src/utils/systemDirectories.ts` -> `SystemDirectories`,
-`getSystemDirectories`; and `reference/claude-code/src/utils/platform.ts` -> `Platform`,
-`getPlatform` (memoized; `/proc/version` naming Microsoft or WSL is `wsl`).
-
-`getPlatform` is ported here, beside its one plugin caller, because the repository's other
-`get_platform` (`app/utils/shell/read_only_command_validation.py`) is a reduction that answers
-only "windows or not" for the read-only command checks.
-"""
-
 from __future__ import annotations
 
 import functools
@@ -21,9 +9,7 @@ from typing import Literal, TypeAlias
 
 logger = logging.getLogger("TDDOrchestrator.Utils")
 
-#: `Platform`.
 Platform: TypeAlias = Literal["macos", "windows", "wsl", "linux", "unknown"]
-#: `SystemDirectories`: `HOME`, `DESKTOP`, `DOCUMENTS`, `DOWNLOADS`.
 SystemDirectories: TypeAlias = dict[str, str]
 
 _PROC_VERSION = "/proc/version"
@@ -48,7 +34,6 @@ def _detect_platform(sys_platform: str, proc_version_path: str = _PROC_VERSION) 
 
 @functools.cache
 def get_platform() -> Platform:
-    """`getPlatform` (memoized)."""
     return _detect_platform(sys.platform)
 
 
@@ -57,7 +42,6 @@ def get_system_directories(
     homedir: str | None = None,
     platform: Platform | None = None,
 ) -> SystemDirectories:
-    """`getSystemDirectories`: XDG variables on Linux/WSL, `USERPROFILE` on Windows, defaults elsewhere."""
     resolved_platform = platform if platform is not None else get_platform()
     home_dir = homedir if homedir is not None else os.path.expanduser("~")
     environment: Mapping[str, str | None] = env if env is not None else os.environ

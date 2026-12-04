@@ -1,39 +1,3 @@
-"""
-The Bash tool's permission decision: rule matching, the security battery, read-only
-auto-allow, and the redirection checks, composed as upstream composes them.
-
-Ported from (v2.1.88), the legacy (no tree-sitter) path throughout:
-
-- `src/tools/BashTool/bashPermissions.ts` -> `bashToolHasPermission`,
-  `bashToolCheckPermission`, `bashToolCheckExactMatchPermission`,
-  `checkCommandAndSuggestRules`, `matchingRulesForInput`,
-  `filterRulesByContentsMatchingInput`, `stripSafeWrappers`, `stripAllLeadingEnvVars`,
-  `stripCommentLines`, `filterCdCwdSubcommands`, `isNormalizedGitCommand`,
-  `isNormalizedCdCommand`, `commandHasAnyCd`.
-- `src/tools/BashTool/bashCommandHelpers.ts` -> `checkCommandOperatorPermissions`,
-  `segmentedCommandPermissionResult`, `buildSegmentWithoutRedirections`.
-- `src/tools/BashTool/modeValidation.ts` -> `checkPermissionMode`.
-- `src/tools/BashTool/pathValidation.ts` -> `checkPathConstraints` (process
-  substitution, dangerous redirections, `validateOutputRedirections`) and
-  `src/utils/permissions/pathValidation.ts` -> `validatePath`'s pre-checks.
-
-The per-command path validators (`validateSinglePathCommand`) live in
-`tools/bash_tool/path_validation.py`, `checkSedConstraints` in `tools/bash_tool/sed_validation.py`, and the
-read-only classifier (`readOnlyValidation.ts`, which `BashTool.isReadOnly` calls) in
-`tools/bash_tool/read_only_validation.py`; each is wired here where upstream calls it.
-
-The sandbox (`checkSandboxAutoAllow`): a command the run's sandbox will hold is allowed unless a deny or
-ask rule matches it or one of its subcommands, when `autoAllowBashIfSandboxed` is on
-(`bash_tool_has_permission_in_sandbox` carries the run's sandbox and the call's input into the recursive
-checks, as upstream spreads `input` into each segment's).
-
-Not ported: the Haiku prompt-rule classifiers, the `BASH_CLASSIFIER`
-pending checks, prefix suggestions from the model (`getCommandSubcommandPrefix`: every
-suggestion is the exact command, as when upstream's injected prefix function is the default), and the
-`MAX_SUBCOMMANDS_FOR_SECURITY_CHECK` fan-out cap — every subcommand is checked, which is
-the safe direction.
-"""
-
 from __future__ import annotations
 
 import os
@@ -84,12 +48,10 @@ from app.utils.permissions.shell_rule_matching import (
 
 BASH_TOOL_NAME = "Bash"
 
-#: `MAX_SUGGESTED_RULES_FOR_COMPOUND` (GH#11380): the rules a compound command's prompt offers.
 MAX_SUGGESTED_RULES_FOR_COMPOUND = 5
 
 MatchMode = Literal["exact", "prefix"]
 
-#: `SAFE_ENV_VARS`: stripped before allow-rule matching. Never PATH, LD_*, PYTHONPATH, ...
 SAFE_ENV_VARS: frozenset[str] = frozenset({
     "GOEXPERIMENT", "GOOS", "GOARCH", "CGO_ENABLED", "GO111MODULE",
     "RUST_BACKTRACE", "RUST_LOG",
@@ -103,7 +65,6 @@ SAFE_ENV_VARS: frozenset[str] = frozenset({
     "TIME_STYLE", "BLOCK_SIZE", "BLOCKSIZE",
 })
 
-#: `ANT_ONLY_SAFE_ENV_VARS`: only when `USER_TYPE=ant`, exactly as upstream gates them.
 ANT_ONLY_SAFE_ENV_VARS: frozenset[str] = frozenset({
     "KUBECONFIG", "DOCKER_HOST", "AWS_PROFILE", "CLOUDSDK_CORE_PROJECT", "CLUSTER",
     "COO_CLUSTER", "COO_CLUSTER_NAME", "COO_NAMESPACE", "COO_LAUNCH_YAML_DRY_RUN",
@@ -115,7 +76,6 @@ ANT_ONLY_SAFE_ENV_VARS: frozenset[str] = frozenset({
     "PGPASSWORD", "GH_TOKEN", "GROWTHBOOK_API_KEY",
 })
 
-#: `ACCEPT_EDITS_ALLOWED_COMMANDS` (modeValidation.ts).
 ACCEPT_EDITS_ALLOWED_COMMANDS: tuple[str, ...] = ("mkdir", "touch", "rm", "rmdir", "mv", "cp", "sed")
 
 _JS_TRIM_CHARS = (
@@ -135,7 +95,6 @@ _SAFE_WRAPPER_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"nohup[ \t]+(?:--[ \t]+)?"),
 )
 _SAFE_ENV_VAR_PATTERN = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)=([A-Za-z0-9_./:-]+)[ \t]+")
-#: JS `\\.` without the `s` flag: a backslash and any char but a line terminator.
 _JS_ESCAPE = "\\\\[^\n\r\u2028\u2029]"
 _ANY_ENV_VAR_PATTERN = re.compile(
     r"([A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?)\+?="
@@ -150,7 +109,6 @@ def _js_trim(s: str) -> str:
 
 
 def request_message(tool_name: str = BASH_TOOL_NAME, decision_reason: Mapping[str, Any] | None = None) -> str:
-    """`createPermissionRequestMessage` (`app/utils/permissions/permissions.py`), Bash by default."""
     return create_permission_request_message(tool_name, decision_reason)
 
 
@@ -163,20 +121,12 @@ def _ask(reason: str, message: str | None = None) -> PermissionResult:
     )
 
 
-# ── wrapper and env-var stripping ────────────────────────────────────────────
-
 def strip_comment_lines(command: str) -> str:
-    """`stripCommentLines`: drop whole-line comments; all-comment input is returned as is."""
     lines = [line for line in command.split("\n") if _js_trim(line) != "" and not _js_trim(line).startswith("#")]
     return "\n".join(lines) if lines else command
 
 
 def strip_safe_wrappers(command: str) -> str:
-    """
-    `stripSafeWrappers`: leading safe env assignments, then wrapper commands (timeout,
-    time, nice, stdbuf, nohup), each to a fixed point. Env vars are not stripped after a
-    wrapper — there `VAR=val` is the command, not an assignment.
-    """
     stripped = command
     previous = ""
     while stripped != previous:
@@ -198,13 +148,10 @@ def strip_safe_wrappers(command: str) -> str:
     return _js_trim(stripped)
 
 
-#: `BINARY_HIJACK_VARS`: variables that can make any binary run something else; never stripped as a
-#: harmless prefix (`stripAllLeadingEnvVars`' blocklist, `shouldUseSandbox`'s excluded-command matching).
 BINARY_HIJACK_VARS = re.compile(r"^(LD_|DYLD_|PATH$)")
 
 
 def strip_all_leading_env_vars(command: str, blocklist: re.Pattern[str] | None = None) -> str:
-    """`stripAllLeadingEnvVars`: every leading assignment, for deny/ask rule matching."""
     stripped = command
     previous = ""
     while stripped != previous:
@@ -219,12 +166,9 @@ def strip_all_leading_env_vars(command: str, blocklist: re.Pattern[str] | None =
     return _js_trim(stripped)
 
 
-# ── rule matching ────────────────────────────────────────────────────────────
-
 def get_rule_by_contents_for_tool(
     context: ToolPermissionContext, tool_name: str, behavior: PermissionBehavior
 ) -> dict[str, PermissionRule]:
-    """`getRuleByContentsForToolName`: content-bearing rules for the tool, keyed by content."""
     source = {
         PermissionBehavior.ALLOW: context.always_allow_rules,
         PermissionBehavior.DENY: context.always_deny_rules,
@@ -245,7 +189,6 @@ def filter_rules_by_contents_matching_input(
     strip_all_env_vars: bool = False,
     skip_compound_check: bool = False,
 ) -> list[PermissionRule]:
-    """`filterRulesByContentsMatchingInput`."""
     command = _js_trim(command)
     without_redirections = extract_output_redirections(command).command_without_redirections
     for_matching = [command, without_redirections] if match_mode == "exact" else [without_redirections]
@@ -311,7 +254,6 @@ def matching_rules_for_input(
     *,
     skip_compound_check: bool = False,
 ) -> tuple[list[PermissionRule], list[PermissionRule], list[PermissionRule]]:
-    """`matchingRulesForInput` -> (deny, ask, allow). Deny/ask strip every env var."""
     deny = filter_rules_by_contents_matching_input(
         command,
         get_rule_by_contents_for_tool(context, BASH_TOOL_NAME, PermissionBehavior.DENY),
@@ -352,7 +294,6 @@ def _ask_for_rule(rule: PermissionRule) -> PermissionResult:
 
 
 def _allow_for_rule(input_args: Mapping[str, Any], rule: PermissionRule) -> PermissionResult:
-    """An allow rule's verdict: `updatedInput: input` (`bashPermissions.ts` l.1027, l.1133)."""
     return PermissionResult(
         behavior=PermissionBehavior.ALLOW,
         updated_input=dict(input_args),
@@ -366,7 +307,6 @@ def _requires_approval(command: str) -> PermissionResult:
         behavior=PermissionBehavior.PASSTHROUGH,
         message=request_message(BASH_TOOL_NAME, decision),
         decision_reason=decision,
-        # Suggest an exact-match rule; `check_command_and_suggest_rules` may override it.
         suggestions=suggestion_for_exact_command(BASH_TOOL_NAME, command),
     )
 
@@ -374,10 +314,6 @@ def _requires_approval(command: str) -> PermissionResult:
 def bash_tool_check_exact_match_permission(
     input_args: Mapping[str, Any], context: ToolPermissionContext
 ) -> PermissionResult:
-    """
-    `bashToolCheckExactMatchPermission(input, toolPermissionContext)` (`bashPermissions.ts` l.991): deny, then
-    ask, then allow (`updatedInput: input`, l.1027), else passthrough.
-    """
     command = str(input_args.get("command") or "")
     trimmed = _js_trim(command)
     deny, ask, allow = matching_rules_for_input(command, context, "exact")
@@ -390,10 +326,7 @@ def bash_tool_check_exact_match_permission(
     return _requires_approval(command)
 
 
-# ── mode and path checks ─────────────────────────────────────────────────────
-
 def check_permission_mode(command: str, context: ToolPermissionContext) -> PermissionResult:
-    """`checkPermissionMode`: acceptEdits auto-allows the filesystem commands."""
     if context.mode == PermissionMode.BYPASS_PERMISSIONS:
         return PermissionResult(
             behavior=PermissionBehavior.PASSTHROUGH, message="Bypass mode is handled in main permission flow"
@@ -422,7 +355,6 @@ def validate_output_redirections(
     context: ToolPermissionContext,
     compound_command_has_cd: bool = False,
 ) -> PermissionResult:
-    """`validateOutputRedirections`."""
     if compound_command_has_cd and redirections:
         return PermissionResult(
             behavior=PermissionBehavior.ASK,
@@ -468,7 +400,6 @@ def check_path_constraints(
     context: ToolPermissionContext,
     compound_command_has_cd: bool = False,
 ) -> PermissionResult:
-    """`checkPathConstraints`: process substitution, redirections, then every subcommand's paths."""
     if _PROCESS_SUBSTITUTION.search(command):
         return PermissionResult(
             behavior=PermissionBehavior.ASK,
@@ -494,15 +425,12 @@ def check_path_constraints(
     return PermissionResult(behavior=PermissionBehavior.PASSTHROUGH, message="All path commands validated successfully")
 
 
-# ── per-subcommand checks ────────────────────────────────────────────────────
-
 def bash_tool_check_permission(
     command: str,
     context: ToolPermissionContext,
     cwd: str,
     compound_command_has_cd: bool = False,
 ) -> PermissionResult:
-    """`bashToolCheckPermission`: rules, path constraints, mode, then read-only."""
     trimmed = _js_trim(command)
     exact = bash_tool_check_exact_match_permission({"command": command}, context)
     if exact.behavior in (PermissionBehavior.DENY, PermissionBehavior.ASK):
@@ -546,7 +474,6 @@ def check_command_and_suggest_rules(
     cwd: str,
     compound_command_has_cd: bool = False,
 ) -> PermissionResult:
-    """`checkCommandAndSuggestRules`: the exact command is the suggestion (no model prefix)."""
     exact = bash_tool_check_exact_match_permission({"command": command}, context)
     if exact.behavior != PermissionBehavior.PASSTHROUGH:
         return exact
@@ -563,7 +490,6 @@ def check_command_and_suggest_rules(
                 if safety.behavior == PermissionBehavior.ASK and safety.message
                 else "This command contains patterns that could pose security risks and requires approval"
             )
-            # Don't suggest saving a potentially dangerous command.
             return replace(_ask(reason), suggestions=())
 
     if result.behavior == PermissionBehavior.ALLOW:
@@ -571,10 +497,7 @@ def check_command_and_suggest_rules(
     return replace(result, suggestions=suggestion_for_exact_command(BASH_TOOL_NAME, command))
 
 
-# ── command identity ─────────────────────────────────────────────────────────
-
 def is_normalized_git_command(command: str) -> bool:
-    """`isNormalizedGitCommand`: git after wrappers, env vars and quotes; also `xargs git`."""
     if command.startswith("git ") or command == "git":
         return True
     stripped = strip_safe_wrappers(command)
@@ -588,7 +511,6 @@ def is_normalized_git_command(command: str) -> bool:
 
 
 def is_normalized_cd_command(command: str) -> bool:
-    """`isNormalizedCdCommand`: cd, pushd or popd after wrappers, env vars and quotes."""
     stripped = strip_safe_wrappers(command)
     parsed = try_parse_shell_command(stripped)
     if parsed.success and parsed.tokens:
@@ -597,7 +519,6 @@ def is_normalized_cd_command(command: str) -> bool:
 
 
 def command_has_any_cd(command: str) -> bool:
-    """`commandHasAnyCd`."""
     return any(is_normalized_cd_command(_js_trim(sub)) for sub in split_command(command))
 
 
@@ -605,18 +526,9 @@ _MULTIPLE_CD_REASON = "Multiple directory changes in one command require approva
 _CD_GIT_REASON = "Compound commands with cd and git require approval to prevent bare repository attacks"
 
 
-# ── pipes (bashCommandHelpers.ts) ────────────────────────────────────────────
-
 def _segmented_command_permission_result(
     input_args: Mapping[str, Any], segments: list[str], context: ToolPermissionContext, cwd: str
 ) -> PermissionResult:
-    """
-    `segmentedCommandPermissionResult(input, segments, bashToolHasPermissionFn, checkers)`
-    (`tools/BashTool/bashCommandHelpers.ts` l.23): more than one `cd` asks, `cd` with `git` in any segment asks,
-    then each segment goes through the full check as `{...input, command: trimmedSegment}`. A denied segment
-    denies; all allowed is `updatedInput: input`; otherwise the ask carries the suggestions of every segment that
-    is not allowed (l.134-150).
-    """
     cd_segments = [s for s in segments if is_normalized_cd_command(_js_trim(s))]
     if len(cd_segments) > 1:
         return _ask(_MULTIPLE_CD_REASON)
@@ -668,12 +580,6 @@ def _segmented_command_permission_result(
 def check_command_operator_permissions(
     input_args: Mapping[str, Any], context: ToolPermissionContext, cwd: str
 ) -> PermissionResult:
-    """
-    `checkCommandOperatorPermissions` → `bashToolCheckCommandOperatorPermissions(input, …)`
-    (`tools/BashTool/bashCommandHelpers.ts` l.181, l.208) on the regex `ParsedCommand`: an unsafe compound
-    command asks; a pipe is judged segment by segment (`getPipeSegments`, each without its output redirections,
-    `buildSegmentWithoutRedirections` l.163); a single segment is left to the normal flow.
-    """
     command = str(input_args.get("command") or "")
     if is_unsafe_compound_command(command):
         safety = bash_command_is_safe(command)
@@ -690,22 +596,13 @@ def check_command_operator_permissions(
     return _segmented_command_permission_result(input_args, stripped_segments, context, cwd)
 
 
-# ── the sandbox auto-allow ───────────────────────────────────────────────────
-
-#: `AUTO_ALLOWED_WITH_SANDBOX`: `checkSandboxAutoAllow`'s reason.
 AUTO_ALLOWED_WITH_SANDBOX = "Auto-allowed with sandbox (autoAllowBashIfSandboxed enabled)"
 
 
-#: The run's sandbox, for the permission check in progress (upstream reads `SandboxManager` as a module).
 _SANDBOX_CHECK: ContextVar[Any] = ContextVar("bash_sandbox_check", default=None)
 
 
 def check_sandbox_auto_allow(input_args: Mapping[str, Any], context: ToolPermissionContext) -> PermissionResult:
-    """
-    `checkSandboxAutoAllow(input, toolPermissionContext)` (`bashPermissions.ts` l.1270): a deny rule on the
-    command, then on any of its subcommands, denies; then an ask rule on a subcommand, then on the command,
-    asks; anything else is allowed with the sandbox, as `updatedInput: input` (l.1353).
-    """
     command = str(input_args.get("command") or "")
     trimmed = _js_trim(command)
     deny, ask, _allow = matching_rules_for_input(command, context, "prefix")
@@ -732,11 +629,6 @@ def check_sandbox_auto_allow(input_args: Mapping[str, Any], context: ToolPermiss
 
 
 def _sandbox_auto_allow(input_args: Mapping[str, Any], context: ToolPermissionContext) -> PermissionResult | None:
-    """
-    `bashToolHasPermission`'s auto-allow step (`bashPermissions.ts` l.1829-1842: `shouldUseSandbox(input)`, then
-    `checkSandboxAutoAllow(input, …)`), for the run's sandbox (`None`: it does not apply).
-    """
-    # Imported here: `should_use_sandbox` imports this module's stripping helpers.
     from app.tools.bash_tool.should_use_sandbox import should_use_sandbox
 
     sandbox = _SANDBOX_CHECK.get()
@@ -752,11 +644,6 @@ def _sandbox_auto_allow(input_args: Mapping[str, Any], context: ToolPermissionCo
 def bash_tool_has_permission_in_sandbox(
     input_args: Mapping[str, Any], context: ToolPermissionContext, cwd: str, *, sandbox: Any, original_cwd: str,
 ) -> PermissionResult:
-    """
-    `bashToolHasPermission(input, context)` with the run's sandbox: its auto-allow applies to the command
-    and to each segment checked on the way, and git outside the original directory is never read-only
-    while sandboxing is on.
-    """
     gate = sandbox is not None and sandbox.is_sandboxing_enabled() and cwd != original_cwd
     check_token = _SANDBOX_CHECK.set(sandbox)
     gate_token = SANDBOXED_OUTSIDE_ORIGINAL_CWD.set(gate)
@@ -767,18 +654,9 @@ def bash_tool_has_permission_in_sandbox(
         _SANDBOX_CHECK.reset(check_token)
 
 
-# ── bashToolHasPermission ────────────────────────────────────────────────────
-
 def bash_tool_has_permission(
     input_args: Mapping[str, Any], context: ToolPermissionContext, cwd: str
 ) -> PermissionResult:
-    """
-    `bashToolHasPermission(input, context)` (`tools/BashTool/bashPermissions.ts` l.1663) on the legacy path.
-    Returns 'allow', 'deny', 'ask', or 'passthrough' (no rule resolved it and it is not read-only); the
-    runtime gate turns passthrough into ask, and a headless context turns ask into deny. An allow hands back
-    the whole input (`updatedInput: input`, l.2374, l.2464), which `toolExecution.ts` (l.1130) then runs: the
-    command alone would drop the call's `timeout`, `run_in_background` and `description`.
-    """
     command = str(input_args.get("command") or "")
     parsed = try_parse_shell_command(command)
     if not parsed.success:
@@ -880,12 +758,6 @@ def bash_tool_has_permission(
 
 
 def compound_suggestions(results: Mapping[str, PermissionResult]) -> tuple[Any, ...] | None:
-    """
-    The rules a compound command's prompt offers: every non-allowed subcommand's suggested
-    rules, deduplicated in subcommand order and capped at `MAX_SUGGESTED_RULES_FOR_COMPOUND`.
-    A security 'ask' carries none, so its subcommand gets an exact rule (GH#28784) unless an
-    ask rule asked for it on purpose.
-    """
     collected: dict[str, tuple[str, str | None]] = {}
     for subcommand, result in results.items():
         if result.behavior not in (PermissionBehavior.ASK, PermissionBehavior.PASSTHROUGH):

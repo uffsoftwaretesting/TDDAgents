@@ -1,26 +1,3 @@
-"""
-The Agent tool's prompt (`reference/claude-code/src/tools/AgentTool/prompt.ts` -> `getPrompt`,
-`formatAgentLine`, `getToolsDescription`).
-
-Rendered as the external, headless build has it:
-
-* **Fork off.** `isForkSubagentEnabled()` is false in a non-interactive session, so the
-  "When to fork" section and the fork examples never appear.
-* **Agent list inline.** `shouldInjectAgentListInMessages()` defaults to the GrowthBook gate
-  `tengu_agent_list_attach`, off in this build.
-* **Concurrency note on.** It is withheld only for a `pro` subscription, which an API-key run
-  does not have.
-* **Background notes** only when background tasks exist (`background_tasks_enabled`); they
-  arrive in Phase 8, which is upstream's `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` path today.
-* **Not ported:** the worktree-isolation line (no `isolation` parameter here) and the
-  teammate lines (no teams).
-
-`default_agent_type` is the one parameter upstream does not have. Upstream falls back to
-`general-purpose` when `subagent_type` is omitted; when a caller requires `subagent_type`
-(`None`), the sentence about the fallback is dropped rather than promising an agent that
-does not exist.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -33,12 +10,10 @@ FILE_WRITE_TOOL_NAME = "WriteFile"
 GLOB_TOOL_NAME = "Glob"
 SEND_MESSAGE_TOOL_NAME = "SendMessage"
 
-#: `GENERAL_PURPOSE_AGENT.agentType`.
 GENERAL_PURPOSE_AGENT_TYPE = "general-purpose"
 
 
 def get_tools_description(agent: AgentDefinition) -> str:
-    """`getToolsDescription`."""
     tools, disallowed = agent.tools, agent.disallowed_tools
     if tools and disallowed:
         deny = set(disallowed)
@@ -52,7 +27,6 @@ def get_tools_description(agent: AgentDefinition) -> str:
 
 
 def format_agent_line(agent: AgentDefinition) -> str:
-    """`formatAgentLine`: `- type: whenToUse (Tools: ...)`."""
     return f"- {agent.name}: {agent.description} (Tools: {get_tools_description(agent)})"
 
 
@@ -121,7 +95,6 @@ def get_prompt(
     background_tasks_enabled: bool = False,
     default_agent_type: str | None = GENERAL_PURPOSE_AGENT_TYPE,
 ) -> str:
-    """`getPrompt`: the slim shared core for a coordinator, the full prompt otherwise."""
     effective = (
         [a for a in agent_definitions if a.name in allowed_agent_types]
         if allowed_agent_types is not None

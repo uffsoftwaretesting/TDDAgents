@@ -1,18 +1,3 @@
-"""
-What `/hooks` knows about each hook event, and the configured hooks grouped for it.
-
-Ported from `reference/claude-code/src/utils/hooks/hooksConfigManager.ts` -> `MatcherMetadata`,
-`HookEventMetadata`, `getHookEventMetadata`, `groupHooksByEventAndMatcher`,
-`getSortedMatchersForEvent`, `getHooksForMatcher`, `getMatcherMetadata`.
-
-The event texts are upstream's, in its order, after the product substitutions: "Claude" ->
-"TDDAgents", `CLAUDE.md` -> `TDDAGENTS.md`, `CLAUDE_ENV_FILE` -> `TDDAGENTS_ENV_FILE`
-(`app/utils/session_environment.py`). `groupHooksByEventAndMatcher` takes the settings and session
-hooks (`get_all_hooks`), then the registered ones: a plugin's matchers (those with a plugin root)
-are listed as `pluginHook`; an SDK host's callback matchers are not (upstream shows them to its
-internal users only).
-"""
-
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
@@ -30,16 +15,12 @@ from app.utils.settings.settings import SettingsLocations
 
 @dataclass(frozen=True, slots=True)
 class MatcherMetadata:
-    """`MatcherMetadata`: the hook input field a matcher is matched against, and its known values."""
-
     field_to_match: str
     values: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)
 class HookEventMetadata:
-    """`HookEventMetadata`."""
-
     summary: str
     description: str
     matcher_metadata: MatcherMetadata | None = None
@@ -49,7 +30,6 @@ _TOOL_NAME = "tool_name"
 
 
 def get_hook_event_metadata(tool_names: Sequence[str]) -> dict[str, HookEventMetadata]:
-    """`getHookEventMetadata`: every event, in upstream's order."""
     tools = MatcherMetadata(_TOOL_NAME, tuple(tool_names))
     return {
         "PreToolUse": HookEventMetadata(
@@ -218,7 +198,6 @@ def get_hook_event_metadata(tool_names: Sequence[str]) -> dict[str, HookEventMet
     }
 
 
-#: The hooks of each event, by matcher (`''` for an event without matchers, and for "all").
 HooksByEventAndMatcher = dict[str, dict[str, list[IndividualHookConfig]]]
 
 
@@ -228,7 +207,6 @@ def group_hooks_by_event_and_matcher(
     session_matchers: Mapping[str, Sequence[HookMatcher]] | None = None,
     registered_matchers: Mapping[str, Sequence[HookMatcher]] | None = None,
 ) -> HooksByEventAndMatcher:
-    """`groupHooksByEventAndMatcher`: settings and session hooks, then the plugins' registered ones."""
     metadata = get_hook_event_metadata(tool_names)
     grouped: HooksByEventAndMatcher = {event: {} for event in metadata}
     for hook in get_all_hooks(locations, session_matchers):
@@ -243,7 +221,7 @@ def group_hooks_by_event_and_matcher(
             continue
         for matcher in matchers:
             if matcher.plugin_root is None:
-                continue  # an SDK host's callbacks: shown to upstream's internal users only
+                continue
             hooks = event_group.setdefault(matcher.matcher or "", [])
             hooks.extend(IndividualHookConfig(event=event, config=hook, matcher=matcher.matcher, source=PLUGIN_HOOK,
                                               plugin_name=matcher.plugin_id)
@@ -252,7 +230,6 @@ def group_hooks_by_event_and_matcher(
 
 
 def get_sorted_matchers_for_event(hooks_by_event_and_matcher: HooksByEventAndMatcher, event: str) -> list[str]:
-    """`getSortedMatchersForEvent`."""
     matchers = list(hooks_by_event_and_matcher.get(event) or {})
     return sort_matchers_by_priority(matchers, hooks_by_event_and_matcher, event)
 
@@ -260,12 +237,10 @@ def get_sorted_matchers_for_event(hooks_by_event_and_matcher: HooksByEventAndMat
 def get_hooks_for_matcher(
     hooks_by_event_and_matcher: HooksByEventAndMatcher, event: str, matcher: str | None,
 ) -> list[IndividualHookConfig]:
-    """`getHooksForMatcher`: an event without matchers keeps its hooks under `''`."""
     return list((hooks_by_event_and_matcher.get(event) or {}).get(matcher if matcher is not None else "") or [])
 
 
 def get_matcher_metadata(event: str, tool_names: Sequence[str]) -> MatcherMetadata | None:
-    """`getMatcherMetadata`."""
     return get_hook_event_metadata(tool_names)[event].matcher_metadata
 
 

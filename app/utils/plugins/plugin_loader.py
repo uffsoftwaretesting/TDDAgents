@@ -1,40 +1,3 @@
-"""
-The plugin loader: cache paths, seed probing, copying and fetching plugin sources, the manifest
-read (the install/cache half), and discovering, loading and merging every plugin (the load half).
-
-Ported from `reference/claude-code/src/utils/plugins/pluginLoader.ts` -> `getPluginCachePath`,
-`getVersionedCachePathIn`, `getVersionedCachePath`, `getVersionedZipCachePath`, `probeSeedCache`,
-`probeSeedCacheAnyVersion`, `getLegacyCachePath`, `resolvePluginPath`, `copyDir`,
-`copyPluginToVersionedCache`, `validateGitUrl`, `installFromNpm`, `gitClone`, `installFromGit`,
-`installFromGitHub`, `resolveGitSubdirUrl`, `installFromGitSubdir`, `installFromLocal`,
-`generateTemporaryCacheNameForPlugin`, `cachePlugin`, `loadPluginManifest`; and `loadPluginHooks`,
-`validatePluginPaths`, `createPluginFromPath`, `PluginSettingsSchema` / `parsePluginSettings`,
-`loadPluginSettings`, `mergeHooksSettings`, `loadPluginsFromMarketplaces`,
-`loadPluginFromMarketplaceEntryCacheOnly`, `loadPluginFromMarketplaceEntry`,
-`finishLoadingPluginFromPath`, `loadSessionOnlyPlugins`, `mergePluginSources`, `loadAllPlugins`,
-`loadAllPluginsCacheOnly`, `assemblePluginLoadResult`, `clearPluginCache`, `mergePluginSettings`,
-`cachePluginSettings`.
-
-Product substitutions: `CLAUDE_CODE_REMOTE` is `TDDAGENTS_REMOTE` (HTTPS GitHub URLs instead of
-SSH), `CLAUDE_CODE_SYNC_PLUGIN_INSTALL` is `TDDAGENTS_SYNC_PLUGIN_INSTALL`. The plugin package
-folder is upstream's `.claude-plugin/` renamed `.tddagents-plugin/` (recorded divergence, see
-`PLUGIN_PACKAGE_DIR` in `plugin_directories.py`).
-
-The load half reads the run's settings: `load_all_plugins(locations)` and
-`load_all_plugins_cache_only(locations)` take the run's `SettingsLocations`
-(`app/cli/print.py` `run_settings_locations`) where upstream reads its process-wide settings,
-and each is memoized per `locations` (upstream's argument-less lodash `memoize`) until
-`clear_plugin_cache`. The `--plugin-dir` directories are the process-wide
-`app/bootstrap/state.py` `get_inline_plugins`, as upstream. Upstream's `path.join` normalizes,
-so the load half joins with `_join` (`os.path.normpath`): a `./x` entry path reads `<dir>/x`.
-
-Divergences: the fetch telemetry (`logPluginFetch`, `classifyFetchError`) is not ported. Git and
-npm run in the process directory (upstream's `useCwd`), see `app/utils/exec_file_no_throw.py`.
-The path checks run one after the other (upstream runs them in parallel, then reads the results
-in order, so the errors and their order are the same). `clearPluginCache`'s `resetSettingsCache`
-has nothing to reset: settings are read from disk on every load here.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -121,17 +84,14 @@ _BASE36 = string.digits + string.ascii_lowercase
 
 
 def _path_exists(path: str) -> bool:
-    """`pathExists`."""
     return os.path.exists(path)
 
 
 def get_plugin_cache_path() -> str:
-    """`getPluginCachePath`: `<plugins dir>/cache`."""
     return os.path.join(get_plugins_directory(), "cache")
 
 
 def get_versioned_cache_path_in(base_dir: str, plugin_id: str, version: str) -> str:
-    """`getVersionedCachePathIn`: `<base>/cache/<marketplace>/<plugin>/<version>`, each part sanitized."""
     parsed = parse_plugin_identifier(plugin_id)
     marketplace = _UNSAFE_SEGMENT.sub("-", parsed.marketplace or "unknown")
     plugin = _UNSAFE_SEGMENT.sub("-", parsed.name or plugin_id)
@@ -140,12 +100,10 @@ def get_versioned_cache_path_in(base_dir: str, plugin_id: str, version: str) -> 
 
 
 def get_versioned_cache_path(plugin_id: str, version: str) -> str:
-    """`getVersionedCachePath`: under the primary plugins directory."""
     return get_versioned_cache_path_in(get_plugins_directory(), plugin_id, version)
 
 
 def get_versioned_zip_cache_path(plugin_id: str, version: str) -> str:
-    """`getVersionedZipCachePath`."""
     return f"{get_versioned_cache_path(plugin_id, version)}.zip"
 
 
@@ -154,7 +112,6 @@ def _list_dir(path: str) -> list[str]:
 
 
 async def probe_seed_cache(plugin_id: str, version: str) -> str | None:
-    """`probeSeedCache`: the first seed holding a populated directory at this version."""
     for seed_dir in get_plugin_seed_dirs():
         seed_path = get_versioned_cache_path_in(seed_dir, plugin_id, version)
         try:
@@ -166,7 +123,6 @@ async def probe_seed_cache(plugin_id: str, version: str) -> str | None:
 
 
 async def probe_seed_cache_any_version(plugin_id: str) -> str | None:
-    """`probeSeedCacheAnyVersion`: a seed whose plugin directory holds exactly one populated version."""
     for seed_dir in get_plugin_seed_dirs():
         plugin_dir = os.path.dirname(get_versioned_cache_path_in(seed_dir, plugin_id, "_"))
         try:
@@ -182,12 +138,10 @@ async def probe_seed_cache_any_version(plugin_id: str) -> str | None:
 
 
 def get_legacy_cache_path(plugin_name: str) -> str:
-    """`getLegacyCachePath`: `<cache>/<plugin-name>` (pre-versioning layout)."""
     return os.path.join(get_plugin_cache_path(), _UNSAFE_SEGMENT.sub("-", plugin_name))
 
 
 async def resolve_plugin_path(plugin_id: str, version: str | None = None) -> str:
-    """`resolvePluginPath`: the versioned path if present, else the legacy one, else the versioned (new install)."""
     if version:
         versioned = get_versioned_cache_path(plugin_id, version)
         if _path_exists(versioned):
@@ -200,11 +154,6 @@ async def resolve_plugin_path(plugin_id: str, version: str | None = None) -> str
 
 
 async def copy_dir(src: str, dest: str) -> None:
-    """
-    `copyDir`: a recursive copy. A symlink pointing inside the source tree becomes a relative
-    link to the same place in the copy; one pointing outside becomes an absolute link to the
-    resolved target; a broken one is copied as-is.
-    """
     os.makedirs(dest, exist_ok=True)
     with os.scandir(src) as iterator:
         entries = list(iterator)
@@ -241,12 +190,6 @@ async def copy_plugin_to_versioned_cache(
     entry: Mapping[str, Any] | None = None,
     marketplace_dir: str | None = None,
 ) -> str:
-    """
-    `copyPluginToVersionedCache`: an existing non-empty cache (or zip) is returned as is, then a
-    seed hit in place; otherwise a local entry's `source` (inside `marketplace_dir`) or
-    `source_path` is copied, without `.git`. An empty result raises.
-    """
-    # Breaks the import cycle with plugin_installation_helpers (it imports this module).
     from app.utils.plugins.plugin_installation_helpers import validate_path_within_base
 
     zip_mode = is_plugin_zip_cache_enabled()
@@ -299,11 +242,6 @@ async def copy_plugin_to_versioned_cache(
 
 
 def validate_git_url(url: str) -> str:
-    """
-    `validateGitUrl`: an https, http or file URL, or SSH (`git@host:`). Upstream's protocol
-    error is thrown inside its own `try`, so every rejection reads `Invalid git URL: <url>`.
-    """
-    # `new URL()` ignores surrounding whitespace; the URL itself is returned unchanged.
     match = re.match(r"^([A-Za-z][A-Za-z0-9+.\-]*):", url.strip())
     if is_url(url.strip()) and match is not None and match.group(1).lower() in ("https", "http", "file"):
         return url
@@ -319,7 +257,6 @@ async def install_from_npm(
     registry: str | None = None,
     version: str | None = None,
 ) -> None:
-    """`installFromNpm`: install once into `<plugins dir>/npm-cache`, then copy the package out."""
     npm_cache_path = os.path.join(get_plugins_directory(), "npm-cache")
     os.makedirs(npm_cache_path, exist_ok=True)
     package_spec = f"{package_name}@{version}" if version else package_name
@@ -337,11 +274,6 @@ async def install_from_npm(
 
 
 async def git_clone(git_url: str, target_path: str, ref: str | None = None, sha: str | None = None) -> None:
-    """
-    `gitClone`: a shallow clone with submodules (`--branch` for a ref); with a SHA, a
-    `--no-checkout` clone, a shallow fetch of the SHA (falling back to `--unshallow`), then
-    a checkout of it.
-    """
     args = ["clone", "--depth", "1", "--recurse-submodules", "--shallow-submodules"]
     if ref:
         args.extend(["--branch", ref])
@@ -366,7 +298,6 @@ async def git_clone(git_url: str, target_path: str, ref: str | None = None, sha:
 
 
 async def install_from_git(git_url: str, target_path: str, ref: str | None = None, sha: str | None = None) -> None:
-    """`installFromGit`."""
     safe_url = validate_git_url(git_url)
     await git_clone(safe_url, target_path, ref, sha)
     ref_message = f" (ref: {ref})" if ref else ""
@@ -380,14 +311,12 @@ def _github_url(repo: str) -> str:
 
 
 async def install_from_github(repo: str, target_path: str, ref: str | None = None, sha: str | None = None) -> None:
-    """`installFromGitHub`: `owner/repo` over SSH (HTTPS on a remote run)."""
     if _GITHUB_REPO.match(repo) is None:
         raise ValueError(f"Invalid GitHub repository format: {repo}. Expected format: owner/repo")
     await install_from_git(_github_url(repo), target_path, ref, sha)
 
 
 def resolve_git_subdir_url(url: str) -> str:
-    """`resolveGitSubdirUrl`: GitHub shorthand, or any URL `validate_git_url` accepts."""
     if _GITHUB_REPO.match(url):
         return _github_url(url)
     return validate_git_url(url)
@@ -400,11 +329,6 @@ async def install_from_git_subdir(
     ref: str | None = None,
     sha: str | None = None,
 ) -> str | None:
-    """
-    `installFromGitSubdir`: a partial, sparse clone into `<target>.clone`, the subdirectory
-    moved to `target_path`, the clone discarded. Returns the resolved commit SHA.
-    """
-    # Breaks the import cycle with plugin_installation_helpers (it imports this module).
     from app.utils.plugins.plugin_installation_helpers import validate_path_within_base
 
     if not await check_git_available():
@@ -475,16 +399,13 @@ async def install_from_git_subdir(
 
 
 async def install_from_local(source_path: str, target_path: str) -> None:
-    """`installFromLocal`: copy the directory, without `.git`."""
     if not _path_exists(source_path):
-        # A plain Error upstream (no errno code), so nothing above mistakes it for ENOENT.
         raise RuntimeError(f"Source path does not exist: {source_path}")
     await copy_dir(source_path, target_path)
     rm(os.path.join(target_path, ".git"), recursive=True, force=True)
 
 
 def _base36(number: float) -> str:
-    """`Math.random().toString(36).substring(2, 8)`: six base-36 digits."""
     digits = []
     fraction = number
     for _ in range(6):
@@ -496,7 +417,6 @@ def _base36(number: float) -> str:
 
 
 def generate_temporary_cache_name_for_plugin(source: Any) -> str:
-    """`generateTemporaryCacheNameForPlugin`: `temp_<kind>_<ms>_<random>`."""
     if isinstance(source, str):
         prefix = "local"
     else:
@@ -512,8 +432,6 @@ def generate_temporary_cache_name_for_plugin(source: Any) -> str:
 
 @dataclass(frozen=True)
 class CachedPlugin:
-    """`cachePlugin`'s result: `{path, manifest, gitCommitSha?}`."""
-
     path: str
     manifest: PluginManifest
     git_commit_sha: str | None = None
@@ -534,11 +452,6 @@ def _read_manifest_for_cache(path: str) -> PluginManifest:
 
 
 async def cache_plugin(source: Any, *, manifest: Mapping[str, Any] | None = None) -> CachedPlugin:
-    """
-    `cachePlugin`: fetch `source` into a temporary cache directory, read its manifest
-    (`<PLUGIN_PACKAGE_DIR>/plugin.json`, then `plugin.json`, else `manifest`, else a minimal one),
-    then move it to `<cache>/<sanitized manifest name>`.
-    """
     cache_path = get_plugin_cache_path()
     os.makedirs(cache_path, exist_ok=True)
     temp_name = generate_temporary_cache_name_for_plugin(source)
@@ -599,10 +512,6 @@ async def cache_plugin(source: Any, *, manifest: Mapping[str, Any] | None = None
 
 
 async def load_plugin_manifest(manifest_path: str, plugin_name: str, source: str) -> PluginManifest:
-    """
-    `loadPluginManifest`: a missing file is a minimal manifest; corrupt JSON or a schema
-    failure raises. Unknown keys are stripped.
-    """
     if not _path_exists(manifest_path):
         return {"name": plugin_name, "description": f"Plugin from {source}"}
     try:
@@ -628,17 +537,12 @@ async def load_plugin_manifest(manifest_path: str, plugin_name: str, source: str
     )
 
 
-# ── the load half ─────────────────────────────────────────────────────────────
-
-#: `isFsInaccessible`'s errno codes.
 _FS_INACCESSIBLE = frozenset({errno.ENOENT, errno.EACCES, errno.EPERM, errno.ENOTDIR, errno.ELOOP})
-#: `CLAUDE_CODE_SYNC_PLUGIN_INSTALL`: the cache-only loader runs the full one.
 SYNC_PLUGIN_INSTALL_ENV = "TDDAGENTS_SYNC_PLUGIN_INSTALL"
 _UNSAFE_EXTRACT_SEGMENT = re.compile(r"[^a-zA-Z0-9@\-_]")
 
 
 def _join(*parts: str) -> str:
-    """Node's `path.join`: joined and normalized (`./x` and `..` segments resolved lexically)."""
     return os.path.normpath(os.path.join(*parts))
 
 
@@ -648,7 +552,6 @@ def _read_json(path: str) -> Any:
 
 
 async def load_plugin_hooks(hooks_config_path: str, plugin_name: str) -> dict[str, Any]:
-    """`loadPluginHooks`: a `hooks.json` (`{description?, hooks}`) validated, its `hooks` returned; raises."""
     if not _path_exists(hooks_config_path):
         raise RuntimeError(
             f"Hooks file not found at {hooks_config_path} for plugin {plugin_name}. "
@@ -676,7 +579,6 @@ async def validate_plugin_paths(
     context_label: str,
     errors: list[PluginError],
 ) -> list[str]:
-    """`validatePluginPaths`: the full paths that exist, in order; each missing one is a `path-not-found` error."""
     valid_paths: list[str] = []
     for rel_path in rel_paths:
         full_path = _join(plugin_path, rel_path)
@@ -691,7 +593,6 @@ async def validate_plugin_paths(
 
 
 def _is_command_mapping(commands: Any) -> bool:
-    """A `commands` object of `{name: {source|content, ...}}` (upstream checks the first value only)."""
     if not isinstance(commands, dict) or not commands:
         return False
     first = next(iter(commands.values()))
@@ -700,8 +601,6 @@ def _is_command_mapping(commands: Any) -> bool:
 
 @dataclass
 class CreatedPlugin:
-    """`createPluginFromPath`'s result: `{plugin, errors}`."""
-
     plugin: LoadedPlugin
     errors: list[PluginError]
 
@@ -720,12 +619,6 @@ async def create_plugin_from_path(
     fallback_name: str,
     strict: bool = True,
 ) -> CreatedPlugin:
-    """
-    `createPluginFromPath`: the manifest (`<PLUGIN_PACKAGE_DIR>/plugin.json`, else a minimal
-    one), the component directories and manifest paths, the merged hooks and the allowlisted
-    settings. A missing component is an error in the result, never a failure; a corrupt or
-    invalid manifest raises.
-    """
     errors: list[PluginError] = []
     manifest_path = _join(plugin_path, PLUGIN_PACKAGE_DIR, "plugin.json")
     manifest = await load_plugin_manifest(manifest_path, fallback_name, source)
@@ -819,7 +712,6 @@ async def create_plugin_from_path(
 async def _load_all_hooks(
     plugin_path: str, manifest: PluginManifest, source: str, strict: bool, errors: list[PluginError]
 ) -> dict[str, Any] | None:
-    """Step 5 of `createPluginFromPath`: `hooks/hooks.json`, then each `manifest.hooks` file or inline object."""
     name = manifest["name"]
     merged: dict[str, Any] | None = None
     loaded_hook_paths: set[str] = set()
@@ -829,7 +721,7 @@ async def _load_all_hooks(
             merged = await load_plugin_hooks(standard_hooks_path, name)
             loaded_hook_paths.add(_realpath(standard_hooks_path))
             logger.debug("Loaded hooks from standard location for plugin %s: %s", name, standard_hooks_path)
-        except Exception as exc:  # noqa: BLE001 - a broken hooks file is a plugin error, not a load failure
+        except Exception as exc:
             message = _error_message(exc)
             logger.error("Failed to load hooks for %s: %s", name, message)
             errors.append({"type": "hook-load-failed", "source": source, "plugin": name,
@@ -861,7 +753,7 @@ async def _load_all_hooks(
                 continue
             try:
                 additional = await load_plugin_hooks(hook_file_path, name)
-            except Exception as exc:  # noqa: BLE001 - a broken hooks file is a plugin error
+            except Exception as exc:
                 message = _error_message(exc)
                 logger.error("Failed to load hooks from %s for %s: %s", hook_spec, name, message)
                 errors.append({"type": "hook-load-failed", "source": source, "plugin": name,
@@ -871,7 +763,7 @@ async def _load_all_hooks(
                 merged = merge_hooks_settings(merged, additional)
                 loaded_hook_paths.add(normalized)
                 logger.debug("Loaded and merged hooks from manifest for plugin %s: %s", name, hook_spec)
-            except Exception as exc:  # noqa: BLE001 - upstream reports a merge failure as a hook error
+            except Exception as exc:
                 message = _error_message(exc)
                 logger.error("Failed to merge hooks from %s for %s: %s", hook_spec, name, message)
                 errors.append({"type": "hook-load-failed", "source": source, "plugin": name,
@@ -882,15 +774,10 @@ async def _load_all_hooks(
 
 
 def _error_message(exc: BaseException) -> str:
-    """`errorMessage`: the exception's message."""
     return str(exc)
 
 
 def _parse_plugin_settings(raw: Mapping[str, Any]) -> dict[str, Any] | None:
-    """
-    `parsePluginSettings` (`PluginSettingsSchema`: `SettingsSchema.pick({agent}).strip()`): the
-    allowlisted keys, `None` when invalid or empty.
-    """
     data: dict[str, Any] = {}
     if "agent" in raw:
         agent = raw["agent"]
@@ -901,7 +788,6 @@ def _parse_plugin_settings(raw: Mapping[str, Any]) -> dict[str, Any] | None:
 
 
 async def _load_plugin_settings(plugin_path: str, manifest: PluginManifest) -> dict[str, Any] | None:
-    """`loadPluginSettings`: the plugin's `settings.json`, else `manifest.settings`, allowlisted keys only."""
     name = manifest["name"]
     settings_json_path = _join(plugin_path, "settings.json")
     try:
@@ -926,7 +812,6 @@ async def _load_plugin_settings(plugin_path: str, manifest: PluginManifest) -> d
 
 
 def merge_hooks_settings(base: dict[str, Any] | None, additional: Mapping[str, Any]) -> dict[str, Any]:
-    """`mergeHooksSettings`: each event's matchers concatenated, base first."""
     if not base:
         return dict(additional)
     merged = dict(base)
@@ -945,13 +830,6 @@ class _LoadedPlugins:
 
 
 async def load_plugins_from_marketplaces(locations: SettingsLocations, *, cache_only: bool) -> _LoadedPlugins:
-    """
-    `loadPluginsFromMarketplaces`: resolve `enabledPlugins` (`--add-dir` ones underneath) to
-    marketplace entries, apply the enterprise marketplace policy (fail-closed when a policy is
-    set and the marketplace's source is unknown), then load each entry with the full or the
-    cache-only loader, in parallel.
-    """
-    # Breaks the import cycle with installed_plugins_manager (it imports this module).
     from app.utils.plugins.installed_plugins_manager import get_in_memory_installed_plugins
 
     settings = get_initial_settings(locations)
@@ -1048,7 +926,6 @@ async def load_plugins_from_marketplaces(locations: SettingsLocations, *, cache_
 
 
 def _marketplace_dir_of(install_location: str) -> str:
-    """A marketplace's directory: its install location, or the parent of a marketplace JSON file."""
     return install_location if os.path.isdir(install_location) else _join(install_location, "..")
 
 
@@ -1067,11 +944,6 @@ async def _load_plugin_from_marketplace_entry_cache_only(
     errors_out: list[PluginError],
     install_path: str | None,
 ) -> LoadedPlugin | None:
-    """
-    `loadPluginFromMarketplaceEntryCacheOnly`: no network, no copy. A local entry reads from the
-    marketplace directory, an external one from its recorded install path; a missing one is a
-    `plugin-cache-miss`. A zip-cached plugin is still extracted.
-    """
     source: Any = entry["source"]
     if isinstance(source, str):
         try:
@@ -1090,7 +962,7 @@ async def _load_plugin_from_marketplace_entry_cache_only(
     if is_plugin_zip_cache_enabled() and plugin_path.endswith(".zip"):
         try:
             plugin_path = await _extract_zip_for_session(plugin_path, plugin_id)
-        except Exception as exc:  # noqa: BLE001 - a broken zip is a cache miss in cache-only mode
+        except Exception as exc:
             logger.error("Failed to extract plugin ZIP %s: %s", plugin_path, exc)
             errors_out.append({"type": "plugin-cache-miss", "source": plugin_id, "plugin": entry["name"],
                                "installPath": plugin_path})
@@ -1106,15 +978,9 @@ async def _load_plugin_from_marketplace_entry(
     errors_out: list[PluginError],
     installed_version: str | None = None,
 ) -> LoadedPlugin | None:
-    """
-    `loadPluginFromMarketplaceEntry`: a local entry is copied to the versioned cache (its
-    marketplace path on failure); an external one is read from the versioned cache, a seed, or
-    fetched (`cache_plugin`) and copied there. A zip-cached plugin is extracted for the session.
-    """
     logger.debug("Loading plugin %s from source: %s", entry["name"], json.dumps(entry["source"]))
     source: Any = entry["source"]
     if isinstance(source, str):
-        # Upstream's `(await stat(location)).isDirectory()`: a missing location rejects the load.
         os.stat(marketplace_install_location)
         marketplace_dir = _marketplace_dir_of(marketplace_install_location)
         source_plugin_path = _join(marketplace_dir, source)
@@ -1132,21 +998,21 @@ async def _load_plugin_from_marketplace_entry(
             plugin_manifest: PluginManifest | None
             try:
                 plugin_manifest = await load_plugin_manifest(manifest_path, entry["name"], source)
-            except Exception:  # noqa: BLE001 - falls back to the entry version or the git SHA, as upstream
+            except Exception:
                 plugin_manifest = None
             version = await calculate_plugin_version(plugin_id, source, plugin_manifest, marketplace_dir,
                                                      entry.get("version"))
             plugin_path = await copy_plugin_to_versioned_cache(source_plugin_path, plugin_id, version,
                                                                entry, marketplace_dir)
             logger.debug("Resolved local plugin %s to versioned cache: %s", entry["name"], plugin_path)
-        except Exception as exc:  # noqa: BLE001 - upstream falls back to the marketplace path
+        except Exception as exc:
             logger.warning("Failed to copy plugin %s to versioned cache: %s. Using marketplace path.",
                            entry["name"], exc)
             plugin_path = source_plugin_path
     else:
         try:
             plugin_path = await _resolve_external_plugin_path(entry, plugin_id, installed_version)
-        except Exception as exc:  # noqa: BLE001 - a failed download disables the plugin for the session
+        except Exception as exc:
             message = _error_message(exc)
             logger.error("Failed to cache plugin %s: %s", entry["name"], message)
             errors_out.append({"type": "generic-error", "source": plugin_id,
@@ -1204,7 +1070,6 @@ def _command_mapping_paths(
     commands: Mapping[str, Any], plugin_path: str, entry_name: str, plugin_id: str, errors: list[PluginError],
     metadata_by_name: dict[str, CommandMetadata],
 ) -> list[str]:
-    """The marketplace entry's `{name: {source}}` commands: existing paths, their metadata recorded."""
     valid: list[str] = []
     for command_name, metadata in commands.items():
         if not metadata or not isinstance(metadata, dict) or not metadata.get("source"):
@@ -1224,7 +1089,6 @@ def _command_mapping_paths(
 def _command_list_paths(
     commands: Any, plugin_path: str, entry_name: str, plugin_id: str, errors: list[PluginError]
 ) -> list[str]:
-    """The marketplace entry's path (or paths) commands that exist."""
     valid: list[str] = []
     for command_path in _as_list(commands):
         if not isinstance(command_path, str):
@@ -1248,11 +1112,6 @@ async def _finish_loading_plugin_from_path(
     errors_out: list[PluginError],
     plugin_path: str,
 ) -> LoadedPlugin | None:
-    """
-    `finishLoadingPluginFromPath`: `create_plugin_from_path`, then the marketplace entry: as the
-    manifest when the plugin has none; a conflict (`generic-error`, plugin dropped) when the entry
-    is non-strict and both declare components; otherwise it supplements the plugin's components.
-    """
     errors: list[PluginError] = []
     entry_name = entry["name"]
     has_manifest = _path_exists(_join(plugin_path, PLUGIN_PACKAGE_DIR, "plugin.json"))
@@ -1358,10 +1217,6 @@ async def _finish_loading_plugin_from_path(
 
 
 async def load_session_only_plugins(session_plugin_paths: list[str]) -> _LoadedPlugins:
-    """
-    `loadSessionOnlyPlugins`: the `--plugin-dir` directories, always enabled, sourced
-    `<name>@inline`. A missing directory or a failed load is an error, never a failure.
-    """
     plugins: list[LoadedPlugin] = []
     errors: list[PluginError] = []
     for index, plugin_path in enumerate(session_plugin_paths):
@@ -1379,7 +1234,7 @@ async def load_session_only_plugins(session_plugin_paths: list[str]) -> _LoadedP
             plugins.append(created.plugin)
             errors.extend(created.errors)
             logger.debug("Loaded inline plugin from path: %s", created.plugin.name)
-        except Exception as exc:  # noqa: BLE001 - one bad --plugin-dir must not stop the others
+        except Exception as exc:
             message = _error_message(exc)
             logger.warning("Failed to load session plugin from %s: %s", plugin_path, message)
             errors.append({"type": "generic-error", "source": f"inline[{index}]",
@@ -1395,10 +1250,6 @@ def merge_plugin_sources(
     builtin: list[LoadedPlugin],
     managed_names: set[str] | None = None,
 ) -> tuple[list[LoadedPlugin], list[PluginError]]:
-    """
-    `mergePluginSources`: session plugins first (a managed-settings name drops the session copy,
-    with an error), then marketplace plugins not overridden by a session one, then built-ins.
-    """
     errors: list[PluginError] = []
     session_plugins: list[LoadedPlugin] = []
     for plugin in session:
@@ -1423,12 +1274,6 @@ def merge_plugin_sources(
 
 
 class _AsyncMemo:
-    """
-    lodash `memoize` over an async function, keyed by the run's `SettingsLocations`: the first
-    call's task is kept (a failure too, as a rejected promise is) until `clear`. A finished
-    task's result is returned from any event loop.
-    """
-
     def __init__(self) -> None:
         self.cache: dict[SettingsLocations, asyncio.Future[PluginLoadResult]] = {}
 
@@ -1459,11 +1304,6 @@ _load_all_plugins_cache_only_memo = _AsyncMemo()
 
 
 async def load_all_plugins(locations: SettingsLocations) -> PluginLoadResult:
-    """
-    `loadAllPlugins` (memoized per run's settings locations until `clear_plugin_cache`): session
-    (`--plugin-dir`), marketplace and built-in plugins, merged, dependency-checked, split into
-    enabled and disabled. Its result also warms `load_all_plugins_cache_only`'s memo.
-    """
     async def run() -> PluginLoadResult:
         result = await _assemble_plugin_load_result(
             locations, lambda: load_plugins_from_marketplaces(locations, cache_only=False))
@@ -1474,11 +1314,6 @@ async def load_all_plugins(locations: SettingsLocations) -> PluginLoadResult:
 
 
 async def load_all_plugins_cache_only(locations: SettingsLocations) -> PluginLoadResult:
-    """
-    `loadAllPluginsCacheOnly` (memoized separately): the same merge, but marketplace plugins are
-    read from what is on disk only (`plugin-cache-miss` otherwise), never fetched.
-    `TDDAGENTS_SYNC_PLUGIN_INSTALL` runs the full loader instead.
-    """
     async def run() -> PluginLoadResult:
         if is_env_truthy(os.environ.get(SYNC_PLUGIN_INSTALL_ENV)):
             return await load_all_plugins(locations)
@@ -1491,7 +1326,6 @@ async def load_all_plugins_cache_only(locations: SettingsLocations) -> PluginLoa
 async def _assemble_plugin_load_result(
     locations: SettingsLocations, marketplace_loader: Callable[[], Coroutine[Any, Any, _LoadedPlugins]]
 ) -> PluginLoadResult:
-    """`assemblePluginLoadResult`: the shared body of both loaders."""
     inline_plugins = get_inline_plugins()
     marketplace_result, session_result = await asyncio.gather(
         marketplace_loader(),
@@ -1523,10 +1357,6 @@ async def _no_plugins() -> _LoadedPlugins:
 
 
 def clear_plugin_cache(reason: str | None = None) -> None:
-    """
-    `clearPluginCache`: forget both loaders' memoized results and the plugin settings base, so
-    the next load rescans. Call after installs, removals or `enabledPlugins` changes.
-    """
     if reason:
         logger.debug("clearPluginCache: invalidating loadAllPlugins cache (%s)", reason)
     _load_all_plugins_memo.clear()
@@ -1535,7 +1365,6 @@ def clear_plugin_cache(reason: str | None = None) -> None:
 
 
 def _merge_plugin_settings(plugins: list[LoadedPlugin]) -> dict[str, Any] | None:
-    """`mergePluginSettings`: later plugins override earlier ones, key by key."""
     merged: dict[str, Any] | None = None
     for plugin in plugins:
         if not plugin.settings:
@@ -1550,7 +1379,6 @@ def _merge_plugin_settings(plugins: list[LoadedPlugin]) -> dict[str, Any] | None
 
 
 def cache_plugin_settings(plugins: list[LoadedPlugin]) -> None:
-    """`cachePluginSettings`: the enabled plugins' merged settings become the settings cascade's base."""
     settings = _merge_plugin_settings(plugins)
     set_plugin_settings_base(settings)
     if settings:

@@ -1,17 +1,3 @@
-"""
-The plaintext credential store: one JSON file, mode 0600, in the config home.
-
-Ported from `reference/claude-code/src/utils/secureStorage/plainTextStorage.ts` ->
-`plainTextStorage` (`getStoragePath`, `read`, `readAsync`, `update`, `delete`). The file is
-`<config home>/.credentials.json`; the config home is TDDAgents' (`TDDAGENTS_CONFIG_DIR`,
-default `~/.tddagents`), upstream's `getClaudeConfigHomeDir`.
-
-`read` answers `None` for a missing or unparsable file, as upstream's `catch { return null }`.
-`update` creates the directory, writes the JSON and chmods the file to 0600, answering
-`success` with upstream's plaintext warning; any failure answers `success: False`. `delete`
-treats a missing file as deleted.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -27,7 +13,6 @@ PLAINTEXT_WARNING = "Warning: Storing credentials in plaintext."
 
 
 def get_storage_path() -> tuple[Path, Path]:
-    """`getStoragePath`: `(storage dir, storage path)`."""
     storage_dir = config_home()
     return storage_dir, storage_dir / STORAGE_FILE_NAME
 
@@ -38,8 +23,6 @@ def _parse(text: str) -> SecureStorageData | None:
 
 
 class PlainTextStorage:
-    """`plainTextStorage`."""
-
     name = "plaintext"
 
     def read(self) -> SecureStorageData | None:

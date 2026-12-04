@@ -1,17 +1,3 @@
-"""
-Query helpers for headless callers.
-
-Ported from `reference/claude-code/src/utils/queryHelpers.ts` -> `extractReadFilesFromMessages`:
-the read-file cache a resumed session starts from, rebuilt from its transcript so the file tools
-know what the model already saw. A full `ReadFile` result (system reminders and line numbers
-stripped) and a `WriteFile` input record the content seen; an `Edit` records the file as it is on
-disk now. Ranged reads are skipped, as upstream skips them.
-
-TDDAgents' `FileState` has no timestamp (staleness is a content comparison, see
-`app/utils/file_state_cache.py`), so upstream's "only with a message timestamp" condition has
-nothing to guard, and a seed helps exactly when its content still equals the file.
-"""
-
 from __future__ import annotations
 
 import re
@@ -32,7 +18,6 @@ _SYSTEM_REMINDER = re.compile(r"<system-reminder>[\s\S]*?</system-reminder>")
 
 
 def extract_read_files_from_messages(messages: Sequence[Any], context: Any) -> dict[str, FileState]:
-    """`extractReadFilesFromMessages`: the cache keyed as the file tools key it (`read_state_key`)."""
     from app.tools.utils import read_state_key
 
     reads: dict[str, str] = {}
@@ -72,7 +57,7 @@ def extract_read_files_from_messages(messages: Sequence[Any], context: Any) -> d
         if edit_path is not None and message.status != "error":
             try:
                 disk = context.workspace.read_file(edit_path)
-            except (WorkspaceNotFound, WorkspacePathError):  # `isFsInaccessible`: gone since the Edit
+            except (WorkspaceNotFound, WorkspacePathError):
                 continue
             cache[read_state_key(context, edit_path)] = FileState(content=disk)
     return cache

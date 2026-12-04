@@ -1,90 +1,3 @@
-"""
-Running the hooks configured for an event, and the per-event entry points.
-
-Ported from `reference/claude-code/src/utils/hooks.ts` -> `createBaseHookInput`,
-`hasHookForEvent`, `executeHooks`, `executeHooksOutsideREPL`, `hasBlockingResult`,
-`executeConfigChangeHooks`, `executePreToolHooks`,
-`executePostToolHooks`, `executePostToolUseFailureHooks`, `executePermissionRequestHooks`,
-`executeStopHooks`, `executeStopFailureHooks`, `executeUserPromptSubmitHooks`,
-`executeSessionStartHooks`, `executeSubagentStartHooks`, `executePreCompactHooks`,
-`executePostCompactHooks`, `executeSessionEndHooks`, `executeNotificationHooks`,
-`executeElicitationHooks`, `executeElicitationResultHooks` (with `parseElicitationHookOutput`,
-`ElicitationHookResult`, `ElicitationResultHookResult`).
-
-`HookDispatcher` holds what upstream keeps in module state for a session — the frozen config
-snapshot, the session id, the working and project directories, the async-hook registry — and
-the three injected runners a prompt, agent or HTTP hook needs. One dispatcher per run, reached
-through `ToolContext.hook_dispatcher`; a context without one runs no hooks.
-
-`execute_hooks` is upstream's `executeHooks`: every matching hook runs **in parallel**, each
-with its own timeout, and results are yielded **as they complete** as a stream of
-`AggregatedHookResult`s. A PreToolUse permission verdict is aggregated with upstream's
-precedence, deny > ask > allow. Trust is implicit: this loop only runs headless, and upstream
-skips the trust check for non-interactive sessions (`shouldSkipHookDueToTrust`). Progress
-messages and the stop-hook summary are UI and are not produced. What upstream writes with
-`logForDebugging` (which hooks matched, each outside-REPL hook's exit status, a hook's decisions)
-goes to the debug log (`app/utils/debug.py`, `--debug`).
-
-Which configured hooks run for one event.
-
-Ported from `reference/claude-code/src/utils/hooks.ts` -> `matchesPattern`,
-`prepareIfConditionMatcher`, `hookDedupKey`, `getHooksConfig`, `getMatchingHooks`.
-
-* **Matcher.** Empty or `*` matches everything; letters, digits, `_` and `|` are exact names
-  (a `|` list is a set of names), legacy tool names normalised; anything else is a regex,
-  also tried against the legacy names of the query. An invalid regex matches nothing.
-* **No match query** (Stop, UserPromptSubmit, ...): every matcher applies.
-* **Dedup.** Command hooks by `(shell, command, if)`, prompt and agent hooks by
-  `(prompt, if)`, HTTP hooks by `(url, if)`; the *last* duplicate wins (upstream builds a
-  `Map`, which keeps the last entry). Order is then commands, prompts, agents, HTTP.
-* **`if` conditions** are permission-rule syntax (`Bash(git *)`) and only make sense for a
-  tool event; on any other event a hook with an `if` is skipped. The tool's
-  `prepare_permission_matcher` decides content matches; a tool without one, or an input that
-  fails the tool's schema, matches only a bare `Tool` condition.
-* **HTTP hooks never run for SessionStart or Setup** (upstream: the headless sandbox ask
-  callback would deadlock).
-
-Running one command hook.
-
-Ported from `reference/claude-code/src/utils/hooks.ts` -> `execCommandHook` (and the
-`executeInBackground` call it makes).
-
-* The command runs through the shell (`/bin/sh -c`, Node's `spawn(..., {shell: true})`), or
-  through `pwsh -NoProfile -NonInteractive -Command` when `shell: "powershell"`.
-* The hook input is one JSON line on stdin.
-* Environment: the parent's, plus `TDDAGENTS_PROJECT_DIR` (upstream's `CLAUDE_PROJECT_DIR`,
-  renamed) pointing at the project root.
-* Working directory: the run's working directory (upstream's `getCwd()`, which for this
-  loop is the workspace), falling back to the project root when it does not exist on this
-  host — a remote sandbox's root, for instance (upstream falls back to `getOriginalCwd()`).
-* Timeout: the hook's own `timeout` seconds, else ten minutes. A timed-out or aborted hook is
-  killed and reported `aborted`, which the caller turns into `hook_cancelled`.
-* Async: `async`/`asyncRewake` in the config, or a first stdout line that parses as
-  `{"async": true}`, backgrounds the process (see `utils/hooks/async_hook_registry.py`) and returns at once.
-
-A plugin's hook (`PluginHookContext`) runs with `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}`
-and `${user_config.X}` substituted in its command and `CLAUDE_PLUGIN_ROOT`, `CLAUDE_PLUGIN_DATA`
-and `CLAUDE_PLUGIN_OPTION_<KEY>` in its environment (the plugin format's names, kept verbatim).
-
-Not ported: Windows path conversion and the `.sh` auto-prefix (this build is POSIX-only), a
-skill hook's `CLAUDE_PLUGIN_ROOT` (`skillRoot`), `CLAUDE_ENV_FILE` (it feeds the persistent
-shell environment upstream's Bash tool sources, which this Bash tool does not have),
-`CLAUDE_CODE_SHELL_PREFIX`, and the interactive prompt-request protocol (a headless run has no
-one to answer it).
-
-A hook's child process, captured while it runs.
-
-The Python side of upstream's `wrapSpawn` / `ShellCommand` / `TaskOutput` as hooks use them
-(`reference/claude-code/src/utils/hooks.ts` -> `execCommandHook`; `src/utils/ShellCommand.ts`):
-stdout and stderr are drained into buffers for as long as the process lives, so a hook that
-was backgrounded keeps being captured after its caller moved on, and its output can be
-collected when it finishes.
-
-Cancellation is cooperative on this side: the run's `CancelToken` has no listeners, so the
-wait polls it, and an aborted or timed-out hook is killed — upstream's combined abort signal
-does the same to the child.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -148,20 +61,13 @@ from app.utils.shell_command import ABORT_POLL_SECONDS, CapturedProcess, is_abor
 
 logger = logging.getLogger("TDDOrchestrator.Hooks")
 
-#: `executePromptHook`-style runner: `(hook, hook_name, hook_event, json_input, signal,
-#: tool_context, messages, tool_use_id) -> HookResult`.
 PromptHookExecutor = Callable[..., Awaitable[HookResult]]
-#: `(hook, hook_name, hook_event, json_input, signal, tool_context, tool_use_id, messages,
-#: agent_name) -> HookResult`.
 AgentHookExecutor = Callable[..., Awaitable[HookResult]]
-#: `(hook, hook_event, json_input, signal) -> HttpHookResult`.
 HttpHookExecutor = Callable[..., Awaitable[Any]]
 
 
 @dataclass(frozen=True, slots=True)
 class HookOutsideReplResult:
-    """`HookOutsideReplResult`."""
-
     command: str
     succeeded: bool
     output: str
@@ -170,14 +76,11 @@ class HookOutsideReplResult:
     system_message: str | None = None
 
 
-#: `requestPrompt(sourceName, toolInputSummary)`: the REPL's dialog, bound to who asks.
 RequestPrompt = Callable[[str, str | None], Callable[[PromptRequest], Awaitable[PromptResponse]]]
 
 
 @dataclass
 class HookDispatcher:
-    """The run's hook runtime: config snapshot, identity, directories and runners."""
-
     snapshot: HooksConfigSnapshot
     session_id: str
     cwd: str
@@ -187,40 +90,24 @@ class HookDispatcher:
     prompt_executor: PromptHookExecutor | None = None
     agent_executor: AgentHookExecutor | None = None
     http_executor: HttpHookExecutor | None = None
-    #: Session-scoped matchers (an agent's or skill's frontmatter hooks, function hooks), by event.
     session_matchers: dict[str, list[HookMatcher]] = field(default_factory=dict)
-    #: `registerHookCallbacks` (`bootstrap/state.ts`): an SDK host's callback hooks and the plugins'
-    #: hooks (`app/utils/plugins/load_plugin_hooks.py`), by event.
     registered_matchers: dict[str, list[HookMatcher]] = field(default_factory=dict)
-    #: The run's settings: where a plugin hook's saved options are read, and the plugins loaded.
     settings_locations: Any = None
-    #: The plugin-hook generation this dispatcher registered (`loadPluginHooks`' memo, per run).
     plugin_hooks_generation: int | None = None
-    #: `hookEvents.ts`: the run's hook lifecycle events (`hook_started` / `hook_response`).
     events: HookEventEmitter = field(default_factory=HookEventEmitter)
-    #: Hook work started fire-and-forget (upstream's `void executeStopFailureHooks(...)`),
-    #: kept so it is not garbage-collected and can be drained before the run ends.
     background: set[asyncio.Future[Any]] = field(default_factory=set)
 
     def spawn_background(self, work: Awaitable[Any]) -> None:
-        """Start `work` without waiting for it (upstream's `void`)."""
         task = asyncio.ensure_future(work)
         self.background.add(task)
         task.add_done_callback(self.background.discard)
 
     async def drain_background(self) -> None:
-        """
-        Wait for fire-and-forget hook work. Upstream's process outlives the turn, so a detached
-        hook finishes; here the run's event loop closes when the run ends, so the runner drains
-        this first. A failure is logged, never raised.
-        """
         while self.background:
             results = await asyncio.gather(*list(self.background), return_exceptions=True)
             for result in results:
                 if isinstance(result, BaseException):
                     logger.warning("Background hook work failed: %s", result)
-
-    # ── inputs ───────────────────────────────────────────────────────────────
 
     def create_base_hook_input(
         self,
@@ -228,7 +115,6 @@ class HookDispatcher:
         agent_id: str | None = None,
         agent_type: str | None = None,
     ) -> dict[str, Any]:
-        """`createBaseHookInput`: the fields every hook input carries."""
         base: dict[str, Any] = {
             "session_id": self.session_id,
             "transcript_path": self.transcript_path,
@@ -243,17 +129,14 @@ class HookDispatcher:
         return base
 
     def has_hook_for_event(self, event: str) -> bool:
-        """`hasHookForEvent`: over-approximates, never under-approximates."""
         return (self.snapshot.has_hook_for_event(event) or bool(self.session_matchers.get(event))
                 or bool(self.registered_matchers.get(event)))
 
     def register_hook_callbacks(self, hooks: Mapping[str, Sequence[HookMatcher]]) -> None:
-        """`registerHookCallbacks`: add callback (or plugin) matchers to every later lookup."""
         for event, matchers in hooks.items():
             self.registered_matchers.setdefault(event, []).extend(matchers)
 
     def clear_registered_plugin_hooks(self) -> None:
-        """`clearRegisteredPluginHooks`: drop the plugins' matchers, keep the SDK callbacks."""
         kept = {event: [m for m in matchers if m.plugin_root is None]
                 for event, matchers in self.registered_matchers.items()}
         self.registered_matchers = {event: matchers for event, matchers in kept.items() if matchers}
@@ -268,8 +151,6 @@ class HookDispatcher:
     ) -> list[MatchedHook]:
         return get_matching_hooks(self.snapshot, hook_event, hook_input, tools, self.session_matchers,
                                   self.registered_matchers)
-
-    # ── executeHooks ─────────────────────────────────────────────────────────
 
     async def execute_hooks(
         self,
@@ -286,13 +167,6 @@ class HookDispatcher:
         tool_input_summary: str | None = None,
         with_progress: bool = False,
     ) -> AsyncIterator[AggregatedHookResult]:
-        """
-        `executeHooks`: run the matching hooks in parallel and stream their news. `request_prompt`
-        is bound to this hook's name and the tool's summary, so a dialog can say who asks; only
-        command hooks receive it. With `with_progress`, each matched hook's `hook_progress` comes
-        first, before any hook runs (upstream always yields it, for its UI; here only the stop
-        hooks' summary reads it, so the other callers' streams are unchanged).
-        """
         hook_event = str(hook_input["hook_event_name"])
         hook_name = f"{hook_event}:{match_query}" if match_query else hook_event
         if self.snapshot.disable_all:
@@ -330,8 +204,6 @@ class HookDispatcher:
                     yield item
                 if result.permission_behavior is not None:
                     permission_behavior = _precedence(permission_behavior, result.permission_behavior)
-                # Upstream yields the *aggregate* once any hook has decided, with this
-                # hook's reason and rewritten input, after every later result too.
                 if permission_behavior is not None:
                     updated = (
                         result.updated_input
@@ -369,7 +241,6 @@ class HookDispatcher:
         *,
         plugin: PluginHookContext | None = None,
     ) -> HookResult:
-        """One hook of `executeHooks`' parallel batch. Never raises."""
         started = time.monotonic()
         command_text = hook_display_text(hook)
 
@@ -423,7 +294,7 @@ class HookDispatcher:
                 hook, index, hook_event, hook_name, json_input, tool_use_id, signal, timeout_ms, force_sync, started,
                 request_prompt, plugin=plugin,
             )
-        except Exception as exc:  # noqa: BLE001 - upstream turns any failure into a non-blocking error
+        except Exception as exc:
             return non_blocking(f"Failed to run: {exc}")
 
     async def _run_reported(
@@ -433,7 +304,6 @@ class HookDispatcher:
         *,
         plugin: PluginHookContext | None = None,
     ) -> HookResult:
-        """A command or HTTP hook between `emitHookStarted` and `emitHookResponse`."""
         hook_id = str(uuid.uuid4())
         self.events.emit_started(hook_id, hook_name, hook_event)
         if isinstance(hook, HttpHook):
@@ -457,7 +327,6 @@ class HookDispatcher:
     async def _run_callback(
         self, hook: CallbackHook, hook_event: str, json_input: str, tool_use_id: str, signal: Any, timeout_ms: int,
     ) -> HookResult:
-        """`executeHookCallback`: the callback's JSON output, processed as a command hook's."""
         timeout = hook.timeout if hook.timeout else timeout_ms / 1000
         output = await asyncio.wait_for(hook.callback(json.loads(json_input), tool_use_id, signal), timeout)
         if is_async_hook_json_output(output):
@@ -471,7 +340,6 @@ class HookDispatcher:
         self, hook: FunctionHook, hook_event: str, hook_name: str, tool_use_id: str, signal: Any, timeout_ms: int,
         messages: Sequence[Message] | None,
     ) -> HookResult:
-        """`executeFunctionHook`: the callback judges the messages; false blocks with its message."""
         def error(content: str) -> HookResult:
             return HookResult(hook=hook, outcome="non_blocking_error", attachment=HookAttachment(
                 type="hook_error_during_execution", hook_name=hook_name, tool_use_id=tool_use_id,
@@ -487,7 +355,7 @@ class HookDispatcher:
             passed = await asyncio.wait_for(answer, timeout) if inspect.isawaitable(answer) else answer
         except (TimeoutError, asyncio.CancelledError):
             return HookResult(hook=hook, outcome="cancelled")
-        except Exception as exc:  # noqa: BLE001 - upstream logs it and reports a non-blocking error
+        except Exception as exc:
             logger.error("Function hook failed: %s", exc)
             return error(str(exc) or "Function hook execution error")
         if passed:
@@ -640,8 +508,6 @@ class HookDispatcher:
             ),
         )
 
-    # ── executeHooksOutsideREPL ──────────────────────────────────────────────
-
     async def execute_hooks_outside_repl(
         self,
         hook_input: Mapping[str, Any],
@@ -650,11 +516,6 @@ class HookDispatcher:
         signal: Any = None,
         timeout_ms: int = TOOL_HOOK_EXECUTION_TIMEOUT_MS,
     ) -> list[HookOutsideReplResult]:
-        """
-        `executeHooksOutsideREPL`: for events whose hooks report rather than steer (PreCompact,
-        PostCompact, SessionEnd, StopFailure). Prompt and agent hooks are not supported here,
-        exactly as upstream.
-        """
         hook_event = str(hook_input["hook_event_name"])
         hook_name = f"{hook_event}:{match_query}" if match_query else hook_event
         if self.snapshot.disable_all:
@@ -693,11 +554,10 @@ class HookDispatcher:
     async def _outside_callback(
         self, hook: CallbackHook, hook_event: str, json_input: str, signal: Any, timeout_ms: int
     ) -> HookOutsideReplResult:
-        """`executeHooksOutsideREPL`'s callback branch."""
         timeout = hook.timeout if hook.timeout else timeout_ms / 1000
         try:
             output = await asyncio.wait_for(hook.callback(json.loads(json_input), str(uuid.uuid4()), signal), timeout)
-        except Exception as exc:  # noqa: BLE001 - upstream reports the failure as the hook's output
+        except Exception as exc:
             return HookOutsideReplResult(command="callback", succeeded=False, output=str(exc), blocked=False)
         if is_async_hook_json_output(output):
             return HookOutsideReplResult(command="callback", succeeded=True, output="", blocked=False)
@@ -731,7 +591,7 @@ class HookDispatcher:
                 is_worktree = specific.get("hookEventName") == "WorktreeCreate"
                 output = str(specific.get("worktreePath", "")) if is_worktree else ""
             return HookOutsideReplResult(command=hook.url, succeeded=True, output=output, blocked=blocked)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             return HookOutsideReplResult(command=hook.url, succeeded=False, output=str(exc), blocked=False)
 
     async def _outside_command(
@@ -770,13 +630,12 @@ class HookDispatcher:
                 command=hook.command, succeeded=result.status == 0, output=output, blocked=blocked,
                 watch_paths=watch_paths, system_message=system_message,
             )
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             log_for_debugging(f"{hook_name} [{hook.command}] failed to run: {exc}", level="error")
             return HookOutsideReplResult(command=hook.command, succeeded=False, output=str(exc), blocked=False)
 
 
 def _with_timing(result: HookResult, command: str, duration_ms: int) -> HookResult:
-    """Upstream injects `command` and `durationMs` into a prompt/agent hook's attachment."""
     attachment = result.attachment
     if attachment is not None and attachment.type in ("hook_success", "hook_non_blocking_error"):
         return replace(result, attachment=replace(attachment, command=command, duration_ms=duration_ms))
@@ -784,7 +643,6 @@ def _with_timing(result: HookResult, command: str, duration_ms: int) -> HookResu
 
 
 def _precedence(current: str | None, new: str) -> str | None:
-    """`executeHooks`' permission precedence: deny > ask > allow; passthrough sets nothing."""
     if new == "deny":
         return "deny"
     if new == "ask":
@@ -795,7 +653,6 @@ def _precedence(current: str | None, new: str) -> str | None:
 
 
 def _log_hook_result(hook_event: str, result: HookResult) -> None:
-    """`executeHooks`' `logForDebugging` lines for one finished hook."""
     name = f"Hook {hook_event} ({hook_display_text(result.hook)})"
     if result.prevent_continuation:
         log_for_debugging(f"{name} requested preventContinuation")
@@ -816,7 +673,6 @@ def _log_hook_result(hook_event: str, result: HookResult) -> None:
 
 
 def _aggregate(result: HookResult) -> list[AggregatedHookResult]:
-    """The items `executeHooks` yields for one finished hook before the permission item."""
     items: list[AggregatedHookResult] = []
     if result.prevent_continuation:
         items.append(AggregatedHookResult(prevent_continuation=True, stop_reason=result.stop_reason))
@@ -849,9 +705,7 @@ def _aggregate(result: HookResult) -> list[AggregatedHookResult]:
 
 
 def _aggregate_tail(result: HookResult) -> list[AggregatedHookResult]:
-    """The items `executeHooks` yields for one finished hook after the permission item."""
     items: list[AggregatedHookResult] = []
-    # A rewrite with no permission opinion: the passthrough `updatedInput`.
     if result.updated_input and result.permission_behavior is None:
         items.append(AggregatedHookResult(updated_input=result.updated_input))
     if result.permission_request_result:
@@ -859,9 +713,6 @@ def _aggregate_tail(result: HookResult) -> list[AggregatedHookResult]:
     if result.retry:
         items.append(AggregatedHookResult(retry=result.retry))
     return items
-
-
-# ── per-event entry points ──────────────────────────────────────────────────────
 
 
 def dispatcher_of(context: Any) -> HookDispatcher | None:
@@ -875,7 +726,7 @@ def _agent_fields(context: Any) -> tuple[str | None, str | None]:
 
 async def _empty() -> AsyncIterator[AggregatedHookResult]:
     return
-    yield  # pragma: no cover - makes this an async generator
+    yield
 
 
 def execute_pre_tool_hooks(
@@ -887,7 +738,6 @@ def execute_pre_tool_hooks(
     signal: Any = None,
     tool_input_summary: str | None = None,
 ) -> AsyncIterator[AggregatedHookResult]:
-    """`executePreToolHooks`: the context's `request_prompt` goes along with the tool's summary."""
     dispatcher = dispatcher_of(context)
     if dispatcher is None or not dispatcher.has_hook_for_event(HookEvent.PRE_TOOL_USE):
         return _empty()
@@ -914,7 +764,6 @@ def execute_post_tool_hooks(
     permission_mode: str | None,
     signal: Any = None,
 ) -> AsyncIterator[AggregatedHookResult]:
-    """`executePostToolHooks`."""
     dispatcher = dispatcher_of(context)
     if dispatcher is None or not dispatcher.has_hook_for_event(HookEvent.POST_TOOL_USE):
         return _empty()
@@ -942,7 +791,6 @@ def execute_post_tool_use_failure_hooks(
     permission_mode: str | None,
     signal: Any = None,
 ) -> AsyncIterator[AggregatedHookResult]:
-    """`executePostToolUseFailureHooks`."""
     dispatcher = dispatcher_of(context)
     if dispatcher is None or not dispatcher.has_hook_for_event(HookEvent.POST_TOOL_USE_FAILURE):
         return _empty()
@@ -971,7 +819,6 @@ def execute_permission_request_hooks(
     permission_suggestions: Sequence[Any] | None = None,
     signal: Any = None,
 ) -> AsyncIterator[AggregatedHookResult]:
-    """`executePermissionRequestHooks`."""
     dispatcher = dispatcher_of(context)
     if dispatcher is None:
         return _empty()
@@ -998,7 +845,6 @@ def execute_permission_denied_hooks(
     permission_mode: str | None,
     signal: Any = None,
 ) -> AsyncIterator[AggregatedHookResult]:
-    """`executePermissionDeniedHooks`: after the auto-mode classifier refused a call."""
     dispatcher = dispatcher_of(context)
     if dispatcher is None or not dispatcher.has_hook_for_event(HookEvent.PERMISSION_DENIED):
         return _empty()
@@ -1017,7 +863,6 @@ def execute_permission_denied_hooks(
 
 
 def last_assistant_text(messages: Sequence[Message] | None) -> str | None:
-    """The last assistant message's text, trimmed, or `None` (`getLastAssistantMessage`)."""
     for message in reversed(list(messages or ())):
         if getattr(message, "type", None) != "ai":
             continue
@@ -1042,7 +887,6 @@ def execute_stop_hooks(
     messages: Sequence[Message],
     timeout_ms: int = TOOL_HOOK_EXECUTION_TIMEOUT_MS,
 ) -> AsyncIterator[AggregatedHookResult]:
-    """`executeStopHooks`: `SubagentStop` inside a worker (an `agent_id`), else `Stop`."""
     dispatcher = dispatcher_of(context)
     agent_id, agent_type = _agent_fields(context)
     hook_event = HookEvent.SUBAGENT_STOP if agent_id else HookEvent.STOP
@@ -1069,7 +913,6 @@ def execute_stop_hooks(
 def execute_user_prompt_submit_hooks(
     context: Any, prompt: str, permission_mode: str
 ) -> AsyncIterator[AggregatedHookResult]:
-    """`executeUserPromptSubmitHooks`."""
     dispatcher = dispatcher_of(context)
     if dispatcher is None or not dispatcher.has_hook_for_event(HookEvent.USER_PROMPT_SUBMIT):
         return _empty()
@@ -1092,7 +935,6 @@ def execute_session_start_hooks(
     signal: Any = None,
     force_sync: bool = False,
 ) -> AsyncIterator[AggregatedHookResult]:
-    """`executeSessionStartHooks`."""
     if dispatcher is None:
         return _empty()
     hook_input: dict[str, Any] = {
@@ -1112,7 +954,6 @@ def execute_session_start_hooks(
 def execute_subagent_start_hooks(
     context: Any, agent_id: str, agent_type: str, signal: Any = None
 ) -> AsyncIterator[AggregatedHookResult]:
-    """`executeSubagentStartHooks`."""
     dispatcher = dispatcher_of(context)
     if dispatcher is None:
         return _empty()
@@ -1138,8 +979,6 @@ def _display(event: str, results: Sequence[HookOutsideReplResult]) -> str | None
 
 @dataclass(frozen=True, slots=True)
 class PreCompactHookResult:
-    """`executePreCompactHooks`' result."""
-
     new_custom_instructions: str | None = None
     user_display_message: str | None = None
 
@@ -1151,7 +990,6 @@ async def execute_pre_compact_hooks(
     signal: Any = None,
     timeout_ms: int = TOOL_HOOK_EXECUTION_TIMEOUT_MS,
 ) -> PreCompactHookResult:
-    """`executePreCompactHooks`: successful outputs become extra compaction instructions."""
     if dispatcher is None:
         return PreCompactHookResult()
     hook_input = {
@@ -1179,7 +1017,6 @@ async def execute_post_compact_hooks(
     signal: Any = None,
     timeout_ms: int = TOOL_HOOK_EXECUTION_TIMEOUT_MS,
 ) -> str | None:
-    """`executePostCompactHooks`: the display message, or `None`."""
     if dispatcher is None:
         return None
     hook_input = {
@@ -1200,7 +1037,6 @@ async def execute_session_end_hooks(
     signal: Any = None,
     timeout_ms: int = SESSION_END_HOOK_TIMEOUT_MS_DEFAULT,
 ) -> list[HookOutsideReplResult]:
-    """`executeSessionEndHooks`: failures are reported (upstream writes them to stderr)."""
     if dispatcher is None:
         return []
     hook_input = {
@@ -1218,11 +1054,9 @@ async def execute_session_end_hooks(
 
 
 def has_blocking_result(results: Sequence[HookOutsideReplResult]) -> bool:
-    """`hasBlockingResult`."""
     return any(result.blocked for result in results)
 
 
-#: `ConfigChangeSource`.
 CONFIG_CHANGE_SOURCES: tuple[str, ...] = (
     "user_settings", "project_settings", "local_settings", "policy_settings", "skills",
 )
@@ -1234,11 +1068,6 @@ async def execute_config_change_hooks(
     file_path: str | None = None,
     timeout_ms: int = TOOL_HOOK_EXECUTION_TIMEOUT_MS,
 ) -> list[HookOutsideReplResult]:
-    """
-    `executeConfigChangeHooks`: a configuration file changed during the session. A blocking result
-    (exit 2, `decision: block`) keeps the change from being applied, except for policy settings,
-    whose hooks fire for the record but never block.
-    """
     if dispatcher is None:
         return []
     hook_input: dict[str, Any] = {
@@ -1261,7 +1090,6 @@ async def execute_stop_failure_hooks(
     messages: Sequence[Message],
     timeout_ms: int = TOOL_HOOK_EXECUTION_TIMEOUT_MS,
 ) -> None:
-    """`executeStopFailureHooks`: fire-and-report when a turn ends on an API error."""
     dispatcher = dispatcher_of(context)
     if dispatcher is None or not dispatcher.has_hook_for_event(HookEvent.STOP_FAILURE):
         return
@@ -1287,7 +1115,6 @@ async def execute_notification_hooks(
     title: str | None = None,
     timeout_ms: int = TOOL_HOOK_EXECUTION_TIMEOUT_MS,
 ) -> None:
-    """`executeNotificationHooks`: report a notification to the hooks matching its type."""
     if dispatcher is None:
         return
     hook_input: dict[str, Any] = {
@@ -1303,24 +1130,18 @@ async def execute_notification_hooks(
 
 @dataclass(frozen=True, slots=True)
 class ElicitationResponse:
-    """`ElicitationResponse`: the `action` (accept, decline, cancel) and `content` a hook gives."""
-
     action: str
     content: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class ElicitationHookResult:
-    """`ElicitationHookResult`."""
-
     elicitation_response: ElicitationResponse | None = None
     blocking_error: HookBlockingError | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class ElicitationResultHookResult:
-    """`ElicitationResultHookResult`."""
-
     elicitation_result_response: ElicitationResponse | None = None
     blocking_error: HookBlockingError | None = None
 
@@ -1328,11 +1149,6 @@ class ElicitationResultHookResult:
 def parse_elicitation_hook_output(
     result: HookOutsideReplResult, expected_event_name: str
 ) -> tuple[ElicitationResponse | None, HookBlockingError | None]:
-    """
-    `parseElicitationHookOutput`: exit code 2 blocks; otherwise a JSON document whose
-    `hookSpecificOutput` names `expected_event_name` may answer with an `action` (a `decline`
-    also blocks), and a top-level `decision: "block"` blocks. Anything else says nothing.
-    """
     if result.blocked and not result.succeeded:
         return None, HookBlockingError(blocking_error=result.output or "Elicitation blocked by hook",
                                        command=result.command)
@@ -1365,7 +1181,6 @@ def parse_elicitation_hook_output(
 def _fold_elicitation_results(
     results: Sequence[HookOutsideReplResult], expected_event_name: str
 ) -> tuple[ElicitationResponse | None, HookBlockingError | None]:
-    """The last response and the last blocking error over every hook's result, as upstream's loop."""
     response: ElicitationResponse | None = None
     blocking_error: HookBlockingError | None = None
     for result in results:
@@ -1378,7 +1193,6 @@ def _fold_elicitation_results(
 
 
 def _drop_none(fields: Mapping[str, Any]) -> dict[str, Any]:
-    """`JSON.stringify` leaves `undefined` fields out of the hook input."""
     return {key: value for key, value in fields.items() if value is not None}
 
 
@@ -1395,7 +1209,6 @@ async def execute_elicitation_hooks(
     url: str | None = None,
     elicitation_id: str | None = None,
 ) -> ElicitationHookResult:
-    """`executeElicitationHooks`: hooks may answer an MCP server's elicitation, or block it."""
     if dispatcher is None:
         return ElicitationHookResult()
     hook_input = {
@@ -1425,7 +1238,6 @@ async def execute_elicitation_result_hooks(
     mode: str | None = None,
     elicitation_id: str | None = None,
 ) -> ElicitationResultHookResult:
-    """`executeElicitationResultHooks`: hooks see the user's answer and may override or block it."""
     if dispatcher is None:
         return ElicitationResultHookResult()
     hook_input = {
@@ -1449,12 +1261,10 @@ IfConditionMatcher = Callable[[str], bool]
 
 
 def get_legacy_tool_names(name: str) -> list[str]:
-    """`getLegacyToolNames`: the old names that now mean `name`."""
     return [legacy for legacy, current in LEGACY_TOOL_NAME_ALIASES.items() if current == name]
 
 
 def matches_pattern(match_query: str, matcher: str | None) -> bool:
-    """`matchesPattern`."""
     if not matcher or matcher == "*":
         return True
     if _SIMPLE_MATCHER.match(matcher):
@@ -1474,8 +1284,6 @@ def matches_pattern(match_query: str, matcher: str | None) -> bool:
 def prepare_if_condition_matcher(
     hook_input: Mapping[str, Any], tools: Sequence[Any] | None
 ) -> IfConditionMatcher | None:
-    """`prepareIfConditionMatcher`: `None` for an event with no tool call to match."""
-    # Imported here: `app.tools.tools` imports the tool pipeline, which imports the hooks.
     from app.utils.tool_errors import validate_against_schema
 
     if str(hook_input.get("hook_event_name")) not in TOOL_EVENTS:
@@ -1514,8 +1322,6 @@ def _find_tool(tools: Sequence[Any] | None, name: str) -> Any:
 
 @dataclass(frozen=True, slots=True)
 class PluginHookContext:
-    """`execCommandHook`'s `pluginRoot` / `pluginId`, and the run's settings for the plugin's options."""
-
     root: str
     plugin_id: str | None = None
     locations: Any = None
@@ -1523,8 +1329,6 @@ class PluginHookContext:
 
 @dataclass(frozen=True, slots=True)
 class MatchedHook:
-    """`MatchedHook`: a hook, its plugin context (a plugin's hook), and where it came from."""
-
     hook: HookCommand
     hook_source: str = "settings"
     plugin_root: str | None = None
@@ -1537,15 +1341,8 @@ def get_hooks_config(
     session_matchers: Mapping[str, Sequence[HookMatcher]] | None = None,
     registered_matchers: Mapping[str, Sequence[HookMatcher]] | None = None,
 ) -> list[HookMatcher]:
-    """
-    `getHooksConfig`: the snapshot's matchers, then the registered ones (an SDK host's callbacks
-    and the plugins' hooks, `registerHookCallbacks`; a managed-only policy drops the plugins'),
-    then session-scoped ones (an agent's or a skill's frontmatter hooks, function hooks), which a
-    managed-only policy excludes.
-    """
     matchers = list(snapshot.matchers_for(hook_event))
     if registered_matchers:
-        # A managed-only policy skips the plugins' hooks (they carry `plugin_root`), not the SDK's.
         matchers.extend(m for m in registered_matchers.get(hook_event, ())
                         if not (snapshot.managed_only and m.plugin_root is not None))
     if not snapshot.managed_only and session_matchers:
@@ -1565,33 +1362,25 @@ def _dedup_key(hook: HookCommand) -> tuple[str, ...]:
 
 
 def _dedup(hooks: list[MatchedHook]) -> list[MatchedHook]:
-    """
-    Group by type in upstream's order; within a type the last duplicate wins its slot. The key is
-    namespaced by the plugin root (`hookDedupKey`), so two plugins' same template never collapse.
-    """
     ordered: list[MatchedHook] = []
     for kind in ("command", "prompt", "agent", "http"):
         by_key: dict[tuple[str, ...], MatchedHook] = {}
         for matched in hooks:
             if matched.hook.type == kind:
-                # A dict, like a JS Map, keeps the first position and takes the last value.
                 by_key[(matched.plugin_root or "", *_dedup_key(matched.hook))] = matched
         ordered.extend(by_key.values())
-    # Callback and function hooks are unique by nature: never deduplicated, in their order.
     ordered.extend(m for m in hooks if m.hook.type == "callback")
     ordered.extend(m for m in hooks if m.hook.type == "function")
     return ordered
 
 
 def _hook_source(matcher: HookMatcher) -> str:
-    """`getMatchingHooks`' `hookSource`: `plugin:<name>` for a plugin's hook, else `settings`."""
     if matcher.plugin_root is None:
         return "settings"
     return f"plugin:{matcher.plugin_name}" if matcher.plugin_name is not None else "plugin"
 
 
 def _plugin_context(matched: MatchedHook) -> PluginHookContext | None:
-    """A matched plugin hook's directory and id, for the command it runs."""
     if matched.plugin_root is None:
         return None
     return PluginHookContext(root=matched.plugin_root, plugin_id=matched.plugin_id)
@@ -1605,7 +1394,6 @@ def get_matching_hooks(
     session_matchers: Mapping[str, Sequence[HookMatcher]] | None = None,
     registered_matchers: Mapping[str, Sequence[HookMatcher]] | None = None,
 ) -> list[MatchedHook]:
-    """`getMatchingHooks`. Never raises: a failure here means no hooks, as upstream."""
     try:
         hook_matchers = get_hooks_config(snapshot, hook_event, session_matchers, registered_matchers)
         match_query = match_query_for(hook_input)
@@ -1653,7 +1441,6 @@ def get_matching_hooks(
 
 
 def hook_display_text(hook: HookCommand) -> str:
-    """`getHookDisplayText`: the status message when set, else the command/prompt/url."""
     if isinstance(hook, (CallbackHook, FunctionHook)):
         return hook.type
     if hook.status_message:
@@ -1670,8 +1457,6 @@ PROJECT_DIR_ENV = "TDDAGENTS_PROJECT_DIR"
 
 @dataclass(frozen=True, slots=True)
 class CommandHookResult:
-    """`execCommandHook`'s result."""
-
     stdout: str
     stderr: str
     output: str
@@ -1685,19 +1470,12 @@ def _first_line(text: str) -> str:
 
 
 def hook_env(project_dir: str) -> dict[str, str]:
-    """The child's environment: the parent's plus the project directory."""
     env = dict(os.environ)
     env[PROJECT_DIR_ENV] = project_dir
     return env
 
 
 async def plugin_hook_command(hook: CommandHook, plugin: PluginHookContext) -> tuple[CommandHook, dict[str, str]]:
-    """
-    `execCommandHook`'s plugin half: `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}` and then
-    `${user_config.X}` substituted in the command (plugin variables first, so a user value is
-    opaque), and the child's `CLAUDE_PLUGIN_ROOT`, `CLAUDE_PLUGIN_DATA` and `CLAUDE_PLUGIN_OPTION_<KEY>`.
-    A plugin directory that no longer exists raises (a missing script's exit 2 would read as a block).
-    """
     from app.utils.plugins.plugin_directories import get_plugin_data_dir
     from app.utils.plugins.plugin_options_storage import (
         load_plugin_options,
@@ -1705,7 +1483,6 @@ async def plugin_hook_command(hook: CommandHook, plugin: PluginHookContext) -> t
     )
 
     if not os.path.exists(plugin.root):
-        # Upstream: "run /plugin to reinstall" (no /plugin here; user decision 2026-11-02).
         suffix = f" ({plugin.plugin_id} — run /reload-plugins to reinstall)" if plugin.plugin_id else ""
         raise RuntimeError(f"Plugin directory does not exist: {plugin.root}{suffix}")
     command = hook.command.replace("${CLAUDE_PLUGIN_ROOT}", plugin.root)
@@ -1725,7 +1502,6 @@ async def plugin_hook_command(hook: CommandHook, plugin: PluginHookContext) -> t
 
 
 def _option_text(value: Any) -> str:
-    """`String(value)`: JS's rendering of a stored option."""
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, list):
@@ -1736,7 +1512,6 @@ def _option_text(value: Any) -> str:
 
 
 def safe_cwd(cwd: str, project_dir: str) -> str:
-    """The working directory, or the project root when the working directory is missing."""
     if Path(cwd).is_dir():
         return cwd
     log_for_debugging(f"Hooks: cwd {cwd} not found, falling back to original cwd", level="warn")
@@ -1783,27 +1558,16 @@ async def exec_command_hook(
     request_prompt: Callable[[PromptRequest], Awaitable[PromptResponse]] | None = None,
     plugin: PluginHookContext | None = None,
 ) -> CommandHookResult:
-    """
-    `execCommandHook`. Failures to start or to talk to the child become a status-1 result
-    with the error in stderr; they never raise, so one broken hook cannot fail its siblings.
-
-    With `request_prompt` (the hook prompt protocol, `HOOK_PROMPTS`): stdin stays open, every
-    complete stdout line that is a `PromptRequest` is answered in order through `request_prompt`
-    and the answer written back to stdin as one JSON line, and those lines are left out of the
-    hook's stdout. A failed answer closes stdin.
-    """
     hook_id = hook_id or str(uuid.uuid4())
     if timeout_ms is None:
         timeout_ms = int(hook.timeout * 1000) if hook.timeout else TOOL_HOOK_EXECUTION_TIMEOUT_MS
     env = hook_env(project_dir)
     if plugin is not None:
-        # Raises when the plugin directory is gone or a `${user_config.X}` is missing: the caller
-        # turns it into a non-blocking error, as upstream's throw.
         hook, plugin_env = await plugin_hook_command(hook, plugin)
         env.update(plugin_env)
     try:
         process = await _spawn(hook, safe_cwd(cwd, project_dir), env)
-    except Exception as exc:  # noqa: BLE001 - upstream reports any spawn error as status 1
+    except Exception as exc:
         message = f"Error occurred while executing hook command: {exc}"
         return CommandHookResult(stdout="", stderr=message, output=message, status=1)
     capture = CapturedProcess(process)
@@ -1835,7 +1599,6 @@ async def exec_command_hook(
         await capture.write_stdin(json_input + "\n", keep_open=request_prompt is not None)
     except (BrokenPipeError, ConnectionResetError):
         if request_prompt is not None:
-            # With prompts, a stdin error is only logged: the hook may simply not read it.
             log_for_debugging("Hooks: stdin error during prompt flow (likely process exited)")
         message = "Hook command closed stdin before hook input was fully written (EPIPE)"
         capture.kill()
@@ -1896,7 +1659,6 @@ def _on_prompt_line(
     line: str, *, capture: CapturedProcess, request_prompt: Callable[[PromptRequest], Awaitable[PromptResponse]],
     seen: set[str], chain: list[asyncio.Future[None]],
 ) -> None:
-    """One stdout line: a `PromptRequest` is queued behind the earlier ones and answered on stdin."""
     trimmed = line.strip()
     if not trimmed:
         return
@@ -1918,7 +1680,7 @@ def _on_prompt_line(
             if stdin is not None:
                 stdin.write((json.dumps(response.as_dict(), separators=(",", ":")) + "\n").encode("utf-8"))
                 await stdin.drain()
-        except Exception as err:  # noqa: BLE001 - upstream: log, then destroy stdin
+        except Exception as err:
             log_for_debugging(f"Hooks: Prompt request handling failed: {err}")
             capture.close_stdin()
 
@@ -1926,7 +1688,6 @@ def _on_prompt_line(
 
 
 async def _either(capture: CapturedProcess) -> None:
-    """Wake on new stdout or on exit, whichever comes first."""
     changed: asyncio.Future[Any] = asyncio.ensure_future(capture.stdout_changed.wait())
     done: asyncio.Future[Any] = capture.done
     try:

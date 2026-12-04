@@ -1,14 +1,3 @@
-"""
-The display width of a string in terminal columns.
-
-Ported from `reference/claude-code/src/ink/stringWidth.ts` -> `stringWidthJavaScript` (the
-implementation used when `Bun.stringWidth` is absent), `needsSegmentation`, `getEmojiWidth`,
-`isZeroWidth`. `eastAsianWidth(cp, {ambiguousAsWide: false})` is `unicodedata.east_asian_width`:
-Wide and Fullwidth are 2 columns, everything else (Ambiguous included) 1. `emoji-regex` is the
-RGI-shaped `EMOJI_PATTERN` below (`regex` package properties), and `strip-ansi` is its ANSI
-escape pattern.
-"""
-
 from __future__ import annotations
 
 import unicodedata
@@ -17,32 +6,25 @@ import regex
 
 from app.utils.intl import graphemes
 
-#: `strip-ansi`'s pattern (`ansi-regex`), CSI/OSC and the other escape sequences.
 ANSI_PATTERN = regex.compile(
     r"[\u001B\u009B][[\]()#;?]*(?:(?:(?:(?:;[-a-zA-Z\d/#&.:=?%@~_]+)*|[a-zA-Z\d]+(?:;[-a-zA-Z\d/#&.:=?%@~_]*)*)?"
     r"(?:\u0007|\u001B\\|\u009C))|(?:(?:\d{1,4}(?:;\d{0,4})*)?[\dA-PR-TZcf-nq-uy=><~]))"
 )
 
-#: `emojiRegex()` (RGI emoji), for one grapheme: an emoji-presentation character, a pictograph
-#: made emoji by U+FE0F, a regional indicator, or a keycap. A bare text-presentation symbol such
-#: as U+26A0 is not one, so it stays 1 column.
 EMOJI_PATTERN = regex.compile(
     r"\p{Emoji_Presentation}|\p{Extended_Pictographic}️|[\U0001F1E6-\U0001F1FF]|[0-9#*]️?⃣"
 )
 
 
 def strip_ansi(text: str) -> str:
-    """`stripAnsi`."""
     return ANSI_PATTERN.sub("", text)
 
 
 def east_asian_width(code_point: int) -> int:
-    """`eastAsianWidth(codePoint, { ambiguousAsWide: false })`."""
     return 2 if unicodedata.east_asian_width(chr(code_point)) in ("W", "F") else 1
 
 
 def needs_segmentation(text: str) -> bool:
-    """`needsSegmentation`: emoji, symbols, flags, variation selectors or a ZWJ."""
     for char in text:
         cp = ord(char)
         if 0x1F300 <= cp <= 0x1FAFF or 0x2600 <= cp <= 0x27BF or 0x1F1E6 <= cp <= 0x1F1FF:
@@ -53,7 +35,6 @@ def needs_segmentation(text: str) -> bool:
 
 
 def get_emoji_width(grapheme: str) -> int:
-    """`getEmojiWidth`: a lone regional indicator and a keycap are 1 column, every other emoji 2."""
     first = ord(grapheme[0])
     if 0x1F1E6 <= first <= 0x1F1FF:
         return 1 if len(grapheme) == 1 else 2
@@ -63,7 +44,6 @@ def get_emoji_width(grapheme: str) -> int:
 
 
 def is_zero_width(cp: int) -> bool:
-    """`isZeroWidth`."""
     if 0x20 <= cp < 0x7F:
         return False
     if 0xA0 <= cp < 0x0300:
@@ -90,7 +70,6 @@ def is_zero_width(cp: int) -> bool:
 
 
 def string_width(text: str) -> int:
-    """`stringWidth`: the columns `text` takes in a terminal."""
     if not text:
         return 0
     if all(ord(c) < 127 and c != "\x1b" for c in text):

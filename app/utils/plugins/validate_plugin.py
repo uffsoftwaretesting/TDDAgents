@@ -1,26 +1,3 @@
-"""
-Validate plugin and marketplace manifests and plugin contents (the `plugin validate` linter).
-
-Ported from `reference/claude-code/src/utils/plugins/validatePlugin.ts` -> `MARKETPLACE_ONLY_MANIFEST_FIELDS`,
-`ValidationResult`, `ValidationError`, `ValidationWarning`, `detectManifestType`, `formatZodErrors`,
-`checkPathTraversal`, `marketplaceSourceHint`, `validatePluginManifest`, `validateMarketplaceManifest`,
-`validateComponentFile`, `validateHooksJson`, `collectMarkdown`, `validatePluginContents`,
-`validateManifest`.
-
-The runtime schemas strip unknown keys; this developer tool reports them, as upstream's
-`.strict()` rebuilds do: the manifest's top level, and the marketplace's top level and each
-plugin entry (`unrecognized_key_issues`). The
-product name in the marketplace-only-field warning is "TDDAgents". Frontmatter uses the
-repository's `FRONTMATTER_REGEX` and PyYAML (`yaml.safe_load`) for upstream's `parseYaml`, as the
-rest of the repository's frontmatter does. PyYAML reads YAML 1.1 where upstream's parser reads
-1.2's core schema, so an unquoted `yes`/`no`/`on`/`off` is a boolean and an unquoted date a date:
-the type checks then report `name: yes` or `description: 2024-01-01` where upstream accepts them
-as strings (recorded divergence).
-
-Unknown keys are reported together with the other issues, as a Zod `.strict()` object does, after
-them (a nested entry's before the top level's).
-"""
-
 from __future__ import annotations
 
 import errno
@@ -48,7 +25,6 @@ from app.utils.plugins.schemas import (
     unrecognized_key_issues,
 )
 
-#: `MARKETPLACE_ONLY_MANIFEST_FIELDS`: marketplace-entry fields authors copy into plugin.json.
 MARKETPLACE_ONLY_MANIFEST_FIELDS: frozenset[str] = frozenset({"category", "source", "tags", "strict", "id"})
 
 FileType = Literal["plugin", "marketplace", "skill", "agent", "command", "hooks"]
@@ -59,8 +35,6 @@ _LEADING_PARENT_SEGMENTS = re.compile(r"^(\.\./)+")
 
 @dataclass(frozen=True)
 class ValidationError:
-    """`ValidationError`."""
-
     path: str
     message: str
     code: str | None = None
@@ -68,16 +42,12 @@ class ValidationError:
 
 @dataclass(frozen=True)
 class ValidationWarning:
-    """`ValidationWarning`."""
-
     path: str
     message: str
 
 
 @dataclass
 class ValidationResult:
-    """`ValidationResult`."""
-
     success: bool
     file_path: str
     file_type: FileType
@@ -86,7 +56,6 @@ class ValidationResult:
 
 
 def detect_manifest_type(file_path: str) -> Literal["plugin", "marketplace", "unknown"]:
-    """`detectManifestType`: by file name, then by a plugin package folder (`PLUGIN_PACKAGE_DIR`) parent."""
     file_name = os.path.basename(file_path)
     dir_name = os.path.basename(os.path.dirname(file_path))
     if file_name == "plugin.json":
@@ -99,12 +68,10 @@ def detect_manifest_type(file_path: str) -> Literal["plugin", "marketplace", "un
 
 
 def format_zod_errors(issues: tuple[SchemaIssue, ...] | list[SchemaIssue]) -> list[ValidationError]:
-    """`formatZodErrors`: path joined with dots (`root` when empty), message, code."""
     return [ValidationError(path=i.path_string() or "root", message=i.message, code=i.code) for i in issues]
 
 
 def check_path_traversal(p: str, field_name: str, errors: list[ValidationError], hint: str | None = None) -> None:
-    """`checkPathTraversal`: report a `..` in a path."""
     if ".." in p:
         message = (
             f'Path contains "..": {p}. {hint}' if hint
@@ -114,7 +81,6 @@ def check_path_traversal(p: str, field_name: str, errors: list[ValidationError],
 
 
 def marketplace_source_hint(p: str) -> str:
-    """`marketplaceSourceHint`: the corrected `./...` path for a marketplace plugin source."""
     stripped = _LEADING_PARENT_SEGMENTS.sub("", p)
     corrected = f"./{stripped}" if stripped != p else "./plugins/my-plugin"
     return (
@@ -154,7 +120,6 @@ def _as_list(value: Any) -> list[Any]:
 
 
 async def validate_plugin_manifest(file_path: str) -> ValidationResult:
-    """`validatePluginManifest`: plugin.json against the strict manifest schema, plus warnings."""
     errors: list[ValidationError] = []
     warnings: list[ValidationWarning] = []
     absolute_path = os.path.abspath(file_path)
@@ -195,7 +160,6 @@ async def validate_plugin_manifest(file_path: str) -> ValidationResult:
 
     result = safe_parse(PluginManifestSchema, to_validate)
     issues = list(result.issues)
-    # `.strict()`: unknown keys are reported with the other issues, after the shape's own.
     issues.extend(unrecognized_key_issues(to_validate, typed_dict_keys(PluginManifest)))
     errors.extend(format_zod_errors(issues))
 
@@ -233,7 +197,6 @@ async def validate_plugin_manifest(file_path: str) -> ValidationResult:
 
 
 async def validate_marketplace_manifest(file_path: str) -> ValidationResult:
-    """`validateMarketplaceManifest`: marketplace.json, strict at the top and in each entry."""
     errors: list[ValidationError] = []
     warnings: list[ValidationWarning] = []
     absolute_path = os.path.abspath(file_path)
@@ -263,7 +226,6 @@ async def validate_marketplace_manifest(file_path: str) -> ValidationResult:
 
     result = safe_parse(PluginMarketplaceSchema, parsed)
     issues = list(result.issues)
-    # `.strict()`: each entry's unknown keys (nested, so first), then the top level's.
     entries = parsed.get("plugins") if isinstance(parsed, dict) else None
     if isinstance(entries, list):
         entry_keys = typed_dict_keys(PluginMarketplaceEntry)
@@ -335,7 +297,6 @@ def _js_typeof(value: Any) -> str:
 def validate_component_file(
     file_path: str, content: str, file_type: Literal["skill", "agent", "command"]
 ) -> ValidationResult:
-    """`validateComponentFile`: the frontmatter the runtime loader would silently drop."""
     errors: list[ValidationError] = []
     warnings: list[ValidationWarning] = []
     match = FRONTMATTER_REGEX.match(content)
@@ -418,7 +379,6 @@ def validate_component_file(
 
 
 async def validate_hooks_json(file_path: str) -> ValidationResult:
-    """`validateHooksJson`: hooks/hooks.json against `PluginHooksSchema` (absent is fine)."""
     try:
         content = _read_text(file_path)
     except FileNotFoundError:
@@ -451,7 +411,6 @@ async def validate_hooks_json(file_path: str) -> ValidationResult:
 
 
 async def collect_markdown(directory: str, is_skills_dir: bool) -> list[str]:
-    """`collectMarkdown`: skills -> `<dir>/<name>/SKILL.md` (speculative); otherwise every `.md`, recursively."""
     try:
         with os.scandir(directory) as iterator:
             entries = list(iterator)
@@ -470,7 +429,6 @@ async def collect_markdown(directory: str, is_skills_dir: bool) -> list[str]:
 
 
 async def validate_plugin_contents(plugin_dir: str) -> list[ValidationResult]:
-    """`validatePluginContents`: one result per skill/agent/command/hooks file with errors or warnings."""
     results: list[ValidationResult] = []
     dirs: list[tuple[Literal["skill", "agent", "command"], str]] = [
         ("skill", os.path.join(plugin_dir, "skills")),
@@ -501,12 +459,10 @@ async def validate_plugin_contents(plugin_dir: str) -> list[ValidationResult]:
 
 
 async def validate_manifest(file_path: str) -> ValidationResult:
-    """`validateManifest`: a directory (marketplace.json preferred, then plugin.json) or a file, by type."""
     absolute_path = os.path.abspath(file_path)
     try:
         is_directory = stat.S_ISDIR(os.stat(absolute_path).st_mode)
     except FileNotFoundError:
-        # Only ENOENT is handled here; any other stat failure propagates, as upstream's.
         is_directory = False
     if is_directory:
         marketplace_result = await validate_marketplace_manifest(

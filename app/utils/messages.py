@@ -1,38 +1,3 @@
-"""
-The loop's message currency, declared in exactly one place.
-
-`Message` is an alias rather than a class because the loop does not own the message
-format — the model seam does. Today every agent module and the chat-model factory
-speak `langchain_core.messages.BaseMessage`, so adopting a second
-vocabulary here would buy nothing and cost an adapter at every boundary.
-
-The alias exists so that decision stays revisable: if Part F1 moves the model call onto a
-provider SDK, this line is the whole migration surface, and every signature that mentions
-`Message` follows it. Import `Message` from here rather than importing `BaseMessage`
-directly, or that property is lost the first time someone shortcuts it.
-
-Hook attachments and the messages the model sees for them.
-
-Ported from:
-- `reference/claude-code/src/utils/attachments.ts` -> `HookAttachment` (the `hook_*` union),
-  `AsyncHookResponseAttachment`, `createAttachmentMessage`
-- `reference/claude-code/src/utils/messages.ts` -> `normalizeAttachmentForAPI` (the `hook_*`
-  and `async_hook_response` cases), `wrapInSystemReminder`
-
-Upstream keeps every attachment in the transcript and decides at request time which ones
-reach the API. This loop has no separate transcript of attachments yet (Phase 6), so the
-decision is made when the attachment is created: an attachment upstream sends to the model
-becomes a meta user message wrapped in `<system-reminder>` (the TDD-state attachment's
-shape), and one upstream hides from the model (`hook_cancelled`,
-`hook_non_blocking_error`, `hook_error_during_execution`, `hook_system_message`, a
-`hook_success` outside SessionStart/UserPromptSubmit or with no content) becomes no message
-and is logged instead. The model's view is therefore exactly upstream's.
-
-Every message keeps the attachment itself under `additional_kwargs["attachment"]`, which is
-how the engine recognises `hook_stopped_continuation` (upstream's `query.ts` checks
-`attachment.type`).
-"""
-
 from __future__ import annotations
 
 import logging
@@ -52,30 +17,11 @@ Message = BaseMessage
 
 
 def tool_calls_in(message: Message) -> tuple[ToolCall, ...]:
-    """
-    The tool calls a message is asking for, or nothing.
-
-    Upstream reads this by filtering an assistant message's content blocks for
-    `type === 'tool_use'` (`reference/claude-code/src/query.ts`, where a non-empty result
-    sets `needsFollowUp`). The LangChain equivalent is `AIMessage.tool_calls`, which is
-    already the parsed form.
-
-    Read through `getattr` rather than an `isinstance` check because the decision the loop
-    makes is "did this message ask for anything", and a message type that grows tool calls
-    later — or a provider adapter that is not an `AIMessage` — should answer it the same
-    way. A message without the attribute, or with it set to nothing, simply is not asking:
-    both must answer "no calls" rather than raise, because this runs against every message
-    a model streams back and one of them raising would abort the turn.
-    """
     calls: list[ToolCall] | None = getattr(message, "tool_calls", None)
     return tuple(calls or ())
 
 
 def wrap_in_system_reminder(content: str) -> str:
-    """
-    `src/utils/messages.ts` -> `wrapInSystemReminder`. Lives here, in the leaf module, so
-    the hook system can wrap its attachments without importing the context package.
-    """
     return f"<system-reminder>\n{content}\n</system-reminder>"
 
 
@@ -86,16 +32,12 @@ ATTACHMENT_KEY = "attachment"
 
 @dataclass(frozen=True, slots=True)
 class HookBlockingError:
-    """`HookBlockingError`."""
-
     blocking_error: str
     command: str
 
 
 @dataclass(frozen=True, slots=True)
 class HookAttachment:
-    """One `hook_*` attachment. Fields a given type does not use stay `None`."""
-
     type: str
     hook_name: str
     tool_use_id: str
@@ -135,7 +77,6 @@ class HookAttachment:
 
 
 def normalize_attachment_for_api(attachment: HookAttachment) -> str | None:
-    """The text `normalizeAttachmentForAPI` sends for a hook attachment, or `None`."""
     kind = attachment.type
     if kind == "hook_blocking_error" and attachment.blocking_error is not None:
         return (
@@ -160,10 +101,6 @@ def normalize_attachment_for_api(attachment: HookAttachment) -> str | None:
 
 
 def create_attachment_message(attachment: HookAttachment) -> Message | None:
-    """
-    `createAttachmentMessage` + `normalizeAttachmentForAPI`: the meta message the model will
-    see, or `None` (logged) for an attachment upstream keeps out of the request.
-    """
     text = normalize_attachment_for_api(attachment)
     if text is None:
         logger.info("Hook attachment %s (%s): %s", attachment.type, attachment.hook_name, attachment.as_dict())
@@ -175,7 +112,6 @@ def create_attachment_message(attachment: HookAttachment) -> Message | None:
 
 
 def attachment_type_of(message: Any) -> str | None:
-    """The hook attachment type a message carries, if any."""
     kwargs = getattr(message, "additional_kwargs", None)
     if not isinstance(kwargs, Mapping):
         return None
@@ -187,15 +123,10 @@ def attachment_type_of(message: Any) -> str | None:
 
 
 def is_hook_stopped_continuation(message: Any) -> bool:
-    """`query.ts`: `attachment.type === 'hook_stopped_continuation'`."""
     return attachment_type_of(message) == "hook_stopped_continuation"
 
 
 def async_hook_response_messages(response: Mapping[str, Any], attachment: Mapping[str, Any]) -> tuple[Message, ...]:
-    """
-    `normalizeAttachmentForAPI`'s `async_hook_response` case: the response's
-    `systemMessage` and `additionalContext`, each as its own meta message, wrapped.
-    """
     texts: list[str] = []
     system_message = response.get("systemMessage")
     if isinstance(system_message, str) and system_message:
@@ -215,22 +146,15 @@ def async_hook_response_messages(response: Mapping[str, Any], attachment: Mappin
 
 
 def is_attachment_message(message: Any) -> bool:
-    """A meta message created from an attachment (hook or async-hook response)."""
     kwargs = getattr(message, "additional_kwargs", None)
     return isinstance(kwargs, Mapping) and isinstance(kwargs.get(ATTACHMENT_KEY), Mapping)
 
 
 def is_signal_attachment_message(message: Any) -> bool:
-    """
-    An attachment the model never sees (`normalizeAttachmentForAPI` gives it no text, so
-    `normalizeMessagesForAPI` drops it): one whose message has no content, such as
-    `structured_output` or `max_turns_reached`.
-    """
     return is_attachment_message(message) and not getattr(message, "content", None)
 
 
 def count_tool_calls(messages: Sequence[Any], tool_name: str, max_count: int | None = None) -> int:
-    """`countToolCalls`: the assistant messages that call `tool_name` (stopping at `max_count`)."""
     count = 0
     for message in messages:
         if getattr(message, "type", None) == "ai" and any(
@@ -242,7 +166,6 @@ def count_tool_calls(messages: Sequence[Any], tool_name: str, max_count: int | N
 
 
 def has_successful_tool_call(messages: Sequence[Any], tool_name: str) -> bool:
-    """`hasSuccessfulToolCall`: the latest call of `tool_name` has a result that is not an error."""
     latest: str | None = None
     for message in reversed(messages):
         if getattr(message, "type", None) == "ai":
@@ -271,7 +194,6 @@ def _merged_content(a: Any, b: Any) -> Any:
 
 
 def _same_response_index(out: Sequence[Message], response_id: str) -> int | None:
-    """The earlier block of the same response, walking back over tool results only."""
     for index in range(len(out) - 1, -1, -1):
         previous = out[index]
         if isinstance(previous, AIMessage):
@@ -284,13 +206,6 @@ def _same_response_index(out: Sequence[Message], response_id: str) -> int | None
 
 
 def merge_split_assistant_messages(messages: Sequence[Message]) -> list[Message]:
-    """
-    `normalizeMessagesForAPI`'s assistant merge (`mergeAssistantMessages`): the content blocks of
-    one model response, stored as one message each (`app/services/api/claude.py`), are merged
-    back into one assistant message by their shared response id before sending. As upstream it
-    walks back over tool results, so a response's parallel tool calls become one assistant
-    message followed by their results, as a provider requires. The stored history is untouched.
-    """
     out: list[Message] = []
     for message in messages:
         index = _same_response_index(out, message.id) if isinstance(message, AIMessage) and message.id else None
@@ -306,7 +221,6 @@ def merge_split_assistant_messages(messages: Sequence[Message]) -> list[Message]
     return out
 
 
-#: What a tool result whose images moved says in their place (`move_tool_result_media_to_user`).
 TOOL_RESULT_MEDIA_MOVED = "[The image from this tool result follows in the next user message.]"
 
 
@@ -315,13 +229,6 @@ def _is_media_block(block: Any) -> bool:
 
 
 def move_tool_result_media_to_user(messages: Sequence[Message]) -> list[Message]:
-    """
-    For a provider whose tool messages cannot carry images (OpenAI): each tool result's image
-    blocks move into one meta user message after that batch of results, and the result keeps
-    its text, or a note saying where the image went. Anthropic accepts images in a tool result
-    (upstream's `FileReadTool.mapToolResultToToolResultBlockParam`), so its requests are
-    untouched. The stored history is untouched either way.
-    """
     out: list[Message] = []
     pending: list[Any] = []
     for message in messages:
@@ -342,16 +249,6 @@ def move_tool_result_media_to_user(messages: Sequence[Message]) -> list[Message]
 
 
 def reorder_attachments_for_api(messages: Sequence[Message]) -> list[Message]:
-    """
-    `reorderAttachmentsForAPI`, for this message format: attachments emitted between the
-    results of one batch of tool calls move after the last of those results.
-
-    Upstream bubbles attachments up to the nearest assistant message or tool result and lets
-    its user-message merge put them beside the results. Here a tool result is its own
-    `ToolMessage`, and a provider rejects anything between an assistant's tool calls and
-    their results, so the attachments go after the whole contiguous block instead. The order
-    among attachments, and among results, is kept.
-    """
     out: list[Message] = []
     i = 0
     items = list(messages)
@@ -373,11 +270,8 @@ def reorder_attachments_for_api(messages: Sequence[Message]) -> list[Message]:
     return out
 
 
-#: `SYNTHETIC_TOOL_RESULT_PLACEHOLDER`: the content of a tool result `ensure_tool_result_pairing` invents.
 SYNTHETIC_TOOL_RESULT_PLACEHOLDER = "[Tool result missing due to internal error]"
-#: What an assistant whose every tool call was a duplicate is left saying (`ensureToolResultPairing`).
 TOOL_USE_INTERRUPTED = "[Tool use interrupted]"
-#: What stands first when the history began with tool results nothing asked for (`ensureToolResultPairing`).
 ORPHANED_TOOL_RESULT_REMOVED = "[Orphaned tool result removed due to conversation resume]"
 
 
@@ -388,17 +282,6 @@ def _call_ids(message: Any) -> list[str]:
 
 
 def hoist_tool_results(messages: Sequence[Message]) -> list[Message]:
-    """
-    `mergeUserMessages` + `hoistToolResults`, for this message format.
-
-    Upstream folds every user message after an assistant into one and puts its `tool_result` blocks
-    first, so anything emitted between two results of one batch (a skill's meta prompt, an
-    attachment, the user's queued text) ends up after them. Here each result is its own
-    `ToolMessage` and the provider adapter groups the run of human and tool messages after an
-    assistant into one user message in order, so the results of an assistant's calls move to
-    directly after it, in their order, and the other messages of that window follow them. The
-    window ends at the next assistant message.
-    """
     out: list[Message] = []
     items = list(messages)
     i = 0
@@ -440,21 +323,6 @@ def _synthetic_result(call_id: str) -> ToolMessage:
 
 
 def ensure_tool_result_pairing(messages: Sequence[Message]) -> list[Message]:
-    """
-    `ensureToolResultPairing`, run on the request after `normalize_messages_for_api`: every tool call
-    has exactly one result directly after its assistant message, and no result stands without one.
-
-    * A tool call whose id an earlier assistant already used is dropped (with its `tool_use` block);
-      an assistant left with nothing says `TOOL_USE_INTERRUPTED`.
-    * A call with no result gets a synthetic error result (`SYNTHETIC_TOOL_RESULT_PLACEHOLDER`),
-      placed before the existing results, as upstream prepends its synthetic blocks.
-    * A result for another call, a second result for one call, and a result with no assistant
-      before it are dropped; a history that would then start with no user message starts with
-      `ORPHANED_TOOL_RESULT_REMOVED`.
-
-    Upstream's strict mode (`getStrictToolResultPairing`, for training data) is not ported. Without
-    a repair the same list is returned.
-    """
     out: list[Message] = []
     seen_calls: set[str] = set()
     repaired = False
@@ -464,7 +332,6 @@ def ensure_tool_result_pairing(messages: Sequence[Message]) -> list[Message]:
         message = items[i]
         i += 1
         if isinstance(message, ToolMessage):
-            # A result no assistant asked for right before it: orphaned.
             repaired = True
             if not out:
                 out.append(HumanMessage(content=ORPHANED_TOOL_RESULT_REMOVED, additional_kwargs={"is_meta": True}))
@@ -512,12 +379,6 @@ def ensure_tool_result_pairing(messages: Sequence[Message]) -> list[Message]:
 def create_assistant_api_error_message(
     content: str, *, error: str | None = None, error_details: str | None = None,
 ) -> AIMessage:
-    """
-    `createAssistantAPIErrorMessage` (`reference/claude-code/src/utils/messages.ts` l.435-458): an assistant
-    message whose text is the error, `NO_CONTENT_MESSAGE` when empty, flagged `isApiErrorMessage` with its
-    `error` code and `errorDetails`, which the loop (`is_api_error_message`, the withheld-error checks), the
-    StopFailure hooks and the engine's result read from `additional_kwargs`.
-    """
     flags: dict[str, Any] = {"is_api_error_message": True}
     if error is not None:
         flags["api_error"] = error
@@ -527,27 +388,16 @@ def create_assistant_api_error_message(
 
 
 def normalize_messages_for_api(messages: Sequence[Message]) -> list[Message]:
-    """
-    `normalizeMessagesForAPI`, as far as this message format needs it: one assistant message per
-    response (`mergeAssistantMessages`), every batch's results directly after their calls
-    (`mergeUserMessages` / `hoistToolResults`), attachments after the batch
-    (`reorderAttachmentsForAPI`). The request then runs `ensure_tool_result_pairing`, as upstream's
-    `services/api/claude.ts` does; `/context` (`analyzeContext.ts`) counts this view alone. A synthetic
-    API error (`createAssistantAPIErrorMessage`) is never sent (`isSyntheticApiErrorMessage`, l.321-329,
-    filtered at l.2069): the model only ever sees what it said. The input is never changed.
-    """
     sendable = [m for m in messages if not is_synthetic_api_error_message(m)]
     return reorder_attachments_for_api(hoist_tool_results(merge_split_assistant_messages(sendable)))
 
 
 def is_synthetic_api_error_message(message: Message) -> bool:
-    """`isSyntheticApiErrorMessage`: an assistant message `create_assistant_api_error_message` made."""
     kwargs = getattr(message, "additional_kwargs", None)
     return message.type == "ai" and isinstance(kwargs, dict) and kwargs.get("is_api_error_message") is True
 
 
 def messages_for(attachments: Sequence[HookAttachment]) -> tuple[Message, ...]:
-    """Every model-visible message among `attachments`, in order."""
     out: list[Message] = []
     for attachment in attachments:
         message = create_attachment_message(attachment)
@@ -588,11 +438,6 @@ __all__ = [
 
 @dataclass(frozen=True, slots=True)
 class ToolUseSummaryMessage:
-    """
-    `ToolUseSummaryMessage`: a label for a completed tool batch (`tool_use_summary`). Not a
-    conversation message: the loop yields it for SDK clients; the REPL and the transcript skip it.
-    """
-
     summary: str
     preceding_tool_use_ids: tuple[str, ...]
     uuid: str
@@ -601,15 +446,12 @@ class ToolUseSummaryMessage:
 
 
 def create_tool_use_summary_message(summary: str, preceding_tool_use_ids: Sequence[str]) -> ToolUseSummaryMessage:
-    """`createToolUseSummaryMessage`."""
     return ToolUseSummaryMessage(summary=summary, preceding_tool_use_ids=tuple(preceding_tool_use_ids),
                                  uuid=str(uuid_module.uuid4()), timestamp=datetime.now(UTC).isoformat())
 
 
 @dataclass(frozen=True, slots=True)
 class StopHookInfo:
-    """`StopHookInfo`: one hook that ran, its display text, a prompt hook's prompt, and how long it took."""
-
     command: str
     prompt_text: str | None = None
     duration_ms: int | None = None
@@ -617,14 +459,6 @@ class StopHookInfo:
 
 @dataclass(frozen=True, slots=True)
 class StopHookSummaryMessage:
-    """
-    `SystemStopHookSummaryMessage` (`subtype: 'stop_hook_summary'`): the hooks a stop ran, their
-    errors, and whether one prevented continuation. Like the tool-use summary it is not a conversation
-    message: the loop yields it for the REPL (`app/components/messages/system_text_message.py`), and the
-    model, the transcript and the SDK stream never see it (upstream's `normalizeMessagesForAPI` drops
-    system messages too).
-    """
-
     hook_count: int
     hook_infos: tuple[StopHookInfo, ...]
     hook_errors: tuple[str, ...]
@@ -646,7 +480,6 @@ def create_stop_hook_summary_message(
     stop_reason: str | None, has_output: bool, level: str, tool_use_id: str | None = None,
     hook_label: str | None = None, total_duration_ms: int | None = None,
 ) -> StopHookSummaryMessage:
-    """`createStopHookSummaryMessage`."""
     return StopHookSummaryMessage(
         hook_count=hook_count, hook_infos=tuple(hook_infos), hook_errors=tuple(hook_errors),
         prevented_continuation=prevented_continuation, stop_reason=stop_reason, has_output=has_output, level=level,
@@ -654,16 +487,11 @@ def create_stop_hook_summary_message(
         hook_label=hook_label, total_duration_ms=total_duration_ms)
 
 
-#: `INTERRUPT_MESSAGE` / `INTERRUPT_MESSAGE_FOR_TOOL_USE` (`src/utils/messages.ts`).
 INTERRUPT_MESSAGE = "[Request interrupted by user]"
 INTERRUPT_MESSAGE_FOR_TOOL_USE = "[Request interrupted by user for tool use]"
 
 
 def extract_tag(html: str, tag_name: str) -> str | None:
-    """
-    `extractTag`: the content of the first `<tag_name>` element (attributes allowed, case-insensitive) that
-    is not nested in another of the same name; `None` when there is none or it is empty.
-    """
     if not html.strip() or not tag_name.strip():
         return None
     escaped = re.escape(tag_name)
@@ -681,18 +509,15 @@ def extract_tag(html: str, tag_name: str) -> str | None:
 
 
 def create_user_interruption_message(*, tool_use: bool = False) -> HumanMessage:
-    """`createUserInterruptionMessage`: a user message with one text block."""
     text = INTERRUPT_MESSAGE_FOR_TOOL_USE if tool_use else INTERRUPT_MESSAGE
     return HumanMessage(content=[{"type": "text", "text": text}])
 
 
-#: `REJECT_MESSAGE` (`src/utils/messages.ts`): the user said no at a permission prompt.
 REJECT_MESSAGE = (
     "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, "
     "the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how "
     "to proceed."
 )
-#: `REJECT_MESSAGE_WITH_REASON_PREFIX`: the same, followed by what the user said instead.
 REJECT_MESSAGE_WITH_REASON_PREFIX = (
     "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, "
     "the new_string was NOT written to the file). To tell you how to proceed, the user said:\n"
@@ -710,12 +535,10 @@ DENIAL_WORKAROUND_GUIDANCE = (
 
 
 def auto_reject_message(tool_name: str) -> str:
-    """`AUTO_REJECT_MESSAGE`."""
     return f"Permission to use {tool_name} has been denied. {DENIAL_WORKAROUND_GUIDANCE}"
 
 
 def dont_ask_reject_message(tool_name: str) -> str:
-    """`DONT_ASK_REJECT_MESSAGE`."""
     return (
         f"Permission to use {tool_name} has been denied because the agent is running in don't ask mode. "
         f"{DENIAL_WORKAROUND_GUIDANCE}"

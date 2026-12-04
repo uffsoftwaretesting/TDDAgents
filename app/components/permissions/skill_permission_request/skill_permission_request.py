@@ -1,12 +1,3 @@
-"""
-The Skill dialog.
-
-Ported from `reference/claude-code/src/components/permissions/SkillPermissionRequest/
-SkillPermissionRequest.tsx`: title `Use skill "<name>"?`, "TDDAgents may use instructions,
-code, or files from this Skill." (product substitution), the skill's description, and
-`PermissionRuleExplanation` for a 'tool', then `PermissionPrompt`'s default question.
-"""
-
 from __future__ import annotations
 
 from typing import Any

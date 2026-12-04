@@ -1,21 +1,3 @@
-"""
-SDK MCP servers: MCP servers that live in the SDK host, reached through control requests.
-
-Ported from:
-- `reference/claude-code/src/services/mcp/SdkControlTransport.ts` -> `SdkControlClientTransport`: each
-  message the client sends goes to the host as an `mcp_message` control request, and the host's
-  answer is delivered back as the server's message; a failed `sendMcpMessage` fails the client's
-  pending request (upstream's `send()` rejects, so `Protocol.request` rejects),
-- `reference/claude-code/src/services/mcp/client.ts` -> `setupSdkMcpClients` (kept here, beside its
-  transport): every SDK server connected in parallel, its tools fetched, a failure recorded as a
-  failed server.
-
-The Python `mcp` client reads and writes anyio streams, so the transport is a pair of memory streams
-with a pump between them. A notification the client sends gets no answer back (upstream hands the
-host's reply to `onmessage` whatever it is; a reply to a notification has no request to settle). A
-message the host sends on its own (`mcp_message` inbound) is injected with `deliver`.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -29,13 +11,10 @@ from mcp.shared.message import SessionMessage
 
 logger = logging.getLogger(__name__)
 
-#: `SendMcpMessageCallback`: (server name, JSON-RPC message) -> the server's answer.
 SendMcpMessage = Callable[[str, dict[str, Any]], Awaitable[Any]]
 
 
 class SdkControlClientTransport:
-    """`SdkControlClientTransport`: the client side of an SDK server, over the control protocol."""
-
     def __init__(self, server_name: str, send_mcp_message: SendMcpMessage) -> None:
         self.server_name = server_name
         self.send_mcp_message = send_mcp_message
@@ -43,13 +22,11 @@ class SdkControlClientTransport:
         self._inbound: Any = None
 
     async def deliver(self, message: Mapping[str, Any]) -> None:
-        """The host's own message for this client (`transport.onmessage`)."""
         if self._inbound is not None and not self.is_closed:
             await self._inbound.send(SessionMessage(mcp_types.jsonrpc_message_adapter.validate_python(dict(message))))
 
     @asynccontextmanager
     async def streams(self) -> AsyncIterator[tuple[Any, Any]]:
-        """The `(read, write)` streams a `ClientSession` runs over."""
         read_send, read_receive = anyio.create_memory_object_stream[SessionMessage | Exception](16)
         write_send, write_receive = anyio.create_memory_object_stream[SessionMessage](16)
         self._inbound = read_send
@@ -61,7 +38,7 @@ class SdkControlClientTransport:
                     payload = message.model_dump(by_alias=True, mode="json", exclude_unset=True)
                     try:
                         answer = await self.send_mcp_message(self.server_name, payload)
-                    except Exception as error:  # noqa: BLE001 - the pending request fails, as `send()` rejects
+                    except Exception as error:
                         if isinstance(message, mcp_types.JSONRPCRequest):
                             await read_send.send(SessionMessage(mcp_types.jsonrpc_message_adapter.validate_python({
                                 "jsonrpc": "2.0", "id": message.id,
@@ -88,10 +65,6 @@ async def setup_sdk_mcp_clients(
     configs: Mapping[str, Any], send_mcp_message: SendMcpMessage, *, cwd: str,
     connect: Callable[..., Awaitable[Any]] | None = None,
 ) -> tuple[list[Any], list[Any], dict[str, SdkControlClientTransport]]:
-    """
-    `setupSdkMcpClients`: each SDK server connected over its control transport; returns the clients,
-    their tools and the transports (for inbound `mcp_message`).
-    """
     import asyncio
     import dataclasses
 
@@ -114,7 +87,7 @@ async def setup_sdk_mcp_clients(
             if getattr(client.capabilities, "tools", None):
                 tools = [build_mcp_tool(client, d) for d in await fetch_tools_for_client(client)]
             return client, tools
-        except Exception as error:  # noqa: BLE001 - upstream records a failed SDK server
+        except Exception as error:
             logger.error("MCP server %s: Failed to connect SDK MCP server: %s", name, error)
             return FailedMCPServer(name=name, config=dataclasses.replace(config, scope="user")), []
 

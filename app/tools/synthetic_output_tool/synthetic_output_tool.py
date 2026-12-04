@@ -1,17 +1,3 @@
-"""
-`StructuredOutput`: the final answer as JSON matching the `--json-schema` the caller gave.
-
-Ported from `reference/claude-code/src/tools/SyntheticOutputTool/SyntheticOutputTool.ts` ->
-`SYNTHETIC_OUTPUT_TOOL_NAME`, `SyntheticOutputTool`, `isSyntheticOutputToolEnabled`,
-`createSyntheticOutputTool` (and its `renderToolUseMessage`). The input schema is the caller's
-JSON Schema; the schema itself is checked first (`ajv.validateSchema`, here `jsonschema`'s
-`check_schema`), and every call validates its input against it: a mismatch is the tool's error
-("Output does not match required schema: <path>: <message>, ..."), so the model tries again. A
-valid call answers "Structured output provided successfully" and carries the input as the
-`structured_output` attachment the engine reads (`toolExecution.ts`). The tool is read-only,
-concurrency-safe and always allowed (`checkPermissions` → allow).
-"""
-
 from __future__ import annotations
 
 import json
@@ -22,11 +8,8 @@ from typing import Any
 from app.tool import BuiltTool, PermissionResult, ToolContext, ToolResult, build_tool
 from app.utils.frontmatter_parser import parse_markdown_frontmatter
 
-#: `SYNTHETIC_OUTPUT_TOOL_NAME`.
 SYNTHETIC_OUTPUT_TOOL_NAME = "StructuredOutput"
-#: `SyntheticOutputTool.maxResultSizeChars`.
 MAX_RESULT_SIZE_CHARS = 100_000
-#: What a valid call answers.
 STRUCTURED_OUTPUT_PROVIDED = "Structured output provided successfully"
 
 PROMPT_PATH = Path(__file__).with_name("prompt.md")
@@ -35,12 +18,10 @@ SYNTHETIC_OUTPUT_DESCRIPTION = str(_FRONTMATTER["description"])
 
 
 def is_synthetic_output_tool_enabled(*, is_non_interactive_session: bool) -> bool:
-    """`isSyntheticOutputToolEnabled`: only a non-interactive (`-p`) session offers it."""
     return is_non_interactive_session
 
 
 def render_tool_use_message(input_args: Mapping[str, Any]) -> str | None:
-    """`renderToolUseMessage`: up to three `key: value` pairs, else the field count."""
     keys = list(input_args)
     if not keys:
         return None
@@ -50,7 +31,6 @@ def render_tool_use_message(input_args: Mapping[str, Any]) -> str | None:
 
 
 def schema_errors(validator: Any, input_args: Mapping[str, Any]) -> str | None:
-    """Ajv's `errors` joined as `createSyntheticOutputTool` reports them; `None` when the input is valid."""
     errors = sorted(validator.iter_errors(dict(input_args)), key=lambda e: list(e.absolute_path))
     if not errors:
         return None
@@ -60,10 +40,6 @@ def schema_errors(validator: Any, input_args: Mapping[str, Any]) -> str | None:
 
 
 def create_synthetic_output_tool(json_schema: Mapping[str, Any]) -> BuiltTool | str:
-    """
-    `createSyntheticOutputTool`: the tool for `json_schema`, or the schema's own error (a string),
-    when it is not a valid JSON Schema.
-    """
     import jsonschema
     from jsonschema.exceptions import SchemaError
 

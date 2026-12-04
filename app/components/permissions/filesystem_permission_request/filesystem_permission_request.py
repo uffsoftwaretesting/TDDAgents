@@ -1,12 +1,3 @@
-"""
-The dialog for ReadFile, Glob and Grep: `Read file` or `Edit file`, then `Name(input)`.
-
-Ported from `reference/claude-code/src/components/permissions/FilesystemPermissionRequest/
-FilesystemPermissionRequest.tsx`: the title follows `isReadOnly`, the content is
-`{userFacingName}({renderToolUseMessage(input, verbose)})`, and a call with no path falls back to
-`FallbackPermissionRequest`. No rule explanation (`FilePermissionDialog`).
-"""
-
 from __future__ import annotations
 
 from typing import Any

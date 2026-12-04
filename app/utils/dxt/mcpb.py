@@ -1,37 +1,3 @@
-"""
-The MCPB (formerly DXT) bundle format: the manifest schema, and the MCP server configuration a
-manifest yields.
-
-Ported from the npm package `@anthropic-ai/mcpb` (read at 1.2.0), which claude-code imports and
-which the source snapshot does not contain:
-
-* `schemas/0.3.js` (re-exported as the package's top level through `schemas/latest.js`) ->
-  `MANIFEST_VERSION`, `McpServerConfigSchema`, `McpbManifestAuthorSchema`,
-  `McpbManifestRepositorySchema`, `McpbManifestPlatformOverrideSchema`,
-  `McpbManifestMcpConfigSchema`, `McpbManifestServerSchema`, `McpbManifestCompatibilitySchema`,
-  `McpbManifestToolSchema`, `McpbManifestPromptSchema`, `McpbUserConfigurationOptionSchema`,
-  `McpbUserConfigValuesSchema`, `McpbManifestLocalizationSchema`, `McpbManifestIconSchema`,
-  `McpbManifestSchema`;
-* `shared/config.js` -> `replaceVariables`, `getMcpConfigForManifest`,
-  `hasRequiredConfigMissing`.
-
-Why 1.x: claude-code reads `McpbManifestSchema` from the package's top level
-(`src/utils/dxt/helpers.ts`), which 1.x exports (`schemas/latest.js` = the 0.3 schema) and 2.x no
-longer does; 1.2.0 is the last 1.x release. A manifest must therefore declare
-`manifest_version` (or the deprecated `dxt_version`) `"0.3"`.
-
-Why a port: the package is JavaScript (Zod 3 schemas). The schema is checked here by a small
-validator that reports Zod 3's issues (`path`, `message`) in Zod 3's order and wording
-(`Required`, `Expected string, received number`, `Invalid url`, `Invalid email`, `Invalid
-literal value, expected "0.3"`, `Invalid enum value. Expected 'a' | 'b', received 'c'`,
-`Unrecognized key(s) in object: 'x'`, `Invalid input` for a union), because
-`src/utils/dxt/helpers.ts` turns them into its error message. Zod's `.url()` (`new URL`) is
-approximated by `app/utils/plugins/schemas.is_url`, as in the plugin schemas.
-`getMcpConfigForManifest`'s `logger` option and `replaceVariables`' `console.warn` are this
-module's logger. JavaScript's `String.replace` replacement patterns (`$$`, `$&`, `` $` ``, `$'`)
-are honoured when a variable's value is substituted.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -46,13 +12,11 @@ from app.utils.plugins.schemas import is_url
 
 logger = logging.getLogger("TDDOrchestrator.Plugins")
 
-#: `MANIFEST_VERSION`.
 MANIFEST_VERSION = "0.3"
 
 _LOCALE_PLACEHOLDER = re.compile(r"\$\{locale\}", re.IGNORECASE)
 _BCP47 = re.compile(r"^[A-Za-z0-9]{2,8}(?:-[A-Za-z0-9]{1,8})*\Z", re.ASCII)
 _ICON_SIZE = re.compile(r"^\d+x\d+\Z", re.ASCII)
-#: Zod 3's `emailRegex`.
 _EMAIL = re.compile(
     r"^(?!\.)(?!.*\.\.)([A-Z0-9_'+\-\.]*)[A-Z0-9_+-]@([A-Z0-9][A-Z0-9\-]*\.)+[A-Z]{2,}\Z",
     re.IGNORECASE | re.ASCII,
@@ -60,45 +24,31 @@ _EMAIL = re.compile(
 _USER_CONFIG_ITEM = re.compile(r"^\$\{user_config\.[^}]+\}\Z")
 _VARIABLE_NAME = re.compile(r"^\$\{([^}]+)\}\Z")
 
-#: `McpbManifest`: the parsed manifest, a plain dict as Zod returns.
 McpbManifest: TypeAlias = dict[str, Any]
-#: `McpbUserConfigurationOption`.
 McpbUserConfigurationOption: TypeAlias = dict[str, Any]
-#: `McpbUserConfigValues`.
 McpbUserConfigValues: TypeAlias = dict[str, Any]
-
-
-# ── a Zod 3 validator ─────────────────────────────────────────────────────────
 
 
 @dataclass(frozen=True)
 class McpbIssue:
-    """A Zod 3 issue: `path` and `message`."""
-
     path: tuple[str | int, ...]
     message: str
-    #: Zod 3 aborts the enclosing objects on a type, literal, enum or union failure (`INVALID`);
-    #: a string check or an unknown key only marks them dirty, and a `.refine` still runs.
     fatal: bool = field(default=True, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
 class McpbParseResult:
-    """`safeParse`'s result: `success` with `data`, or the `issues`."""
-
     success: bool
     data: McpbManifest | None
     issues: tuple[McpbIssue, ...] = ()
 
 
 _Path: TypeAlias = tuple[str | int, ...]
-#: A validator: the value and its path in, the issues it found appended.
 _Check: TypeAlias = Callable[[Any, _Path, list[McpbIssue]], None]
 _ABSENT = object()
 
 
 def _parsed_type(value: Any) -> str:
-    """Zod 3's `getParsedType`."""
     if value is _ABSENT:
         return "undefined"
     if value is None:
@@ -229,7 +179,6 @@ def _opt(check: _Check) -> _Field:
 
 def _strict_object(shape: Mapping[str, _Field | _Check], refine: Callable[[dict[str, Any]], str | None] | None = None,
                    ) -> _Check:
-    """`z.strictObject(shape)` (and a whole-object `.refine`, run only when the object parsed)."""
     fields = {k: v if isinstance(v, _Field) else _Field(v) for k, v in shape.items()}
 
     def check(value: Any, path: _Path, issues: list[McpbIssue]) -> None:
@@ -259,40 +208,31 @@ _McpServerConfigShape: dict[str, _Field | _Check] = {
     "args": _opt(_array(_string())),
     "env": _opt(_record(_string())),
 }
-#: `McpServerConfigSchema`.
 McpServerConfigSchema = _strict_object(_McpServerConfigShape)
-#: `McpbManifestAuthorSchema`.
 McpbManifestAuthorSchema = _strict_object({
     "name": _string(),
     "email": _opt(_string(_email)),
     "url": _opt(_string(_url)),
 })
-#: `McpbManifestRepositorySchema`.
 McpbManifestRepositorySchema = _strict_object({"type": _string(), "url": _string(_url)})
-#: `McpbManifestPlatformOverrideSchema`: `McpServerConfigSchema.partial()`.
 McpbManifestPlatformOverrideSchema = _strict_object({
     key: _opt(spec.check if isinstance(spec, _Field) else spec) for key, spec in _McpServerConfigShape.items()
 })
-#: `McpbManifestMcpConfigSchema`: `McpServerConfigSchema.extend({platform_overrides})`.
 McpbManifestMcpConfigSchema = _strict_object({
     **_McpServerConfigShape,
     "platform_overrides": _opt(_record(McpbManifestPlatformOverrideSchema)),
 })
-#: `McpbManifestServerSchema`.
 McpbManifestServerSchema = _strict_object({
     "type": _enum(("python", "node", "binary")),
     "entry_point": _string(),
     "mcp_config": McpbManifestMcpConfigSchema,
 })
-#: `McpbManifestCompatibilitySchema`.
 McpbManifestCompatibilitySchema = _strict_object({
     "claude_desktop": _opt(_string()),
     "platforms": _opt(_array(_enum(("darwin", "win32", "linux")))),
     "runtimes": _opt(_strict_object({"python": _opt(_string()), "node": _opt(_string())})),
 })
-#: `McpbManifestToolSchema`.
 McpbManifestToolSchema = _strict_object({"name": _string(), "description": _opt(_string())})
-#: `McpbManifestPromptSchema`.
 McpbManifestPromptSchema = _strict_object({
     "name": _string(),
     "description": _opt(_string()),
@@ -300,7 +240,6 @@ McpbManifestPromptSchema = _strict_object({
     "text": _string(),
 })
 _ConfigValue = _union(_string(), _check_number, _check_boolean, _array(_string()))
-#: `McpbUserConfigurationOptionSchema`.
 McpbUserConfigurationOptionSchema = _strict_object({
     "type": _enum(("string", "number", "boolean", "directory", "file")),
     "title": _string(),
@@ -312,14 +251,11 @@ McpbUserConfigurationOptionSchema = _strict_object({
     "min": _opt(_check_number),
     "max": _opt(_check_number),
 })
-#: `McpbUserConfigValuesSchema`.
 McpbUserConfigValuesSchema = _record(_ConfigValue)
-#: `McpbManifestLocalizationSchema`.
 McpbManifestLocalizationSchema = _strict_object({
     "resources": _string(_regex(_LOCALE_PLACEHOLDER, 'resources must include a "${locale}" placeholder')),
     "default_locale": _string(_regex(_BCP47, "default_locale must be a valid BCP 47 locale identifier")),
 })
-#: `McpbManifestIconSchema`.
 McpbManifestIconSchema = _strict_object({
     "src": _string(),
     "size": _string(_regex(_ICON_SIZE, 'size must be in the format "WIDTHxHEIGHT" (e.g., "16x16")')),
@@ -333,7 +269,6 @@ def _has_version(data: dict[str, Any]) -> str | None:
     return "Either 'dxt_version' (deprecated) or 'manifest_version' must be provided"
 
 
-#: `McpbManifestSchema`.
 McpbManifestSchema = _strict_object(
     {
         "$schema": _opt(_string()),
@@ -370,7 +305,6 @@ McpbManifestSchema = _strict_object(
 
 
 def safe_parse_manifest(value: Any) -> McpbParseResult:
-    """`McpbManifestSchema.safeParse(value)`."""
     issues: list[McpbIssue] = []
     McpbManifestSchema(value, (), issues)
     if issues:
@@ -378,11 +312,7 @@ def safe_parse_manifest(value: Any) -> McpbParseResult:
     return McpbParseResult(True, value)
 
 
-# ── shared/config.js ──────────────────────────────────────────────────────────
-
-
 def _js_replacement(template: str, match: re.Match[str]) -> str:
-    """JavaScript's `String.replace` replacement patterns for a match without groups."""
     out: list[str] = []
     i = 0
     while i < len(template):
@@ -405,11 +335,6 @@ def _js_replacement(template: str, match: re.Match[str]) -> str:
 
 
 def replace_variables(value: Any, variables: Mapping[str, str | list[str]]) -> Any:
-    """
-    `replaceVariables`: `${key}` in strings (an array value cannot replace inside a string and
-    is warned about); an array item that is exactly `${user_config.X}` expands to the variable's
-    values; objects and arrays are walked.
-    """
     if isinstance(value, str):
         result = value
         for key, replacement in variables.items():
@@ -421,7 +346,7 @@ def replace_variables(value: Any, variables: Mapping[str, str | list[str]]) -> A
                     )
                 else:
                     template = replacement
-                    result = pattern.sub(lambda m: _js_replacement(template, m), result)  # noqa: B023 - used at once
+                    result = pattern.sub(lambda m: _js_replacement(template, m), result)
         return result
     if isinstance(value, list):
         items: list[Any] = []
@@ -450,7 +375,6 @@ def _is_invalid_single_value(value: Any) -> bool:
 
 
 def has_required_config_missing(manifest: Mapping[str, Any], user_config: Mapping[str, Any] | None) -> bool:
-    """`hasRequiredConfigMissing`: a required option absent, empty, or an empty/holey array."""
     options = manifest.get("user_config")
     if not options:
         return False
@@ -466,7 +390,6 @@ def has_required_config_missing(manifest: Mapping[str, Any], user_config: Mappin
 
 
 def node_platform(sys_platform: str | None = None) -> str:
-    """Node's `process.platform` for this interpreter: `darwin`, `win32`, `linux`, else as Python names it."""
     name = sys_platform if sys_platform is not None else sys.platform
     if name.startswith("linux"):
         return "linux"
@@ -476,7 +399,6 @@ def node_platform(sys_platform: str | None = None) -> str:
 
 
 def _js_string(value: Any) -> str:
-    """JavaScript's `String(value)` for a config value."""
     if value is None:
         return "null"
     if isinstance(value, bool):
@@ -496,13 +418,6 @@ async def get_mcp_config_for_manifest(
     path_separator: str,
     platform: str | None = None,
 ) -> dict[str, Any] | None:
-    """
-    `getMcpConfigForManifest`: the manifest's `server.mcp_config` with this platform's
-    override, `${__dirname}`, `${pathSeparator}`, `${/}`, the system directories and
-    `${user_config.X}` (defaults, then the user's values) substituted. `None` when the manifest
-    has no `mcp_config` or a required option is missing. `platform` is Node's
-    `process.platform` (`node_platform()` when omitted).
-    """
     server = manifest.get("server") or {}
     base_config = server.get("mcp_config")
     if not base_config:

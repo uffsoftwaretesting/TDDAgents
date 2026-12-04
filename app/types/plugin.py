@@ -1,16 +1,3 @@
-"""
-Plugin types: a loaded plugin, the plugin error union and its display message.
-
-Ported from `reference/claude-code/src/types/plugin.ts` -> `LoadedPlugin`, `PluginComponent`,
-`PluginError`, `PluginLoadResult`, `getPluginErrorMessage`, `PluginRepository`, `PluginConfig`,
-`BuiltinPluginDefinition`.
-
-`LoadedPlugin` is a mutable dataclass (upstream mutates `enabled` while loading); each
-`PluginError` variant is a `TypedDict` tagged by `type`, as upstream's discriminated union is a
-plain object. `BuiltinPluginDefinition.skills` holds upstream's `BundledSkillDefinition`s, which
-the stage-3 skills integration turns into commands; it is untyped (`Any`) until then.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -19,30 +6,23 @@ from typing import Any, Literal, NotRequired, TypeAlias, TypedDict
 
 from app.utils.plugins.schemas import CommandMetadata, LspServerConfig, PluginManifest
 
-#: `PluginComponent`.
 PluginComponent: TypeAlias = Literal["commands", "agents", "skills", "hooks", "output-styles"]
 
 
 @dataclass(frozen=True)
 class BuiltinPluginDefinition:
-    """`BuiltinPluginDefinition`: a plugin shipped with the CLI (`<name>@builtin`)."""
-
     name: str
     description: str
     version: str | None = None
     skills: list[Any] | None = None
     hooks: dict[str, Any] | None = None
     mcp_servers: dict[str, dict[str, Any]] | None = None
-    #: Unavailable plugins are hidden entirely.
     is_available: Callable[[], bool] | None = None
-    #: The enabled state before the user sets one (`True` when unset).
     default_enabled: bool | None = None
 
 
 @dataclass
 class PluginRepository:
-    """`PluginRepository`."""
-
     url: str
     branch: str
     last_updated: str | None = None
@@ -51,15 +31,11 @@ class PluginRepository:
 
 @dataclass
 class PluginConfig:
-    """`PluginConfig`: the repositories a plugin configuration names."""
-
     repositories: dict[str, PluginRepository]
 
 
 @dataclass
 class LoadedPlugin:
-    """`LoadedPlugin`. `source` is the plugin id (`name@marketplace`); `repository` repeats it."""
-
     name: str
     manifest: PluginManifest
     path: str
@@ -283,7 +259,6 @@ class GenericError(TypedDict):
     error: str
 
 
-#: `PluginError`.
 PluginError: TypeAlias = (
     PathNotFoundError
     | GitAuthFailedError
@@ -315,15 +290,12 @@ PluginError: TypeAlias = (
 
 @dataclass
 class PluginLoadResult:
-    """`PluginLoadResult`."""
-
     enabled: list[LoadedPlugin] = field(default_factory=list)
     disabled: list[LoadedPlugin] = field(default_factory=list)
     errors: list[PluginError] = field(default_factory=list)
 
 
 def get_plugin_error_message(error: PluginError) -> str:
-    """`getPluginErrorMessage`: a display message for any plugin error."""
     e: dict[str, Any] = dict(error)
     kind = e["type"]
     if kind == "generic-error":
@@ -398,7 +370,6 @@ def get_plugin_error_message(error: PluginError) -> str:
         )
         return f'Dependency "{e["dependency"]}" is {hint}'
     if kind == "plugin-cache-miss":
-        # Upstream: "run /plugins to refresh" (no /plugins here; user decision 2026-11-02).
         return f'Plugin "{e["plugin"]}" not cached at {e["installPath"]} — run /reload-plugins to refresh'
     return str(e.get("error", kind))
 

@@ -1,24 +1,3 @@
-"""
-The enabled plugins' MCP servers: read from each plugin, their variables resolved, scoped.
-
-Ported from `reference/claude-code/src/utils/plugins/mcpPluginIntegration.ts` ->
-`loadMcpServersFromMcpb`, `loadPluginMcpServers`, `loadMcpServersFromFile`,
-`UnconfiguredChannel`, `getUnconfiguredChannels`, `loadChannelUserConfig`,
-`addPluginScopeToServers`, `extractMcpServersFromPlugins`, `buildMcpUserConfig`,
-`resolvePluginMcpEnvironment`, `getPluginMcpServers`.
-
-A plugin's servers come from its `.mcp.json` (lowest), then the manifest's `mcpServers` (a JSON
-file path, an MCPB bundle, inline configs, or a list of those, the last one winning). They are
-kept unresolved on the plugin (`LoadedPlugin.mcp_servers`); `get_plugin_mcp_servers` resolves
-them on each use — `${CLAUDE_PLUGIN_ROOT}` / `${CLAUDE_PLUGIN_DATA}`, then `${user_config.X}`, then
-`${VAR}` from the environment — and names each `plugin:<plugin>:<server>`, scope `dynamic`,
-`plugin_source` the plugin id. A stdio server also gets `CLAUDE_PLUGIN_ROOT` / `CLAUDE_PLUGIN_DATA`
-in its environment (the plugin format's names, kept verbatim). `services/mcp/config.py` merges
-them below the user's servers (`getClaudeCodeMcpConfigs`).
-
-`locations` is the run's settings, where the saved plugin options and channel configs are read.
-"""
-
 from __future__ import annotations
 
 import json
@@ -65,10 +44,6 @@ def _error_text(exc: BaseException) -> str:
 async def load_mcp_servers_from_mcpb(
     plugin: LoadedPlugin, mcpb_path: str, errors: list[PluginError], locations: SettingsLocations
 ) -> RawServers | None:
-    """
-    `loadMcpServersFromMcpb`: the bundle's server, named after its manifest; `None` when it still
-    needs its user configuration (not an error) or fails (the error recorded by kind).
-    """
     try:
         result = await load_mcpb_file(mcpb_path, plugin.path, plugin.repository, locations,
                                       lambda status: logger.debug("MCPB [%s]: %s", plugin.name, status))
@@ -78,7 +53,7 @@ async def load_mcp_servers_from_mcpb(
         name = str(result.manifest["name"])
         logger.debug('Loaded MCP server "%s" from MCPB (extracted to %s)', name, result.extracted_path)
         return {name: dict(result.mcp_config)}
-    except Exception as exc:  # noqa: BLE001 - upstream classifies any failure into a plugin error
+    except Exception as exc:
         message = _error_text(exc)
         logger.error("Failed to load MCPB %s: %s", mcpb_path, message)
         source = f"{plugin.name}@{plugin.repository}"
@@ -100,10 +75,6 @@ def _read_text(path: str) -> str:
 
 
 async def load_mcp_servers_from_file(plugin_path: str, relative_path: str) -> RawServers | None:
-    """
-    `loadMcpServersFromFile`: a JSON file of servers (a `.mcp.json` with `mcpServers`, or the bare
-    map); each server that fails the schema is logged and skipped. `None` when there is no file.
-    """
     file_path = os.path.normpath(os.path.join(plugin_path, relative_path))
     try:
         content = _read_text(file_path)
@@ -140,10 +111,6 @@ async def _load_spec(
 async def load_plugin_mcp_servers(
     plugin: LoadedPlugin, errors: list[PluginError], locations: SettingsLocations
 ) -> RawServers | None:
-    """
-    `loadPluginMcpServers`: the plugin's `.mcp.json`, then its manifest's `mcpServers` (a path, an
-    MCPB, inline configs, or a list of them in order); `None` when it declares none.
-    """
     servers: RawServers = {}
     default = await load_mcp_servers_from_file(plugin.path, ".mcp.json")
     if default:
@@ -154,7 +121,7 @@ async def load_plugin_mcp_servers(
         for one in specs:
             try:
                 loaded = await _load_spec(plugin, one, errors, locations)
-            except Exception as exc:  # noqa: BLE001 - one bad spec must not lose the others
+            except Exception as exc:
                 logger.error("Failed to load MCP servers from spec for plugin %s: %s", plugin.name, exc)
                 loaded = None
             if loaded:
@@ -164,15 +131,12 @@ async def load_plugin_mcp_servers(
 
 @dataclass(frozen=True)
 class UnconfiguredChannel:
-    """`UnconfiguredChannel`."""
-
     server: str
     display_name: str
     config_schema: UserConfigSchema
 
 
 def get_unconfigured_channels(plugin: LoadedPlugin, locations: SettingsLocations) -> list[UnconfiguredChannel]:
-    """`getUnconfiguredChannels`: the manifest's channels whose required `userConfig` is not saved."""
     unconfigured: list[UnconfiguredChannel] = []
     for channel in plugin.manifest.get("channels") or ():
         schema = channel.get("userConfig")
@@ -189,7 +153,6 @@ def get_unconfigured_channels(plugin: LoadedPlugin, locations: SettingsLocations
 def _load_channel_user_config(
     plugin: LoadedPlugin, server_name: str, locations: SettingsLocations
 ) -> UserConfigValues | None:
-    """`loadChannelUserConfig`."""
     channel = next((c for c in plugin.manifest.get("channels") or () if c.get("server") == server_name), None)
     if channel is None or not channel.get("userConfig"):
         return None
@@ -199,7 +162,6 @@ def _load_channel_user_config(
 def build_mcp_user_config(
     plugin: LoadedPlugin, server_name: str, locations: SettingsLocations
 ) -> UserConfigValues | None:
-    """`buildMcpUserConfig`: the plugin's options, the channel's own on top; `None` when neither exists."""
     top_level = (load_plugin_options(get_plugin_storage_id(plugin), locations)
                  if plugin.manifest.get("userConfig") else None)
     channel = _load_channel_user_config(plugin, server_name, locations)
@@ -216,11 +178,6 @@ def resolve_plugin_mcp_environment(
     plugin_name: str | None = None,
     server_name: str | None = None,
 ) -> dict[str, Any]:
-    """
-    `resolvePluginMcpEnvironment`: plugin variables, then user config, then the environment, over
-    a stdio server's command, args and env (plus `CLAUDE_PLUGIN_ROOT` / `CLAUDE_PLUGIN_DATA`) or a
-    remote server's url and headers. Missing environment variables become an `mcp-config-invalid`.
-    """
     missing: list[str] = []
 
     def resolve(value: str) -> str:
@@ -263,7 +220,6 @@ def resolve_plugin_mcp_environment(
 def add_plugin_scope_to_servers(
     servers: Mapping[str, Mapping[str, Any]], plugin_name: str, plugin_source: str
 ) -> dict[str, McpServerConfig]:
-    """`addPluginScopeToServers`: `plugin:<plugin>:<server>`, scope `dynamic`, its `plugin_source`."""
     scoped: dict[str, McpServerConfig] = {}
     for name, config in servers.items():
         base = server_config_from_raw(dict(config), "dynamic")
@@ -276,13 +232,12 @@ def add_plugin_scope_to_servers(
 def _resolve_all(
     plugin: LoadedPlugin, servers: RawServers, errors: list[PluginError], locations: SettingsLocations
 ) -> dict[str, dict[str, Any]]:
-    """Each server resolved; one whose `${user_config.X}` is missing becomes a `generic-error`."""
     resolved: dict[str, dict[str, Any]] = {}
     for name, config in servers.items():
         user_config = build_mcp_user_config(plugin, name, locations)
         try:
             resolved[name] = resolve_plugin_mcp_environment(config, plugin, user_config, errors, plugin.name, name)
-        except Exception as exc:  # noqa: BLE001 - one bad server must not lose the plugin's others
+        except Exception as exc:
             errors.append({"type": "generic-error", "source": name, "plugin": plugin.name, "error": _error_text(exc)})
     return resolved
 
@@ -290,7 +245,6 @@ def _resolve_all(
 async def extract_mcp_servers_from_plugins(
     plugins: list[LoadedPlugin], errors: list[PluginError], locations: SettingsLocations
 ) -> dict[str, McpServerConfig]:
-    """`extractMcpServersFromPlugins`: every enabled plugin's servers, resolved and scoped (cached unresolved)."""
     all_servers: dict[str, McpServerConfig] = {}
     for plugin in plugins:
         if not plugin.enabled:
@@ -308,7 +262,6 @@ async def extract_mcp_servers_from_plugins(
 async def get_plugin_mcp_servers(
     plugin: LoadedPlugin, errors: list[PluginError], locations: SettingsLocations
 ) -> dict[str, McpServerConfig] | None:
-    """`getPluginMcpServers`: one enabled plugin's servers (its cached ones first), resolved and scoped."""
     if not plugin.enabled:
         return None
     servers = plugin.mcp_servers or await load_plugin_mcp_servers(plugin, errors, locations)

@@ -1,20 +1,3 @@
-"""
-TDDAgents' own `tdd_state` source: the phase ledger, as observed.
-
-The ledger is written by `RunTests` alone (barrier 1), so announcing it is an observation, not
-a claim the model made. Between turns it is attached only when it changed since the last
-announcement found in the history — the same scan-the-history dedup upstream's delta
-attachments use, which is why the announcement must be persisted into `state.messages`.
-
-After a compaction the summary is the model's account of the run and cannot be trusted with
-the ledger. `create_tdd_state_attachment_message(..., after_compaction=True)` re-attaches it
-from authoritative state: the ledger plus the last run `RunTests` recorded
-(`ledger.TestRunRecord`) — its path, exit code and the tail of its output. The tail is bounded
-by `PREVIEW_SIZE_BYTES` (`toolResultStorage.ts` -> `PREVIEW_SIZE_BYTES`, the preview a
-persisted tool result keeps); the tail, not the head, because pytest prints its failure
-summary last.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -33,7 +16,6 @@ _LEDGER_FIELDS = ("phase", "tests_written", "green_passed", "refactor_passed", "
 
 
 def tdd_state_data(ledger: PhaseLedger, plan: TddPlan | None = None) -> dict[str, Any]:
-    """The ledger, and with a plan (Phase 11) the current sub-requirement and the progress."""
     data: dict[str, Any] = {
         "phase": str(ledger.phase), "tests_written": ledger.tests_written, "green_passed": ledger.green_passed,
         "refactor_passed": ledger.refactor_passed, "coverage": ledger.coverage,
@@ -43,13 +25,11 @@ def tdd_state_data(ledger: PhaseLedger, plan: TddPlan | None = None) -> dict[str
         data["sub_requirement"] = f"{current.id}. {current.text}" if current is not None else None
         data["plan_progress"] = f"{plan.done_count}/{len(plan.items)}"
     if plan is not None and plan.current is None:
-        # No current sub-requirement: the phase rules are off (user decision 2026-10-31).
         data["phase_rules"] = "off"
     return data
 
 
 def last_announced_tdd_state(messages: Sequence[Message]) -> dict[str, Any] | None:
-    """The ledger fields of the most recent `tdd_state` attachment in the history, if any."""
     for message in reversed(list(messages)):
         attachment = attachment_of(message)
         if attachment and attachment.get("type") == "tdd_state":
@@ -58,7 +38,6 @@ def last_announced_tdd_state(messages: Sequence[Message]) -> dict[str, Any] | No
 
 
 def get_tdd_state_attachments(messages: Sequence[Message], context: Any) -> list[Attachment]:
-    """The ledger, when it changed since it was last announced."""
     app_state = context.get_app_state()
     data = tdd_state_data(app_state.phase_ledger, app_state.tdd_plan)
     if last_announced_tdd_state(messages) == data:
@@ -77,10 +56,6 @@ def create_tdd_state_attachment_message(
     ledger: PhaseLedger, last_test_run: TestRunRecord | None, *, after_compaction: bool,
     plan: TddPlan | None = None,
 ) -> Message:
-    """
-    The TDD state as one meta message; after a compaction it also carries the RunTests evidence
-    and the whole plan, from authoritative state rather than the summary.
-    """
     data = tdd_state_data(ledger, plan)
     lines = tdd_state_lines(data)
     record: dict[str, Any] = {"type": "tdd_state", **data}

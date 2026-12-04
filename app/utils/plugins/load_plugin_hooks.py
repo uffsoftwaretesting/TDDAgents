@@ -1,32 +1,3 @@
-"""
-The enabled plugins' hooks, registered on a run's hook dispatcher.
-
-Ported from `reference/claude-code/src/utils/plugins/loadPluginHooks.ts` ->
-`convertPluginHooksToMatchers`, `loadPluginHooks`, `clearPluginHookCache`,
-`pruneRemovedPluginHooks`, `getPluginAffectingSettingsSnapshot`, `setupPluginHookHotReload`; and
-`reference/claude-code/src/bootstrap/state.ts` -> `clearRegisteredPluginHooks` (here
-`HookDispatcher.clear_registered_plugin_hooks`).
-
-Upstream registers plugin hooks in the process-wide `STATE.registeredHooks`; here each run's
-`HookDispatcher.registered_matchers` is that state (beside an SDK host's callbacks), so
-`load_plugin_hooks(dispatcher)` swaps one run's plugin matchers: clear, then register, as one
-step, so a plugin's Stop hook never goes missing between the two (gh-29767). Each matcher
-carries its plugin's directory, name and id (`HookMatcher.plugin_root` / `plugin_name` /
-`plugin_id`), which `execCommandHook` turns into `CLAUDE_PLUGIN_ROOT` and the rest.
-
-The memo is a generation counter: a dispatcher that registered the current generation is
-skipped, `clear_plugin_hook_cache` starts a new one (it never wipes the registered hooks, as
-upstream). `prune_removed_plugin_hooks` drops, on every dispatcher that registered plugin
-hooks, the hooks of plugins no longer enabled, without adding newly enabled ones (those wait
-for `/reload-plugins`, as commands, agents and MCP servers do); `clear_all_plugin_caches` starts
-it in the background.
-
-`setup_plugin_hook_hot_reload` subscribes a run's dispatcher to its settings change detector
-(`app/utils/settings/change_detector.py`): a policy settings change that alters the plugin-affecting
-settings reloads the plugin hooks in the background. Upstream subscribes once per process; here once
-per run, as the detector is. Not ported: bare mode.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -50,14 +21,11 @@ from app.utils.settings.settings import (
 logger = logging.getLogger("TDDOrchestrator.Plugins")
 
 _generation = 0
-#: The dispatchers holding plugin hooks, by id (weakly: a finished run's dispatcher goes).
 _dispatchers: weakref.WeakValueDictionary[int, Any] = weakref.WeakValueDictionary()
-#: The fire-and-forget prunes (`pruneRemovedPluginHooks().catch(...)`), kept referenced.
 _background: set[asyncio.Task[None]] = set()
 
 
 def convert_plugin_hooks_to_matchers(plugin: LoadedPlugin) -> dict[str, list[HookMatcher]]:
-    """`convertPluginHooksToMatchers`: every known event's matchers with hooks, tagged with the plugin."""
     matchers: dict[str, list[HookMatcher]] = {event: [] for event in HOOK_EVENTS}
     if not plugin.hooks_config:
         return matchers
@@ -81,10 +49,6 @@ def _locations_of(dispatcher: Any) -> SettingsLocations:
 
 
 async def load_plugin_hooks(dispatcher: Any) -> None:
-    """
-    `loadPluginHooks` (memoized per dispatcher until `clear_plugin_hook_cache`): the enabled
-    plugins' hooks replace the dispatcher's plugin matchers, the SDK callbacks kept.
-    """
     if dispatcher.plugin_hooks_generation == _generation:
         return
     generation = _generation
@@ -105,16 +69,11 @@ async def load_plugin_hooks(dispatcher: Any) -> None:
 
 
 def clear_plugin_hook_cache() -> None:
-    """`clearPluginHookCache`: forget the memo only; the registered hooks stay until the next load."""
     global _generation
     _generation += 1
 
 
 async def prune_removed_plugin_hooks() -> None:
-    """
-    `pruneRemovedPluginHooks`: on each dispatcher holding plugin hooks, keep only those whose
-    plugin directory is still enabled. Nothing is added.
-    """
     for dispatcher in list(_dispatchers.values()):
         if not any(m.plugin_root is not None for ms in dispatcher.registered_matchers.values() for m in ms):
             continue
@@ -129,7 +88,6 @@ async def prune_removed_plugin_hooks() -> None:
 
 
 def prune_removed_plugin_hooks_in_background() -> None:
-    """`pruneRemovedPluginHooks().catch(logError)`: started when an event loop runs, else skipped."""
     if not _dispatchers:
         return
     try:
@@ -141,7 +99,7 @@ def prune_removed_plugin_hooks_in_background() -> None:
     async def run() -> None:
         try:
             await prune_removed_plugin_hooks()
-        except Exception as exc:  # noqa: BLE001 - upstream logs a failed prune
+        except Exception as exc:
             logger.error("pruneRemovedPluginHooks failed: %s", exc)
 
     task = loop.create_task(run())
@@ -150,10 +108,6 @@ def prune_removed_plugin_hooks_in_background() -> None:
 
 
 def get_plugin_affecting_settings_snapshot(locations: SettingsLocations) -> str:
-    """
-    `getPluginAffectingSettingsSnapshot`: the four settings `load_all_plugins_cache_only` reads,
-    key-sorted, as one comparable string.
-    """
     merged = load_settings(locations)
     policy = get_settings_for_source(PermissionRuleSource.POLICY_SETTINGS, locations) or {}
 
@@ -169,11 +123,6 @@ def get_plugin_affecting_settings_snapshot(locations: SettingsLocations) -> str:
 
 
 def setup_plugin_hook_hot_reload(dispatcher: Any, detector: Any) -> Callable[[], None]:
-    """
-    `setupPluginHookHotReload`: on a `policySettings` change, reload the plugin hooks when the
-    plugin-affecting settings changed (`clearPluginCache` + `clearPluginHookCache`, then
-    `loadPluginHooks` fire-and-forget). Returns the unsubscribe function.
-    """
     from app.utils.debug import log_for_debugging
 
     locations = _locations_of(dispatcher)
@@ -196,7 +145,7 @@ def setup_plugin_hook_hot_reload(dispatcher: Any, detector: Any) -> Callable[[],
         async def reload() -> None:
             try:
                 await load_plugin_hooks(dispatcher)
-            except Exception as exc:  # noqa: BLE001 - upstream's `void loadPluginHooks()`: logged, never raised
+            except Exception as exc:
                 logger.error("Plugin hooks reload failed: %s", exc)
 
         task = asyncio.ensure_future(reload())

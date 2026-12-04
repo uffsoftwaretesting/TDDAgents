@@ -1,13 +1,3 @@
-"""
-Opening a URL in the user's browser.
-
-Ported from `reference/claude-code/src/utils/browser.ts` -> `validateUrl`, `openBrowser`.
-The URL must parse and be http(s); `$BROWSER` wins, else `open` on macOS, `rundll32
-url,OpenURL` on Windows and `xdg-open` elsewhere. The answer is whether the command exited 0;
-any failure (a bad URL, a missing command) answers `False`, as upstream's `catch`.
-Not ported: `openPath` (no caller here).
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -17,7 +7,6 @@ from urllib.parse import urlsplit
 
 
 def validate_url(url: str) -> None:
-    """`validateUrl`: raise unless `url` parses as an http(s) URL."""
     try:
         parsed = urlsplit(url)
     except ValueError:
@@ -29,7 +18,6 @@ def validate_url(url: str) -> None:
 
 
 async def _exec_no_throw(command: str, args: list[str]) -> int:
-    """`execFileNoThrow`'s exit code (`1` when the command cannot be started)."""
     try:
         process = await asyncio.create_subprocess_exec(
             command, *args, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL
@@ -40,7 +28,6 @@ async def _exec_no_throw(command: str, args: list[str]) -> int:
 
 
 async def open_browser(url: str) -> bool:
-    """`openBrowser`."""
     try:
         validate_url(url)
     except ValueError:

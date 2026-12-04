@@ -1,16 +1,3 @@
-"""
-Fitting an image to the API's size and dimension limits.
-
-Ported from `reference/claude-code/src/utils/imageResizer.ts`:
-`maybeResizeAndDownsampleImageBuffer`, `compressImageBuffer`, `compressImageBufferWithTokenLimit`
-(with `tryProgressiveResizing`, `applyFormatOptimizations`, `tryPalettePNG`, `tryJPEGConversion`,
-`createUltraCompressedJPEG`), `detectImageFormatFromBuffer` and `createImageMetadataText`.
-
-Upstream uses sharp; here Pillow does the same operations (`fit: inside` + `withoutEnlargement`
-is `thumbnail`, PNG `palette` is an adaptive palette, `jpeg({quality})` is a JPEG save). The
-analytics events and error classification have no equivalent and are not ported.
-"""
-
 from __future__ import annotations
 
 import base64
@@ -18,7 +5,7 @@ import io
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from PIL import Image
 
@@ -34,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 
 class ImageResizeError(Exception):
-    """`ImageResizeError`: the image cannot be fitted to the API limits."""
+    ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,7 +56,6 @@ def _open(buffer: bytes) -> Image.Image:
 
 
 def _fit_inside(image: Image.Image, width: int, height: int) -> Image.Image:
-    """sharp `resize(w, h, {fit: 'inside', withoutEnlargement: true})`."""
     copy = image.copy()
     copy.thumbnail((max(width, 1), max(height, 1)))
     return copy
@@ -82,7 +68,7 @@ def _encode(image: Image.Image, fmt: str, **options: object) -> bytes:
         image.save(out, format="JPEG", quality=options.get("quality", 80))
     elif fmt == "png":
         if options.get("palette"):
-            colors = int(options.get("colors", 256))  # type: ignore[call-overload]
+            colors = int(cast("int | str", options.get("colors", 256)))
             image = image.convert("RGB").quantize(colors=colors)
         image.save(out, format="PNG", optimize=True, compress_level=9)
     elif fmt == "webp":
@@ -97,7 +83,6 @@ def _dims(ow: int, oh: int, dw: int, dh: int) -> ImageDimensions:
 
 
 def maybe_resize_and_downsample_image_buffer(image_buffer: bytes, original_size: int, ext: str) -> ResizeResult:
-    """`maybeResizeAndDownsampleImageBuffer`: resize to the dimension limits and compress to the size limit."""
     if len(image_buffer) == 0:
         raise ImageResizeError("Image file is empty (0 bytes)")
     try:
@@ -177,14 +162,11 @@ def maybe_resize_and_downsample_image_buffer(image_buffer: bytes, original_size:
 
 @dataclass(frozen=True, slots=True)
 class ImageBlockWithDimensions:
-    """`ImageBlockWithDimensions`."""
-
     block: dict[str, Any]
     dimensions: ImageDimensions | None = None
 
 
 def maybe_resize_and_downsample_image_block(image_block: Mapping[str, Any]) -> ImageBlockWithDimensions:
-    """`maybeResizeAndDownsampleImageBlock`: a base64 Anthropic image block resized; any other source as is."""
     source = image_block.get("source") or {}
     if source.get("type") != "base64":
         return ImageBlockWithDimensions(dict(image_block))
@@ -199,7 +181,6 @@ def maybe_resize_and_downsample_image_block(image_block: Mapping[str, Any]) -> I
     )
 
 
-#: `applyFormatOptimizations`.
 _FORMAT_OPTIMIZATIONS: dict[str, dict[str, object]] = {
     "png": {"palette": True}, "jpeg": {"quality": 80}, "webp": {"quality": 80},
 }
@@ -212,7 +193,6 @@ def _compressed(buffer: bytes, media_type: str, original_size: int) -> Compresse
 
 def compress_image_buffer(image_buffer: bytes, max_bytes: int = IMAGE_TARGET_RAW_SIZE,
                           original_media_type: str | None = None) -> CompressedImageResult:
-    """`compressImageBuffer`: progressively smaller renderings until one fits `max_bytes`."""
     fallback = (original_media_type or "").split("/")[-1] or "jpeg"
     fallback = "jpeg" if fallback == "jpg" else fallback
     original_size = len(image_buffer)
@@ -222,17 +202,17 @@ def compress_image_buffer(image_buffer: bytes, max_bytes: int = IMAGE_TARGET_RAW
         if original_size <= max_bytes:
             return _compressed(image_buffer, fmt, original_size)
         width, height = image.size
-        for factor in (1.0, 0.75, 0.5, 0.25):  # `tryProgressiveResizing`
+        for factor in (1.0, 0.75, 0.5, 0.25):
             resized = _fit_inside(image, round((width or 2000) * factor), round((height or 2000) * factor))
             options: dict[str, object] = dict(_FORMAT_OPTIMIZATIONS.get(fmt, {}))
             buffer = _encode(resized, fmt, **options)
             if len(buffer) <= max_bytes:
                 return _compressed(buffer, fmt, original_size)
-        if fmt == "png":  # `tryPalettePNG`
+        if fmt == "png":
             palette = _encode(_fit_inside(image, 800, 800), "png", palette=True, colors=64)
             if len(palette) <= max_bytes:
                 return _compressed(palette, "png", original_size)
-        jpeg = _encode(_fit_inside(image, 600, 600), "jpeg", quality=50)  # `tryJPEGConversion`
+        jpeg = _encode(_fit_inside(image, 600, 600), "jpeg", quality=50)
         if len(jpeg) <= max_bytes:
             return _compressed(jpeg, "jpeg", original_size)
         return _compressed(_encode(_fit_inside(image, 400, 400), "jpeg", quality=20), "jpeg", original_size)
@@ -249,13 +229,11 @@ def compress_image_buffer(image_buffer: bytes, max_bytes: int = IMAGE_TARGET_RAW
 
 def compress_image_buffer_with_token_limit(image_buffer: bytes, max_tokens: int,
                                            original_media_type: str | None = None) -> CompressedImageResult:
-    """`compressImageBufferWithTokenLimit`: `maxBytes = (maxTokens / 0.125) * 0.75`."""
     max_base64_chars = int(max_tokens / 0.125)
     return compress_image_buffer(image_buffer, int(max_base64_chars * 0.75), original_media_type)
 
 
 def detect_image_format_from_buffer(buffer: bytes) -> str:
-    """`detectImageFormatFromBuffer`: the media type from the magic bytes, PNG by default."""
     if len(buffer) < 4:
         return "image/png"
     if buffer[:4] == b"\x89PNG":
@@ -270,7 +248,6 @@ def detect_image_format_from_buffer(buffer: bytes) -> str:
 
 
 def create_image_metadata_text(dims: ImageDimensions, source_path: str | None = None) -> str | None:
-    """`createImageMetadataText`: a note when the image was resized (or has a source path)."""
     ow, oh, dw, dh = dims.original_width, dims.original_height, dims.display_width, dims.display_height
     if not ow or not oh or not dw or not dh or dw <= 0 or dh <= 0:
         return f"[Image source: {source_path}]" if source_path else None

@@ -1,10 +1,3 @@
-"""
-The EnterPlanMode dialog.
-
-Ported from `reference/claude-code/src/components/permissions/EnterPlanModePermissionRequest/
-EnterPlanModePermissionRequest.tsx`, its text verbatim with "Claude" -> "TDDAgents".
-"""
-
 from __future__ import annotations
 
 from app.components.permissions.permission_dialog import PermissionDialog

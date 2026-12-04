@@ -1,27 +1,3 @@
-"""
-Whether a Bash command is read-only, and so may run without a permission rule.
-
-Ported from claude-code v2.1.88 `src/tools/BashTool/readOnlyValidation.ts`, legacy
-(no tree-sitter) path: `isCommandSafeViaFlagParsing`, `makeRegexForSafeCommand`,
-`READONLY_COMMANDS`, `READONLY_COMMAND_REGEXES`, `containsUnquotedExpansion`,
-`isCommandReadOnly`, `commandHasAnyGit`, `GIT_INTERNAL_PATTERNS`, `isGitInternalPath`,
-`extractWritePathsFromSubcommand`, `commandWritesToGitInternalPaths`,
-`checkReadOnlyConstraints`; and `src/utils/git.ts` -> `isCurrentDirectoryBareGitRepo`.
-`BashTool.isReadOnly` is `is_bash_read_only`.
-
-This replaces the Part C4 classifier (`capability.py`) for the Bash tool.
-
-Divergences: the "git outside the original cwd while sandboxed" gate reads
-`SANDBOXED_OUTSIDE_ORIGINAL_CWD`, which Bash's permission check sets for the call
-(`app/tools/bash_tool/bash_permissions.py::bash_tool_has_permission_in_sandbox`) where upstream reads
-`SandboxManager.isSandboxingEnabled() && getCwd() !== getOriginalCwd()`; outside that check (the tool's
-`isReadOnly`, which receives no context) it is unset and the gate does not fire. The
-tool-level predicate (`is_bash_read_only`) receives no context, so its bare-repo check
-uses the process working directory where upstream uses `getCwd()` — the permission
-check passes the workspace root instead. Regexes keep JavaScript semantics (`\\s` is the
-JS whitespace class, `\\b` ASCII, `$` is `\\Z`).
-"""
-
 from __future__ import annotations
 
 import os
@@ -62,10 +38,7 @@ def _keep_var(name: str) -> str:
     return "$" + name
 
 
-# ── flag parsing ─────────────────────────────────────────────────────────────
-
 def is_command_safe_via_flag_parsing(command: str) -> bool:
-    """`isCommandSafeViaFlagParsing`: an allowlisted command whose every flag is known safe."""
     parsed = try_parse_shell_command(command, _keep_var)
     if not parsed.success:
         return False
@@ -121,10 +94,7 @@ def is_command_safe_via_flag_parsing(command: str) -> bool:
     return not (config.callback is not None and config.callback(command, tokens[command_tokens:]))
 
 
-# ── regex allowlist ──────────────────────────────────────────────────────────
-
 def make_regex_for_safe_command(command: str) -> re.Pattern[str]:
-    """`makeRegexForSafeCommand`: the command, then no shell metacharacters at all."""
     return re.compile("^" + command + "(?:" + _S + r"|\Z)[^<>()$`|{}&;\n\r]*\Z")
 
 
@@ -141,7 +111,7 @@ READONLY_COMMANDS: tuple[str, ...] = (
     "sleep", "which", "type", "expr", "test", "getconf", "seq", "tsort", "pr",
 )
 
-_A = re.ASCII  # JS `\b` and `\w` are ASCII
+_A = re.ASCII
 
 READONLY_COMMAND_REGEXES: tuple[re.Pattern[str], ...] = (
     *(make_regex_for_safe_command(c) for c in READONLY_COMMANDS),
@@ -185,7 +155,6 @@ READONLY_COMMAND_REGEXES: tuple[re.Pattern[str], ...] = (
 
 
 def contains_unquoted_expansion(command: str) -> bool:
-    """`containsUnquotedExpansion`: an unquoted glob, or `$VAR` outside single quotes."""
     in_single = False
     in_double = False
     escaped = False
@@ -214,7 +183,6 @@ def contains_unquoted_expansion(command: str) -> bool:
 
 
 def is_command_read_only(command: str) -> bool:
-    """`isCommandReadOnly`: flag-parsed allowlist first, then the regex allowlist."""
     test = command.strip(_JS_TRIM)
     if test.endswith(" 2>&1"):
         test = test[:-5].strip(_JS_TRIM)
@@ -232,10 +200,7 @@ def is_command_read_only(command: str) -> bool:
     return False
 
 
-# ── git hardening ────────────────────────────────────────────────────────────
-
 def command_has_any_git(command: str) -> bool:
-    """`commandHasAnyGit`."""
     from app.tools.bash_tool.bash_permissions import is_normalized_git_command
 
     return any(is_normalized_git_command(sub.strip(_JS_TRIM)) for sub in split_command(command))
@@ -248,7 +213,6 @@ GIT_INTERNAL_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"^hooks(?:/|\Z)"),
 )
 
-#: Commands that delete or edit in place rather than create files at new paths.
 NON_CREATING_WRITE_COMMANDS = frozenset({"rm", "rmdir", "sed"})
 
 
@@ -258,7 +222,6 @@ def is_git_internal_path(path: str) -> bool:
 
 
 def extract_write_paths_from_subcommand(subcommand: str) -> list[str]:
-    """`extractWritePathsFromSubcommand`: paths mkdir/touch/cp/mv would create."""
     parsed = try_parse_shell_command(subcommand, _keep_var)
     if not parsed.success:
         return []
@@ -273,7 +236,6 @@ def extract_write_paths_from_subcommand(subcommand: str) -> list[str]:
 
 
 def command_writes_to_git_internal_paths(command: str) -> bool:
-    """`commandWritesToGitInternalPaths`: creates HEAD/objects/refs/hooks, by command or `>`."""
     for sub in split_command(command):
         trimmed = sub.strip(_JS_TRIM)
         if any(is_git_internal_path(p) for p in extract_write_paths_from_subcommand(trimmed)):
@@ -284,7 +246,6 @@ def command_writes_to_git_internal_paths(command: str) -> bool:
 
 
 def is_current_directory_bare_git_repo(cwd: str) -> bool:
-    """`isCurrentDirectoryBareGitRepo`: no valid `.git/HEAD`, but HEAD/objects/refs in cwd."""
     git_path = os.path.join(cwd, ".git")
     if os.path.isfile(git_path):
         return False
@@ -297,22 +258,17 @@ def is_current_directory_bare_git_repo(cwd: str) -> bool:
     )
 
 
-# ── checkReadOnlyConstraints ─────────────────────────────────────────────────
-
 def _passthrough(message: str) -> PermissionResult:
     return PermissionResult(behavior=PermissionBehavior.PASSTHROUGH, message=message)
 
 
 NOT_READ_ONLY = "Command is not read-only, requires further permission checks"
-#: `SandboxManager.isSandboxingEnabled() && getCwd() !== getOriginalCwd()` for the permission check in
-#: progress: git outside the original directory may meet bare-repo files a sandboxed command planted there.
 SANDBOXED_OUTSIDE_ORIGINAL_CWD: ContextVar[bool] = ContextVar("sandboxed_outside_original_cwd", default=False)
 
 
 def check_read_only_constraints(
     command: str, compound_command_has_cd: bool, cwd: str | None = None
 ) -> PermissionResult:
-    """`checkReadOnlyConstraints`: 'allow' only when every subcommand is read-only."""
     if not try_parse_shell_command(command, _keep_var).success:
         return _passthrough("Command cannot be parsed, requires further permission checks")
     if bash_command_is_safe(command).behavior != PermissionBehavior.PASSTHROUGH:
@@ -349,7 +305,6 @@ def check_read_only_constraints(
 
 
 def is_bash_read_only(args: dict[str, Any], cwd: str | None = None) -> bool:
-    """`BashTool.isReadOnly`."""
     from app.tools.bash_tool.bash_permissions import command_has_any_cd
 
     command = str(args.get("command") or "")

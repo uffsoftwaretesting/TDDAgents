@@ -1,10 +1,3 @@
-"""
-The memory prompt when team memory is on: a private and a shared directory.
-
-Ported from `reference/claude-code/src/memdir/teamMemPrompts.ts` -> `buildCombinedMemoryPrompt`,
-verbatim with this build's tool names.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -25,7 +18,6 @@ from app.memdir.memory_types import (
 
 def build_combined_memory_prompt(auto_dir: str, team_dir: str, extra_guidelines: Sequence[str] = (),
                                  skip_index: bool = False, past_context: Sequence[str] = ()) -> str:
-    """`buildCombinedMemoryPrompt`."""
     lines = [
         "# Memory",
         "",

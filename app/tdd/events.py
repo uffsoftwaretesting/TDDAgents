@@ -1,20 +1,3 @@
-"""
-The run's `emit_event` sink (Phase 6): every transition, with the evidence beside it.
-
-Upstream has no equivalent — `query.ts` keeps its `transition` on the loop state for tests
-and never persists it. TDDAgents needs it persisted because the paper's F1/F2 flows are
-*shapes of transition history* (Part L): a flow is F1 when the ledger confirmed RED before
-GREEN passed. So each `Transition` and the final `Terminated` is written with a snapshot of
-the authoritative ledger and the last `RunTests` exit code, read from `AppState` at the
-moment the event fires. Nothing here is taken from a model's message.
-
-The file is `<project dir>/<session id>/events.jsonl` — inside the session directory, next
-to `subagents/` and `tool-results/`, so a directory listing of `*.jsonl` session files never
-mistakes it for a transcript. Each event is appended as it happens, never rewritten, so a
-killed run still leaves its history. Sidechains (workers) do not get this sink: their
-transitions are not the sub-requirement's flow.
-"""
-
 from __future__ import annotations
 
 import json
@@ -33,41 +16,26 @@ EVENTS_FILE_NAME = "events.jsonl"
 
 
 def events_path(session_id: str, cwd: str | Path) -> Path:
-    """`<project dir>/<session id>/events.jsonl`."""
     return get_project_dir(cwd) / session_id / EVENTS_FILE_NAME
 
 
 class TransitionEventRecorder:
-    """`LoopDeps.emit_event` for one sub-requirement's main loop."""
-
     def __init__(self, store: AppStateStore, path: Path | None, *, session_id: str, plan_index: int) -> None:
         self.store = store
         self.path = path
         self.plan_index = plan_index
         self.log = EventLog(session_id=session_id)
-        #: Every entry as it is recorded (the stream-json runner's `tdd_transition` / `tdd_plan`).
         self.on_entry: Any = None
         self._turn = 1
-        # Items already done when the run opened (a resumed session) were logged by their own run.
         self._logged_done = {item.id for item in store.get().tdd_plan.items if item.completed_by is not None}
 
     def _plan_index(self, plan: Any) -> int:
-        """
-        The 0-based position of the item the work is on (the number of items when all are
-        done). One session spans the whole plan since Phase 11, so it is read at each event;
-        a run with no plan keeps the index it was opened with.
-        """
         if not plan.items:
             return self.plan_index
         current = plan.current
         return len(plan.items) if current is None else plan.items.index(current)
 
     def _log_completed_items(self, plan: Any) -> None:
-        """
-        A `plan_item` event for each item newly done, with the ledger that completed it. The plan
-        advance restarts the ledger in RED at once (at the tool boundary or at a stop), so the
-        transition after it no longer shows the cycle; this entry is its record.
-        """
         for index, item in enumerate(plan.items):
             ledger = item.completed_by
             if ledger is None or item.id in self._logged_done:

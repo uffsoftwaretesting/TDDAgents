@@ -1,17 +1,8 @@
-"""
-A nested mapping drawn as a tree.
-
-Ported from `reference/claude-code/src/utils/treeify.ts` -> `TreeNode`, `treeify` (the
-`showValues` rendering, without the theme colours: the REPL prints plain lines). Keys that are array
-indices come first, in numeric order, as a JS object enumerates them.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Any
 
-#: `figures.lineUpDownRight`, `figures.lineUpRight`, `figures.lineVertical`.
 BRANCH, LAST_BRANCH, LINE, EMPTY = "├", "└", "│", " "
 
 TreeNode = Mapping[str, Any]
@@ -22,13 +13,11 @@ def _is_index(key: str) -> bool:
 
 
 def js_keys(node: Mapping[str, Any]) -> list[str]:
-    """`Object.keys`: the integer-like keys ascending, then the rest in insertion order."""
     keys = [str(k) for k in node]
     return sorted((k for k in keys if _is_index(k)), key=int) + [k for k in keys if not _is_index(k)]
 
 
 def treeify(tree: TreeNode) -> str:
-    """`treeify(obj, {showValues: true})`."""
     keys = js_keys(tree)
     if not keys:
         return "(empty)"
