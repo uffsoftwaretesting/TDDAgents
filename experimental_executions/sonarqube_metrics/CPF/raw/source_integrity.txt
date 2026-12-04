@@ -1,0 +1,1 @@
+src+tests SHA256 (inalterado antes/depois da análise): 384c55324d2ef773340a04a845101e6edba3a02304a14de1db68a901f1911a7d

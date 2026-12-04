@@ -1,0 +1,219 @@
+{
+  "api": "CPF",
+  "project_key": "tddagents-api-cpf",
+  "generated_at": "2026-11-25 09:45:14",
+  "sonarqube_version": "26.11.0.134175",
+  "analysis": {
+    "key": "aea734b6-21db-468e-b9ad-29aca375e6a3",
+    "date": "2026-11-25T12:44:23+0000",
+    "events": [
+      {
+        "key": "368ca2b4-6437-471d-b488-2b9a4f32988f",
+        "category": "VERSION",
+        "name": "1.0"
+      }
+    ],
+    "projectVersion": "1.0",
+    "manualNewCodePeriodBaseline": false,
+    "detectedCI": "undetected"
+  },
+  "measures": {
+    "complexity": 97.0,
+    "duplicated_lines_density": 0.0,
+    "duplicated_lines": 0.0,
+    "functions": 47.0,
+    "classes": 0.0,
+    "statements": 182.0,
+    "sqale_index": 4.0,
+    "sqale_rating": 1.0,
+    "test_execution_time": 2835.0,
+    "bugs": 0.0,
+    "test_failures": 0.0,
+    "lines_to_cover": 521.0,
+    "uncovered_conditions": 5.0,
+    "branch_coverage": 96.5,
+    "duplicated_files": 0.0,
+    "ncloc": 608.0,
+    "line_coverage": 98.7,
+    "lines": 716.0,
+    "test_errors": 0.0,
+    "coverage": 98.2,
+    "reliability_rating": 1.0,
+    "code_smells": 2.0,
+    "security_rating": 1.0,
+    "sqale_debt_ratio": 0.0,
+    "security_hotspots": 0.0,
+    "security_review_rating": 1.0,
+    "alert_status": "OK",
+    "test_success_density": 100.0,
+    "tests": 707.0,
+    "uncovered_lines": 7.0,
+    "cognitive_complexity": 47.0,
+    "duplicated_blocks": 0.0,
+    "files": 14.0,
+    "vulnerabilities": 0.0,
+    "conditions_to_cover": 144.0,
+    "skipped_tests": 0.0,
+    "code_smells_density": 0.3289473684210526,
+    "cognitive_complexity_max_function": 6.0,
+    "complexity_max_function": 10.0,
+    "function_lines_max": 35.0,
+    "function_params_max": 5.0
+  },
+  "rules": [
+    {
+      "metric": "test_success_density",
+      "label": "Sucesso dos Testes",
+      "operator": ">=",
+      "threshold": 100.0,
+      "suffix": "%",
+      "value": 100.0,
+      "status": "PASSED"
+    },
+    {
+      "metric": "cognitive_complexity_max_function",
+      "label": "Compl. Cognitiva (max/func)",
+      "operator": "<=",
+      "threshold": 15.0,
+      "suffix": "",
+      "value": 6.0,
+      "status": "PASSED"
+    },
+    {
+      "metric": "complexity_max_function",
+      "label": "Compl. Ciclomatica (max/func)",
+      "operator": "<=",
+      "threshold": 10.0,
+      "suffix": "",
+      "value": 10.0,
+      "status": "PASSED"
+    },
+    {
+      "metric": "function_lines_max",
+      "label": "Tamanho de Funcao (max linhas)",
+      "operator": "<=",
+      "threshold": 200.0,
+      "suffix": "",
+      "value": 35.0,
+      "status": "PASSED"
+    },
+    {
+      "metric": "function_params_max",
+      "label": "Parametros por Funcao (max)",
+      "operator": "<=",
+      "threshold": 7.0,
+      "suffix": "",
+      "value": 5.0,
+      "status": "PASSED"
+    },
+    {
+      "metric": "code_smells_density",
+      "label": "Densidade Code Smells",
+      "operator": "<=",
+      "threshold": 5.0,
+      "suffix": "",
+      "value": 0.3289473684210526,
+      "status": "PASSED"
+    },
+    {
+      "metric": "duplicated_lines_density",
+      "label": "Duplicacao de Codigo",
+      "operator": "<=",
+      "threshold": 3.0,
+      "suffix": "%",
+      "value": 0.0,
+      "status": "PASSED"
+    },
+    {
+      "metric": "coverage",
+      "label": "Cobertura de Testes",
+      "operator": ">=",
+      "threshold": 90.0,
+      "suffix": "%",
+      "value": 98.2,
+      "status": "PASSED"
+    },
+    {
+      "metric": "branch_coverage",
+      "label": "Cobertura de Branches",
+      "operator": ">=",
+      "threshold": 90.0,
+      "suffix": "%",
+      "value": 96.5,
+      "status": "PASSED"
+    },
+    {
+      "metric": "sqale_debt_ratio",
+      "label": "Debt Ratio",
+      "operator": "<=",
+      "threshold": 5.0,
+      "suffix": "%",
+      "value": 0.0,
+      "status": "PASSED"
+    },
+    {
+      "metric": "sqale_rating",
+      "label": "Rating Manutenibilidade",
+      "operator": "<=",
+      "threshold": 1.0,
+      "suffix": "rating",
+      "value": 1.0,
+      "status": "PASSED"
+    },
+    {
+      "metric": "reliability_rating",
+      "label": "Rating Confiabilidade",
+      "operator": "<=",
+      "threshold": 1.0,
+      "suffix": "rating",
+      "value": 1.0,
+      "status": "PASSED"
+    },
+    {
+      "metric": "security_rating",
+      "label": "Rating Seguranca",
+      "operator": "<=",
+      "threshold": 1.0,
+      "suffix": "rating",
+      "value": 1.0,
+      "status": "PASSED"
+    },
+    {
+      "metric": "security_review_rating",
+      "label": "Rating Revisao Seguranca",
+      "operator": "<=",
+      "threshold": 1.0,
+      "suffix": "rating",
+      "value": 1.0,
+      "status": "PASSED"
+    },
+    {
+      "metric": "bugs",
+      "label": "Bugs",
+      "operator": "<=",
+      "threshold": 0.0,
+      "suffix": "",
+      "value": 0.0,
+      "status": "PASSED"
+    },
+    {
+      "metric": "vulnerabilities",
+      "label": "Vulnerabilidades",
+      "operator": "<=",
+      "threshold": 0.0,
+      "suffix": "",
+      "value": 0.0,
+      "status": "PASSED"
+    },
+    {
+      "metric": "security_hotspots",
+      "label": "Security Hotspots",
+      "operator": "<=",
+      "threshold": 0.0,
+      "suffix": "",
+      "value": 0.0,
+      "status": "PASSED"
+    }
+  ],
+  "overall_status": "PASSED"
+}

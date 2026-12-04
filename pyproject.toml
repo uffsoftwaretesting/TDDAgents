@@ -1,0 +1,98 @@
+# Tooling configuration for the TDDAgents source tree itself (`app/` and `tests/`).
+#
+# This file deliberately declares no [project] and no [build-system] table: the repo is
+# run with `python -m app.main`, never installed, and adding those would change how pip
+# treats the directory. Only [tool.*] sections belong here.
+#
+# flake8 cannot read pyproject.toml, so its configuration lives in setup.cfg.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "sandbox: runs a real bubblewrap sandbox; skipped unless bwrap and socat both work on the host",
+]
+
+[tool.mypy]
+# The repo uses implicit namespace packages (no __init__.py outside graph/nodes), so
+# mypy needs to be told how to map file paths to module names.
+namespace_packages = true
+explicit_package_bases = true
+mypy_path = "."
+
+# Strict is achievable here and already holds for every module listed in the quality
+# gate. Legacy modules are excluded until the phase that rewrites them brings them up.
+strict = true
+
+files = ["app", "tests"]
+
+[[tool.mypy.overrides]]
+# The E2B SDK ships no py.typed marker. app/sandbox/adapter.py casts at the boundary so
+# the untyped surface cannot leak past it.
+module = ["e2b.*", "e2b_code_interpreter.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Tests are type-checked for real type errors, but not required to annotate every test
+# function and fixture. Under full strict that is 152 "missing annotation" reports and
+# essentially no signal — the ceremony would crowd out the findings worth having.
+module = ["tests.*", "conftest"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+disallow_untyped_calls = false
+disallow_any_generics = false
+
+[[tool.mypy.overrides]]
+# The seam modules (CLAUDE.md "Exempt: the seam modules"): the LLM provider factory, its
+# token callback.
+module = ["app.utils.chat_model_factory", "app.utils.token_metrics"]
+ignore_errors = true
+
+[tool.mutmut]
+# Only modules that carry offline unit tests. Mutating untested code produces a wall of
+# survivors that says nothing about test quality. This list grows as later phases add
+# tested modules — that growth is part of the quality gate, not an afterthought.
+paths_to_mutate = ["app/"]
+# The seam modules are exempt (CLAUDE.md): they are the boundary to E2B and the LLM, and
+# are verified by a static surface check and an end-to-end run instead. app/config holds
+# environment constants only.
+do_not_mutate = [
+    "app/sandbox/*",
+    "app/utils/chat_model_factory.py",
+    "app/utils/token_metrics.py",
+    "app/config/*",
+    "app/screens/terminal_io.py",
+    # The sandbox's process and socket seams (2026-11-08): the subprocess launches, the proxies and the
+    # socat bridge. Each names its exemption and its end-to-end test in its docstring.
+    "app/utils/sandbox/runtime/ripgrep.py",
+    "app/utils/sandbox/runtime/http_proxy.py",
+    "app/utils/sandbox/runtime/socks_proxy.py",
+    "app/utils/sandbox/runtime/linux_network_bridge.py",
+    "app/utils/sandbox/runtime/network_host.py",
+    "app/utils/sandbox/bwrap_probe.py",
+]
+tests_dir = ["tests/"]
+
+
+# Required, and easy to get wrong: mutmut copies the project into mutants/ and runs the
+# suite there, but copy_src_dir() walks ONLY paths_to_mutate. Without this, app/config/
+# is never copied, every mutant dies of ImportError instead of of a real assertion, and
+# the run reports a meaningless 100%.
+also_copy = ["app/", "requirements.txt", ".tddagents/", "docs/", "scripts/"]
+
+[tool.ruff]
+# flake8's `max-line-length` (setup.cfg), so isort wraps imports where flake8 would.
+line-length = 120
+
+[tool.ruff.lint]
+extend-select = ["PGH004"]
+ignore = ["BLE001", "ASYNC230", "B023", "FLY002", "TRY004", "S110", "B033"]
+# flake8 is the project linter of record (setup.cfg); these are its codes, so a `# noqa`
+# for them is not an unused directive to ruff. BLE001 marks every deliberate catch-all
+# (CLAUDE.md), also where ruff's rule stays quiet (the handler logs or re-raises); S311,
+# E731 and N802 mark deliberate choices for the reader.
+external = ["E302", "E402", "E501", "W291", "W293", "BLE001", "S311", "E731", "N802"]
+
+[tool.ruff.lint.isort]
+# `app/services/mcp/` shares its name with the MCP SDK, which isort would otherwise take for a
+# local package inside that directory.
+known-third-party = ["mcp"]

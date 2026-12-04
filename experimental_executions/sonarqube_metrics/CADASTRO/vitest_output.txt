@@ -1,0 +1,128 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.1.1 /tmp/claude-1000/-home-amaro/d9bd0b34-66dd-49dc-8667-7278925c1ee8/scratchpad/sonar-cadastro-STlbCe
+      Coverage enabled with v8
+
+ ✓ tests/app/cadastro.test.ts (59 tests) 719ms
+ ✓ tests/app/logs.test.ts (67 tests) 818ms
+ ✓ tests/server/server.test.ts (55 tests) 1104ms
+ ✓ tests/server/buildAppSemListen.test.ts (6 tests) 215ms
+ ✓ tests/app/erros.test.ts (126 tests) 1357ms
+ ✓ tests/app/docs.test.ts (159 tests) 1418ms
+ ✓ tests/schemas/obrigatoriedade.test.ts (92 tests) 25ms
+ ✓ tests/infrastructure/logger.test.ts (35 tests) 84ms
+ ✓ tests/services/cadastroService.test.ts (33 tests) 70ms
+ ✓ tests/project/compose.test.ts (17 tests) 420ms
+   ✓ docker-compose.yml (RF030, RF032) (15)
+     ✓ docker compose config (quando disponivel) valida o arquivo e confirma os valores 403ms
+ ✓ tests/project/readme.test.ts (75 tests) 34ms
+ ✓ tests/infrastructure/hash.test.ts (25 tests) 2134ms
+   ✓ createHashService - senhas variadas (7)
+     ✓ processa 5 hashes concorrentes corretamente 328ms
+ ✓ tests/config/env.test.ts (69 tests) 21ms
+ ✓ tests/schemas/email.test.ts (83 tests) 22ms
+ ✓ tests/schemas/senha.test.ts (31 tests) 12ms
+ ✓ tests/schemas/dataNascimento.test.ts (69 tests) 19ms
+ ✓ tests/infrastructure/database.test.ts (19 tests) 1025ms
+   ✓ createPool (19)
+     ✓ um backend terminado pelo servidor nao derruba o processo e o pool segue atendendo 332ms
+ ✓ tests/project/estrutura.test.ts (24 tests) 21ms
+ ✓ tests/schemas/nome.test.ts (38 tests) 19ms
+ ✓ tests/config/envFiles.test.ts (16 tests) 13ms
+ ✓ tests/schemas/agregacao.test.ts (29 tests) 14ms
+ ✓ tests/infrastructure/errors.test.ts (25 tests) 16ms
+ ✓ tests/project/package.test.ts (47 tests) 25ms
+ ✓ tests/infrastructure/migrate.test.ts (16 tests) 3682ms
+   ✓ migrate (6)
+     ✓ cria a tabela usuarios no schema corrente do pool com colunas e tipos corretos 1555ms
+   ✓ runMigrate (10)
+     ✓ com URL valida cria a tabela no schema indicado por search_path e encerra o pool 608ms
+ ✓ tests/server/processo.test.ts (8 tests) 4229ms
+   ✓ processo compilado: server.js (8)
+     ✓ variaveis do processo vencem o .env: inicia, serve 200 e SIGTERM encerra com 0 368ms
+     ✓ o .env e usado quando o processo nao define as variaveis: serve 200 e SIGTERM encerra com 0 326ms
+     ✓ SIGINT encerra com 0 e libera a porta 321ms
+     ✓ processo valido mantem-se em execucao (nao sai sozinho) 818ms
+ ✓ tests/project/build.test.ts (6 tests) 5030ms
+ ✓ tests/project/migrateCli.test.ts (9 tests) 8817ms
+   ✓ CLI de migracao compilada (RF028, RF030) (9)
+     ✓ com DATABASE_URL valida sai com 0, imprime "Migração concluída." e cria a tabela usuarios 2866ms
+     ✓ e idempotente: executar duas vezes seguidas termina com 0 nas duas e preserva os dados 416ms
+ ✓ tests/app/errosDb.test.ts (11 tests) 10656ms
+   ✓ erros estruturais com PostgreSQL real nao criam linhas (9)
+     ✓ 415 (sem Content-Type e text/plain) nao cria linhas 645ms
+     ✓ 413 (102401 bytes, com Content-Length e em stream) nao cria linhas 515ms
+     ✓ 400 JSON_MALFORMADO nao cria linhas 430ms
+     ✓ 422 PAYLOAD_INVALIDO nao cria linhas 501ms
+     ✓ 422 DADOS_INVALIDOS (corpo vazio, em branco e campos invalidos) nao cria linhas 515ms
+     ✓ 404 em rotas nao mapeadas (inclusive com corpo valido de cadastro) nao cria linhas 3008ms
+     ✓ apos todos os erros estruturais, um cadastro valido segue funcionando (201 e uma linha) 632ms
+     ✓ corpo de exatamente 102400 bytes e aceito e grava uma linha 441ms
+     ✓ __proto__ no corpo nao causa 500, nao polui Object.prototype e grava uma linha 550ms
+   ✓ 500 ERRO_INTERNO com PostgreSQL real (2)
+     ✓ pool encerrado pelo teste responde 500 ERRO_INTERNO e uma nova app em pool novo se recupera 536ms
+     ✓ com o pool encerrado, erros estruturais continuam respondendo com o catalogo (sem tocar no banco) 394ms
+ ✓ tests/app/cadastroDb.test.ts (12 tests) 11544ms
+   ✓ POST /api/v1/usuarios com PostgreSQL real (4)
+     ✓ registra o usuario, responde 201 e persiste a linha esperada 788ms
+     ✓ nome e e-mail sao persistidos normalizados 568ms
+     ✓ com TZ=America/Sao_Paulo a data_nascimento continua 1990-05-20 na resposta e no banco 444ms
+     ✓ id, criado_em, senha_hash, admin e perfil do cliente sao ignorados e nao persistidos 612ms
+   ✓ POST /api/v1/usuarios unicidade com PostgreSQL real (RF010, RF014) (6)
+     ✓ 10 requisicoes concorrentes com o mesmo e-mail resultam em um 201, nove 409 e uma linha 2981ms
+     ✓ e-mail igual ja cadastrado responde 409 e nao altera o primeiro usuario 575ms
+     ✓ e-mail com maiusculas ja cadastrado responde 409 e nao altera o primeiro usuario 465ms
+     ✓ e-mail com espacos e caixa alta ja cadastrado responde 409 e nao altera o primeiro usuario 649ms
+     ✓ 422 nao cria linhas e 422 precede 409 com e-mail ja cadastrado 600ms
+     ✓ o cadastro persiste apos app.close(): novo buildApp no mesmo schema responde 409 523ms
+   ✓ ciclo de vida do pool (2)
+     ✓ app.close() nao encerra um pool fornecido pelo chamador 434ms
+     ✓ buildApp com config.databaseUrl e sem pool cria o proprio pool e grava no banco 452ms
+ ✓ tests/infrastructure/usuarioRepository.test.ts (33 tests) 20781ms
+   ✓ inserir e buscarPorEmail (9)
+     ✓ devolve todos os campos iguais ao que foi inserido 503ms
+     ✓ o objeto lido tem exatamente os campos de UsuarioRegistrado 606ms
+     ✓ buscarPorEmail devolve null quando o email nao existe 429ms
+     ✓ buscarPorEmail escolhe o usuario certo entre varios 493ms
+     ✓ armazena senha_hash exatamente como recebido 559ms
+     ✓ preserva unicode (nome com nome unicode chines) 3073ms
+     ✓ preserva unicode (nome com emoji) 514ms
+     ✓ preserva unicode (nome acentuado) 416ms
+     ✓ grava a tupla em uma unica linha com os tipos esperados 488ms
+   ✓ data_nascimento como texto (10)
+     ✓ permanece 1990-05-20 com TZ=America/Sao_Paulo 504ms
+     ✓ permanece 1990-05-20 com TZ=Pacific/Kiritimati 519ms
+     ✓ permanece 1990-05-20 com TZ=UTC 411ms
+     ✓ permanece 1990-05-20 com TZ=Pacific/Pago_Pago 319ms
+     ✓ preserva a data limite 1900-01-01 em tres fusos 1103ms
+     ✓ preserva a data limite 2024-02-29 em tres fusos 944ms
+     ✓ preserva a data limite 2000-02-29 em tres fusos 943ms
+     ✓ preserva a data limite 1999-12-31 em tres fusos 934ms
+     ✓ preserva a data limite 2026-11-22 em tres fusos 917ms
+     ✓ criado_em preserva o instante exato em fusos diferentes 902ms
+
+ Test Files  30 passed (30)
+      Tests  1294 passed (1294)
+   Start at  09:45:16
+   Duration  21.34s (tests 92%, transform 4%, import 4%, worker 1%)
+
+JUNIT report written to /tmp/claude-1000/-home-amaro/d9bd0b34-66dd-49dc-8667-7278925c1ee8/scratchpad/sonar-cadastro-STlbCe/test-results.xml
+[34m % [39m[2mCoverage report from [22m[33mv8[39m
+-------------------|---------|----------|---------|---------|-------------------
+File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
+-------------------|---------|----------|---------|---------|-------------------
+All files          |   96.53 |     93.6 |   93.25 |   97.69 |                   
+ src               |   91.52 |       75 |   73.33 |   98.07 |                   
+  server.ts        |    87.5 |    63.63 |   66.66 |   97.22 | 90                
+ ...infrastructure |   92.78 |    89.65 |   93.75 |   93.33 |                   
+  migrate.ts       |   74.07 |     64.7 |      60 |      75 | 50-58             
+-------------------|---------|----------|---------|---------|-------------------
+
+=============================== Coverage summary ===============================
+Statements   : 96.53% ( 334/346 )
+Branches     : 93.6% ( 205/219 )
+Functions    : 93.25% ( 83/89 )
+Lines        : 97.69% ( 297/304 )
+================================================================================

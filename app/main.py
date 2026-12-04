@@ -1,31 +1,49 @@
-import hashlib
-import logging
-import uuid
 import argparse
+import json
+import logging
 import os
 import sys
 import textwrap
+from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
-# Permite executar este arquivo diretamente sem perder imports absolutos `app.*`.
 if __package__ in (None, ""):
     project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     if project_root not in sys.path:
         sys.path.insert(0, project_root)
 
-from app.utils.resilience_metrics import write_resilience_metrics
-from app.utils.pass_rate import write_pass_rate_report
-
 from dotenv import load_dotenv
 
-from app.graph.subgraphs.requirements_orchestrator_subgraph import RequirementsOrchestrator
-from app.graph.orchestrator import TDDOrchestrator
+from app.bootstrap.state import set_flag_settings_path
+from app.cli.print import DevelopmentOutcome, HeadlessOptions
+from app.components.design_system.dialog import is_option_number
+from app.components.trust_dialog.trust_dialog import TrustDialogExit
+from app.constants.product import CLI_COMMAND, VERSION
+from app.query.transitions import Terminal
+from app.session.driver import (
+    SessionOptions,
+    derive_thread_id,
+    develop_headless,
+    develop_interactive,
+    fresh_thread_id,
+    rewind_files_headless,
+    session_exists,
+)
+from app.tdd.plan import ItemStatus, TddPlan
+from app.tools.ask_user_question_tool.ask_user_question_tool import render_questions
+from app.types.permissions import PERMISSION_MODES
+from app.utils.claudemd import is_env_truthy
+from app.utils.debug import TERMINAL_LOG_FORMAT, install_terminal_log_filter
+from app.utils.sandbox.sandbox_adapter import SandboxUnavailableError
+from app.utils.tempfile import generate_temp_file_path
+from app.workspace.project import load_sandbox_profile
 
 logging.basicConfig(
     level=logging.WARNING,
-    format="%(asctime)s [%(levelname)s] %(message)s",
+    format=TERMINAL_LOG_FORMAT,
 )
-# Silencia logs verbosos de bibliotecas base
+install_terminal_log_filter()
 for noisy_logger in ("httpx", "httpcore", "anthropic", "e2b"):
     logging.getLogger(noisy_logger).setLevel(logging.ERROR)
 
@@ -33,356 +51,844 @@ logger = logging.getLogger("TDDMain")
 logger.setLevel(logging.INFO)
 
 
-def make_thread_id(specification: str) -> str:
-    """Deriva um thread_id estável puramente a partir do texto da especificação."""
-    payload = f"sandbox::{specification}"
-    return "tdd-" + hashlib.sha1(payload.encode()).hexdigest()[:16]
+def read_initial_request(args: argparse.Namespace) -> str | None:
+    if args.spec:
+        return Path(args.spec).read_text(encoding="utf-8").strip()
+    if args.prompt:
+        return str(args.prompt).strip()
+    if args.print and args.input_format != "stream-json" and not sys.stdin.isatty():
+        return sys.stdin.read().strip() or None
+    return None
 
 
-def get_initial_user_prompt() -> str:
-    """
-    Exibe o menu de casos de uso lendo os arquivos .txt do diretório specs,
-    mostra o aviso padrão e retorna o prompt escolhido (ou digitado) pelo usuário.
-    """
-    mensagem_aviso = (
-        "ATENÇÃO: O agente Analista pode perguntar mais detalhes sobre os requisitos, "
-        "o que irá requerer mais interação e prompts provenientes do usuário. Para fins "
-        "da pesquisa científica realizada, consideramos tentativas onde o agente Analista não "
-        "perguntava nenhum detalhe a mais de implementação e considerava o prompt inicial "
-        "suficiente para elicitar os requisitos. Por isso, recomendamos que, ao acionar "
-        "alguma das opções utilizadas de prompt, descarte quaisquer tentativas "
-        "de pedidos de detalhamento maior. Somente considere aquelas tentatiivas em que o prompt INICIAL é suficiente para elicitação de requisitos.\n"
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    return build_parser().parse_args(argv)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Runs the TDDAgents pipeline: requirements, plan, then test-driven development of the plan.",
     )
-    print(mensagem_aviso)
+    parser.add_argument("prompt", nargs="?", default=None, help="The initial request (instead of the menu).")
+    parser.add_argument("-v", "--version", action="version", version=f"{VERSION} (TDDAgents)",
+                        help="Output the version number")
+    parser.add_argument("-p", "--print", action="store_true", help="Headless: ask nothing, exit non-zero on failure.")
+    parser.add_argument("--spec", default=None, help="Read the initial request from this file.")
+    parser.add_argument("--fresh", action="store_true", help="Forces a new run by generating a random thread_id.")
+    parser.add_argument("--thread-id", default=None, help="Explicitly sets the thread_id (continues that session).")
+    parser.add_argument("-c", "--continue", dest="continue_session", action="store_true",
+                        help="Continue the most recent conversation")
+    parser.add_argument("-r", "--resume", nargs="?", const=True, default=None,
+                        help="Resume a conversation by session ID, or open interactive picker with optional "
+                             "search term")
+    parser.add_argument("--fork-session", action="store_true",
+                        help="When resuming, create a new session ID instead of reusing the original "
+                             "(use with --resume or --continue)")
+    parser.add_argument("--session-id", default=None,
+                        help="Use a specific session ID for the conversation (must be a valid UUID)")
+    parser.add_argument("--permission-mode", choices=[str(m) for m in PERMISSION_MODES], default=None)
+    parser.add_argument("--settings", default=None, metavar="<file-or-json>",
+                        help="Path to a settings JSON file or a JSON string to load additional settings from")
+    parser.add_argument("--dangerously-skip-permissions", action="store_true")
+    sandbox_mode = parser.add_mutually_exclusive_group()
+    sandbox_mode.add_argument("--sandbox", action="store_true",
+                              help="Run this session in the sandbox (flag settings: the profile in "
+                                   ".tddagents/settings.sandbox.json).")
+    sandbox_mode.add_argument("--no-sandbox", action="store_true",
+                              help="Run this session without the sandbox (flag settings: sandbox.enabled false).")
+    parser.add_argument("--coordinator", action="store_true", help="Run development in coordinator mode.")
+    parser.add_argument("-d", "--debug", nargs="?", const=True, default=None, metavar="filter",
+                        help='Enable debug mode with optional category filtering (e.g., "api,hooks" or "!1p,!file")')
+    parser.add_argument("-d2e", "--debug-to-stderr", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--debug-file", default=None, metavar="<path>",
+                        help="Write debug logs to a specific file path (implicitly enables debug mode)")
+    parser.add_argument("--verbose", action="store_true", help="Override verbose mode setting from config")
+    parser.add_argument("--output-format", choices=OUTPUT_FORMATS, default=None,
+                        help='Output format (only works with --print): "text" (default), "json" (single result), '
+                             'or "stream-json" (realtime streaming)')
+    parser.add_argument("--input-format", default=None,
+                        help='Input format (only works with --print): "text" (default), or "stream-json" '
+                             '(realtime streaming input)')
+    parser.add_argument("--include-partial-messages", action="store_true",
+                        help="Include partial message chunks as they arrive (only works with --print and "
+                             "--output-format=stream-json)")
+    parser.add_argument("--include-hook-events", action="store_true",
+                        help="Include all hook lifecycle events in the output stream (only works with "
+                             "--output-format=stream-json)")
+    parser.add_argument("--replay-user-messages", action="store_true",
+                        help="Re-emit user messages from stdin back on stdout for acknowledgment (only works with "
+                             "--input-format=stream-json and --output-format=stream-json)")
+    parser.add_argument("--permission-prompt-tool", default=None, help=argparse.SUPPRESS)
+    parser.add_argument("--max-turns", type=int, default=None, help=argparse.SUPPRESS)
+    parser.add_argument("--thinking", choices=("enabled", "adaptive", "disabled"), default=None,
+                        help=argparse.SUPPRESS)
+    parser.add_argument("--max-thinking-tokens", type=int, default=None, help=argparse.SUPPRESS)
+    parser.add_argument("--agents", type=agents_flag, default=None,
+                        help='JSON object defining custom agents (e.g. \'{"reviewer": {"description": '
+                             '"Reviews code", "prompt": "You are a code reviewer"}}\')')
+    parser.add_argument("--json-schema", type=json_schema_flag, default=None,
+                        help='JSON Schema for structured output validation. Example: '
+                             '{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}')
+    parser.add_argument("--max-budget-usd", type=max_budget_usd, default=None, help=argparse.SUPPRESS)
+    parser.add_argument("--system-prompt", default=None, help="System prompt to use for the session")
+    parser.add_argument("--system-prompt-file", default=None, help=argparse.SUPPRESS)
+    parser.add_argument("--append-system-prompt", default=None,
+                        help="Append a system prompt to the default system prompt")
+    parser.add_argument("--append-system-prompt-file", default=None, help=argparse.SUPPRESS)
+    parser.add_argument("--rewind-files", default=None, metavar="<user-message-id>", help=argparse.SUPPRESS)
+    parser.add_argument("--plugin-dir", dest="plugin_dir", action="append", default=[], metavar="<path>",
+                        help="Load plugins from a directory for this session only "
+                             "(repeatable: --plugin-dir A --plugin-dir B)")
+    return parser
 
-    # Resolve o caminho para o diretório de specs
-    specs_dir = Path("app/prompts/specs")
-    
-    if not specs_dir.exists() or not specs_dir.is_dir():
-        print(f"⚠️ Aviso: Diretório de specs não encontrado em '{specs_dir}'.\n")
-        spec_files = []
-    else:
-        # Puxa os arquivos .txt e ordena alfabeticamente
-        spec_files = sorted([f for f in specs_dir.iterdir() if f.suffix == '.txt'])
 
-    print("MENU DE CASO DE USOS (digite a opção desejada):\n")
-    for i, file_path in enumerate(spec_files, start=1):
-        print(f"{i}. {file_path.name}")
-    
-    custom_input_option = len(spec_files) + 1
-    print(f"{custom_input_option}. Digite seu próprio prompt\n")
+def apply_plugin_dirs(plugin_dirs: Sequence[str]) -> None:
+    if not plugin_dirs:
+        return
+    from app.bootstrap.state import set_inline_plugins
+    from app.utils.plugins.plugin_loader import clear_plugin_cache
 
-    while True:
-        try:
-            escolha_str = input("Selecione uma opção: ").strip()
-            if not escolha_str:
-                continue
-            
-            escolha = int(escolha_str)
-            
-            # Caso o usuário escolha um dos arquivos .txt
-            if 1 <= escolha <= len(spec_files):
-                selected_file = spec_files[escolha - 1]
-                with open(selected_file, "r", encoding="utf-8") as f:
-                    prompt = f.read().strip()
-                print(f"\n✅ [Prompt carregado de '{selected_file.name}']\n")
-                return prompt
-                
-            # Caso o usuário decida digitar o próprio prompt
-            elif escolha == custom_input_option:
-                prompt = input("\n👤 [Sua Solicitação Inicial]: ").strip()
-                return prompt
-                
-            else:
-                print("❌ Opção inválida. Tente novamente.")
-        except ValueError:
-            print("❌ Entrada inválida. Por favor, digite um número correspondente ao menu.")
+    set_inline_plugins(list(plugin_dirs))
+    clear_plugin_cache("preAction: --plugin-dir inline plugins")
 
 
-def run_requirements_gathering() -> tuple[str, str, list[str]]:
-    """Fase interativa de levantamento de requisitos."""
-    print("\n" + "=" * 80)
-    print("🤖  FASE 1: LEVANTAMENTO DE REQUISITOS (PRODUCT MANAGER)")
-    print("=" * 80)
-    print("Descreva a aplicação ou funcionalidade que você deseja construir.")
-    print("O Analista fará perguntas se algo estiver vago.\n")
+def max_budget_usd(value: str) -> float:
+    try:
+        amount = float(value)
+    except ValueError:
+        amount = float("nan")
+    if not amount > 0:
+        raise argparse.ArgumentTypeError("--max-budget-usd must be a positive number greater than 0")
+    return amount
+
+
+def json_schema_flag(value: str) -> dict[str, Any]:
+    import json
 
     try:
-        # Substituído o input manual pela função com o menu dinâmico
-        initial_input = get_initial_user_prompt()
-    except (KeyboardInterrupt, EOFError):
-        print("\n👋 Operação cancelada pelo usuário.")
-        sys.exit(0)
-
-    if not initial_input:
-        print("❌ A solicitação inicial não pode estar vazia.")
-        sys.exit(1)
-
-    orchestrator = RequirementsOrchestrator()
-    final_state = orchestrator.run(initial_input)
-
-    spec = final_state.get("final_specification", "")
-    reqs = final_state.get("conversation_history", "")
-    user_prompts = final_state.get("user_prompts", [initial_input])
-
-    if not spec:
-        print("\n❌ Falha crítica: O Engenheiro não conseguiu gerar a especificação.")
-        sys.exit(1)
-
-    return spec, reqs, user_prompts
+        parsed = json.loads(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(f"--json-schema is not valid JSON: {error}") from error
+    if not isinstance(parsed, dict):
+        raise argparse.ArgumentTypeError("--json-schema must be a JSON object")
+    return parsed
 
 
-def format_dialogue_text(dialogue: str, width: int = 88) -> str:
-    """Formata o diálogo para leitura em arquivo texto com quebra de linha."""
-    if not dialogue or not dialogue.strip():
-        return "(vazio)"
+def agents_flag(value: str) -> dict[str, Any]:
+    import json
 
-    formatted_lines: list[str] = []
-    speaker_prefixes = ("[Usuário]:", "[Usuario]:", "[Analista]:")
+    from app.tools.agent_tool.load_agents_dir import parse_agents_from_json
 
-    for raw_line in dialogue.splitlines():
-        line = raw_line.strip()
-        if not line:
-            formatted_lines.append("")
+    try:
+        parsed = json.loads(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(f"--agents is not valid JSON: {error}") from error
+    return dict(parse_agents_from_json(parsed))
+
+
+OUTPUT_FORMATS = ("text", "json", "stream-json")
+
+
+def validate_sdk_flags(args: argparse.Namespace) -> str | None:
+    output_format = args.output_format or "text"
+    input_format = args.input_format
+    if input_format and input_format not in ("text", "stream-json"):
+        return f'Error: Invalid input format "{input_format}".'
+    if input_format == "stream-json" and output_format != "stream-json":
+        return "Error: --input-format=stream-json requires output-format=stream-json."
+    if args.replay_user_messages and (input_format != "stream-json" or output_format != "stream-json"):
+        return "Error: --replay-user-messages requires both --input-format=stream-json and --output-format=stream-json."
+    partial = args.include_partial_messages or is_env_truthy(os.environ.get("TDDAGENTS_INCLUDE_PARTIAL_MESSAGES"))
+    if partial and (not args.print or output_format != "stream-json"):
+        return "Error: --include-partial-messages requires --print and --output-format=stream-json."
+    if args.print and output_format == "stream-json" and not args.verbose:
+        return "Error: When using --print, --output-format=stream-json requires --verbose"
+    return None
+
+
+def headless_options(args: argparse.Namespace) -> HeadlessOptions:
+    return HeadlessOptions(
+        output_format=args.output_format or "text",
+        input_format=args.input_format or "text",
+        verbose=bool(args.verbose),
+        include_partial_messages=bool(args.include_partial_messages)
+        or is_env_truthy(os.environ.get("TDDAGENTS_INCLUDE_PARTIAL_MESSAGES")),
+        replay_user_messages=bool(args.replay_user_messages),
+        include_hook_events=bool(args.include_hook_events),
+        permission_prompt_tool=args.permission_prompt_tool,
+        max_turns=args.max_turns,
+        max_budget_usd=args.max_budget_usd,
+        json_schema=args.json_schema,
+    )
+
+
+class SessionFlagError(ValueError):
+    ...
+
+
+def recent_threads(term: str | None = None) -> list[str]:
+    from app.cli.print import thread_transcript
+    from app.workspace.local import workspaces_root
+
+    root = workspaces_root()
+    found: list[tuple[float, str]] = []
+    for thread_dir in (root.iterdir() if root.is_dir() else ()):
+        if not (thread_dir / "project").exists():
             continue
-
-        speaker = next((prefix for prefix in speaker_prefixes if line.startswith(prefix)), None)
-        if speaker:
-            content = line[len(speaker):].strip()
-            if not content:
-                formatted_lines.append(speaker)
-                continue
-
-            indent = " " * (len(speaker) + 1)
-            wrapped = textwrap.fill(
-                content,
-                width=width,
-                initial_indent=f"{speaker} ",
-                subsequent_indent=indent,
-                break_long_words=False,
-                break_on_hyphens=False,
-            )
-            formatted_lines.append(wrapped)
+        transcript = thread_transcript(thread_dir.name)
+        if not transcript.exists():
             continue
-
-        wrapped = textwrap.fill(
-            line,
-            width=width,
-            break_long_words=False,
-            break_on_hyphens=False,
-        )
-        formatted_lines.append(wrapped)
-
-    return "\n".join(formatted_lines)
+        if term and term.lower() not in (thread_dir.name + " " + first_request(thread_dir.name)).lower():
+            continue
+        found.append((transcript.stat().st_mtime, thread_dir.name))
+    return [thread for _, thread in sorted(found, reverse=True)]
 
 
-def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Executa o pipeline de agentes TDD Enterprise (E2B Sandbox Edition).",
+def first_request(thread_id: str) -> str:
+    from app.workspace.local import workspaces_root
+
+    path = workspaces_root() / thread_id / "metrics_and_logging" / "initial_user_prompt.txt"
+    try:
+        lines = [line for line in path.read_text(encoding="utf-8").splitlines()[2:] if line and set(line) != {"="}]
+    except OSError:
+        return ""
+    return " ".join(lines)
+
+
+def pick_thread(term: str | None) -> str | None:
+    threads = recent_threads(term)
+    if not threads:
+        print("No conversations found to resume.")
+        return None
+    for i, thread in enumerate(threads, start=1):
+        request = first_request(thread)
+        print(f"{i}. {thread}  {request[:70]}")
+    while True:
+        try:
+            choice = input("Select a conversation to resume (empty to cancel): ").strip()
+        except (KeyboardInterrupt, EOFError):
+            return None
+        if not choice:
+            return None
+        if is_option_number(choice) and 1 <= int(choice) <= len(threads):
+            return threads[int(choice) - 1]
+        print("❌ Invalid option. Try again.")
+
+
+def resolve_session_flags(args: argparse.Namespace) -> str | None:
+    import uuid as uuid_module
+
+    from app.cli.print import fork_thread, most_recent_thread, thread_transcript
+
+    if args.session_id is not None:
+        if (args.continue_session or args.resume) and not args.fork_session:
+            raise SessionFlagError("Error: --session-id can only be used with --continue or --resume if "
+                                   "--fork-session is also specified.")
+        try:
+            uuid_module.UUID(str(args.session_id))
+        except ValueError:
+            raise SessionFlagError("Error: Invalid session ID. Must be a valid UUID.") from None
+        if thread_transcript(str(args.session_id)).exists():
+            raise SessionFlagError(f"Error: Session ID {args.session_id} is already in use.")
+    source: str | None = None
+    if args.continue_session:
+        source = most_recent_thread()
+        if source is None:
+            raise SessionFlagError("No conversation found to continue")
+    elif isinstance(args.resume, str):
+        if thread_transcript(args.resume).exists():
+            source = args.resume
+        elif args.print:
+            raise SessionFlagError(f"No conversation found with session ID: {args.resume}")
+        else:
+            source = pick_thread(args.resume)
+    elif args.resume is True:
+        if args.print:
+            raise SessionFlagError("Error: --resume requires a session ID when used with --print")
+        source = pick_thread(None)
+    if source is None:
+        return str(args.session_id) if args.session_id is not None else None
+    if args.fork_session:
+        target = str(args.session_id) if args.session_id is not None else fresh_thread_id()
+        fork_thread(source, target)
+        return target
+    return source
+
+
+def resolve_thread_id(args: argparse.Namespace, initial_input: str | None) -> str:
+    if args.thread_id:
+        return str(args.thread_id)
+    if args.fresh or initial_input is None:
+        return fresh_thread_id()
+    return derive_thread_id(initial_input)
+
+
+def session_options(args: argparse.Namespace) -> SessionOptions:
+    return SessionOptions(
+        headless=bool(args.print),
+        permission_mode=args.permission_mode,
+        settings_path=args.settings,
+        dangerously_skip_permissions=bool(args.dangerously_skip_permissions),
+        verbose=bool(args.verbose),
+        headless_options=headless_options(args) if args.print else None,
+        system_prompt=system_prompt_flag(args.system_prompt, args.system_prompt_file),
+        append_system_prompt=system_prompt_flag(args.append_system_prompt, args.append_system_prompt_file),
+        thinking=args.thinking,
+        max_thinking_tokens=args.max_thinking_tokens,
+        agents=args.agents,
     )
-    parser.add_argument(
-        "--fresh",
-        action="store_true",
-        help="Força uma execução nova gerando um thread_id aleatório.",
-    )
-    parser.add_argument(
-        "--thread-id",
-        default=None,
-        help="Define explicitamente o thread_id.",
-    )
-    return parser.parse_args()
 
 
-def _write_token_report(artifacts_dir: str, orchestrator: TDDOrchestrator) -> None:
-    """Logs token usage and persists a report to artifacts_dir/token_usage.txt."""
-    summary = orchestrator.token_tracker.summary()
+def system_prompt_flag(text: str | None, file: str | None) -> str | None:
+    if file:
+        return Path(file).read_text(encoding="utf-8")
+    return text
+
+
+def _write_token_report(artifacts_dir: str, *, on_terminal: bool = True) -> tuple[int, int]:
+    from app.services.api.claude import get_global_token_tracker
+    from app.utils.debug import OFF_TERMINAL
+
+    summary = get_global_token_tracker().summary()
     totals = summary["totals"]
-
-    os.makedirs(artifacts_dir, exist_ok=True)
-
     logger.info(
         "📊 Token Usage — total: %d | prompt: %d | completion: %d | cached: %d",
         totals["total_tokens"],
         totals["prompt_tokens"],
         totals["completion_tokens"],
         totals["cached_tokens"],
+        extra=None if on_terminal else OFF_TERMINAL,
     )
-
-    token_report_path = os.path.join(artifacts_dir, "token_usage.txt")
-    with open(token_report_path, "w", encoding="utf-8") as f:
+    with open(os.path.join(artifacts_dir, "token_usage.txt"), "w", encoding="utf-8") as f:
         f.write("TOKEN USAGE REPORT\n")
         f.write("=" * 80 + "\n\n")
         f.write("BY MODEL:\n")
         for model, stats in summary["by_model"].items():
             f.write(f"  {model}:\n")
-            for k, v in stats.items():
-                f.write(f"    {k}: {v}\n")
+            f.writelines(f"    {k}: {v}\n" for k, v in stats.items())
         f.write("\nTOTALS:\n")
-        for k, v in totals.items():
-            f.write(f"  {k}: {v}\n")
+        f.writelines(f"  {k}: {v}\n" for k, v in totals.items())
+    return int(totals["total_tokens"]), int(totals["cached_tokens"])
 
 
-def main() -> None:
-    load_dotenv()
-    args = parse_args()
+def _write_text(path: str, title: str, body: str) -> None:
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(title + "\n")
+        f.write("=" * 80 + "\n")
+        f.write(body + "\n")
+        f.write("=" * 80 + "\n")
 
-    # ── Fase 1: Levantamento de Requisitos ────────────────────────────────────
-    specification, requirements, user_prompts = run_requirements_gathering()
 
-    # ── Resolução do thread_id ────────────────────────────────────────────────
-    if args.thread_id:
-        thread_id = args.thread_id
-        logger.info(f"🔑 Usando thread_id explícito: {thread_id}")
-    elif args.fresh:
-        thread_id = "tdd-" + uuid.uuid4().hex[:16]
-        logger.info(f"🆕 Execução nova — thread_id gerado: {thread_id}")
-    else:
-        thread_id = make_thread_id(specification)
-        logger.info(f"🔑 thread_id derivado da especificação: {thread_id}")
+def planning_dialogue(transcript_path: str | None) -> str:
+    import json
 
-    # ── Configuração de Workspace e Logs ──────────────────────────────────────
-    workspace_dir_name = f"workspace_output_{thread_id}"
-    workspace_dir = os.path.abspath(workspace_dir_name)
-    os.makedirs(workspace_dir, exist_ok=True)
+    if not transcript_path or not os.path.exists(transcript_path):
+        return "(empty)"
+    lines: list[str] = []
+    with open(transcript_path, encoding="utf-8") as transcript:
+        for raw in transcript:
+            message = (json.loads(raw).get("message") or {})
+            data = message.get("data") or {}
+            content = data.get("content")
+            text = content if isinstance(content, str) else "\n".join(
+                str(block.get("text", "")) for block in content or []
+                if isinstance(block, dict) and block.get("type") == "text"
+            )
+            kind = message.get("type")
+            if kind == "human" and not (data.get("additional_kwargs") or {}).get("is_meta") and text.strip():
+                lines.append(f"[User]: {text.strip()}")
+            elif kind == "ai" and text.strip():
+                lines.append(f"[Analyst]: {text.strip()}")
+            elif kind == "tool" and data.get("name") == "AskUserQuestion" and text.strip():
+                lines.append(f"[User answers]: {text.strip()}")
+            elif kind == "tool" and data.get("name") == "ExitPlanMode" and text.startswith("User has approved"):
+                lines.append("[User]: approved the plan.")
+                break
+    return "\n\n".join(lines) or "(empty)"
 
-    artifacts_dir = os.path.join(workspace_dir, "metrics_and_logging")
+
+def write_session_artifacts(
+    session_directory: str, request: str | None, outcome: DevelopmentOutcome | None
+) -> str:
+    artifacts_dir = os.path.join(session_directory, "metrics_and_logging")
     os.makedirs(artifacts_dir, exist_ok=True)
+    if request:
+        wrapped = "\n".join(textwrap.fill(line, width=80) if line.strip() else "" for line in request.splitlines())
+        _write_text(os.path.join(artifacts_dir, "initial_user_prompt.txt"), "INITIAL PROMPT SENT BY THE USER",
+                    wrapped or "(empty)")
+    if outcome is not None:
+        if outcome.planned and outcome.plan_file and os.path.exists(outcome.plan_file):
+            with open(outcome.plan_file, encoding="utf-8") as plan_file:
+                plan_text = plan_file.read()
+            with open(os.path.join(artifacts_dir, "approved_plan.md"), "w", encoding="utf-8") as approved:
+                approved.write(plan_text)
+        _write_text(os.path.join(artifacts_dir, "planning_dialogue.txt"), "PLANNING DIALOGUE (USER AND ANALYST)",
+                    planning_dialogue(outcome.transcript_path))
+    return artifacts_dir
 
-    log_file_path = os.path.join(artifacts_dir, "execution_logs.txt")
-    file_handler = logging.FileHandler(log_file_path, mode="w", encoding="utf-8")
+
+def write_subreq_results(artifacts_dir: str, plan: TddPlan | None, terminal: Terminal | None) -> None:
+    if plan is None or not plan.items:
+        _write_text(os.path.join(artifacts_dir, "subreq_results.txt"), "SUB-REQUIREMENT RESULTS", "(no results)")
+        return
+    stopped_on = plan.current if terminal is not None and terminal != Terminal.COMPLETED else None
+    lines = [
+        f"Total sub-requirements: {len(plan.items)}",
+        f"Done: {plan.done_count}",
+        f"Not done: {len(plan.items) - plan.done_count}",
+    ]
+    if terminal is not None:
+        lines.append(f"Session ended: {terminal}")
+    lines.append("-" * 80)
+    for item in plan.items:
+        if item.status == ItemStatus.DONE:
+            lines.append(f"{item.id}. [DONE   ] {item.text}")
+        elif item is stopped_on:
+            lines.append(f"{item.id}. [FAILED ] {item.text}")
+            lines.append(f"   Terminal: {terminal}")
+        else:
+            lines.append(f"{item.id}. [NOT_RUN] {item.text}")
+    _write_text(os.path.join(artifacts_dir, "subreq_results.txt"), "SUB-REQUIREMENT RESULTS", "\n".join(lines))
+
+
+def session_dir(workspace: Any, thread_id: str) -> str:
+    from app.workspace.local import workspaces_root
+
+    run_dir = getattr(workspace, "run_dir", None)
+    return str(run_dir) if run_dir is not None else str(workspaces_root() / thread_id)
+
+
+def write_final_test_run(artifacts_dir: str, workspace: Any, settings_path: str | None = None) -> str:
+    from app.tdd.final_run import run_final
+
+    run_dir = getattr(workspace, "run_dir", None) or os.path.dirname(os.path.abspath(artifacts_dir))
+    final = run_final(workspace, run_dir, settings_path=settings_path)
+    lines = [f"Project: {getattr(workspace, 'root', '?')}", f"Result: {final.summary}"]
+    if final.lines:
+        lines += ["-" * 80, *final.lines]
+    _write_text(os.path.join(artifacts_dir, "final_test_run.txt"), "FINAL TEST RUN", "\n".join(lines))
+    return final.summary
+
+
+def waiting_text(thread_id: str, question: Sequence[dict[str, Any]], headless: bool) -> str:
+    flag = "-p " if headless else ""
+    return "\n".join([
+        "\n❓ The agents are waiting for your answer:", render_questions(question),
+        f"\n   Answer with: python -m app.main {flag}--thread-id {thread_id} \"<your answer>\"",
+    ])
+
+
+def report(thread_id: str, workspace: Any, request: str | None, outcome: DevelopmentOutcome,
+           settings_path: str | None = None, *, color: bool = False) -> None:
+    target = session_dir(workspace, thread_id)
+    os.makedirs(target, exist_ok=True)
+    artifacts_dir = write_session_artifacts(target, request, outcome)
+    write_subreq_results(artifacts_dir, outcome.plan, outcome.terminal)
+    tokens = _write_token_report(artifacts_dir, on_terminal=not color)
+    final_run = write_final_test_run(artifacts_dir, workspace, settings_path) if outcome.planned else None
+    plan = outcome.plan
+    if color:
+        _print_report_box(thread_id, workspace, artifacts_dir, outcome, final_run, tokens)
+        return
+    print(f"\n📁 Project: {getattr(workspace, 'root', '?')}")
+    print(f"📝 Reports: {artifacts_dir}/")
+    if final_run is not None:
+        print(f"🧪 Final test run: {final_run}")
+    if not outcome.planned:
+        print("\n📋  NO APPROVED PLAN: the session ended in plan mode.")
+        if outcome.plan_file and os.path.exists(outcome.plan_file):
+            print(f"   The plan so far: {outcome.plan_file}")
+    elif outcome.completed:
+        print("\n✅  PIPELINE COMPLETED SUCCESSFULLY!")
+    else:
+        print(f"\n⚠️  DEVELOPMENT STOPPED: {outcome.terminal}")
+        if plan.current is not None:
+            print(f"   • {plan.current.id}. {plan.current.text}: not done")
+    print(f"\n🔑 Thread ID for this run: {thread_id}")
+    print("   (To inspect the state or resume later, use --thread-id)\n")
+
+
+def _print_report_box(thread_id: str, workspace: Any, artifacts_dir: str, outcome: DevelopmentOutcome,
+                      final_run: str | None, tokens: tuple[int, int]) -> None:
+    import shutil
+
+    from app.components.logo_v2.logo_v2 import display_folder
+    from app.components.session_summary import SessionReport, session_report_box
+
+    plan = outcome.plan
+    kind = "unplanned" if not outcome.planned else ("completed" if outcome.completed else "stopped")
+    plan_file = outcome.plan_file if kind == "unplanned" and outcome.plan_file and os.path.exists(
+        outcome.plan_file) else None
+    current = f"{plan.current.id}. {plan.current.text}" if kind == "stopped" and plan.current is not None else None
+    box = session_report_box(SessionReport(
+        outcome=kind, thread_id=thread_id, project=display_folder(str(getattr(workspace, "root", "?"))),
+        reports=display_folder(artifacts_dir) + "/", done=plan.done_count, total=len(plan.items),
+        final_run=final_run, tokens=tokens, stopped_on=str(outcome.terminal) if kind == "stopped" else None,
+        current=current, plan_file=display_folder(plan_file) if plan_file else None,
+    ), max(60, shutil.get_terminal_size().columns))
+    print("\n" + box + "\n")
+
+
+def rewind_files(args: argparse.Namespace, initial_input: str | None, write_stdout: Any = None) -> int:
+    if not args.thread_id:
+        sys.stderr.write("Error: --rewind-files requires --thread-id\n")
+        return 1
+    if initial_input:
+        sys.stderr.write("Error: --rewind-files is a standalone operation and cannot be used with a prompt\n")
+        return 1
+    from app.cli.print import session_workspace
+
+    thread_id = str(args.thread_id)
+    return rewind_files_headless(thread_id, str(args.rewind_files), session_workspace(thread_id),
+                                 session_options(args), write_out=write_stdout)
+
+
+PLUGIN_COMMANDS = ("plugin", "plugins")
+
+
+def build_plugin_parser() -> argparse.ArgumentParser:
+    from app.services.plugins.plugin_operations import (
+        VALID_INSTALLABLE_SCOPES,
+        VALID_UPDATE_SCOPES,
+    )
+    from app.utils.plugins.plugin_directories import PLUGIN_PACKAGE_DIR
+
+    parser = argparse.ArgumentParser(prog="python -m app.main plugin", description="Manage TDDAgents plugins")
+    parser.add_argument("--plugin-dir", dest="plugin_dir", action="append", default=[], metavar="<path>",
+                        help="Load plugins from a directory for this session only")
+    parser.add_argument("--thread-id", dest="thread_id", default=None, metavar="<id>",
+                        help="Use that session's project folder for the project and local scopes "
+                             "(default: the current directory)")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    def command(name: str, help_text: str, aliases: Sequence[str] = ()) -> argparse.ArgumentParser:
+        sub = commands.add_parser(name, help=help_text, aliases=list(aliases), description=help_text)
+        sub.add_argument("--cowork", action="store_true", help=argparse.SUPPRESS)
+        return sub
+
+    validate = command("validate", "Validate a plugin or marketplace manifest")
+    validate.add_argument("path")
+    listing = command("list", "List installed plugins")
+    listing.add_argument("--json", action="store_true", help="Output as JSON")
+    listing.add_argument("--available", action="store_true",
+                         help="Include available plugins from marketplaces (requires --json)")
+    marketplace = commands.add_parser("marketplace", help="Manage TDDAgents marketplaces")
+    marketplace_commands = marketplace.add_subparsers(dest="marketplace_command", required=True)
+
+    def marketplace_command(name: str, help_text: str, aliases: Sequence[str] = ()) -> argparse.ArgumentParser:
+        sub = marketplace_commands.add_parser(name, help=help_text, aliases=list(aliases), description=help_text)
+        sub.add_argument("--cowork", action="store_true", help=argparse.SUPPRESS)
+        return sub
+
+    add = marketplace_command("add", "Add a marketplace from a URL, path, or GitHub repo")
+    add.add_argument("source")
+    add.add_argument("--sparse", nargs="+", metavar="<paths...>",
+                     help="Limit checkout to specific directories via git sparse-checkout (for monorepos). "
+                          f"Example: --sparse {PLUGIN_PACKAGE_DIR} plugins")
+    add.add_argument("--scope", help="Where to declare the marketplace: user (default), project, or local")
+    marketplace_list = marketplace_command("list", "List all configured marketplaces")
+    marketplace_list.add_argument("--json", action="store_true", help="Output as JSON")
+    marketplace_command("remove", "Remove a configured marketplace", aliases=("rm",)).add_argument("name")
+    marketplace_command("update", "Update marketplace(s) from their source - updates all if no name specified"
+                        ).add_argument("name", nargs="?")
+    install = command("install", "Install a plugin from available marketplaces (use plugin@marketplace for specific "
+                      "marketplace)", aliases=("i",))
+    install.add_argument("plugin")
+    install.add_argument("-s", "--scope", default="user", help="Installation scope: user, project, or local")
+    uninstall = command("uninstall", "Uninstall an installed plugin", aliases=("remove", "rm"))
+    uninstall.add_argument("plugin")
+    uninstall.add_argument("-s", "--scope", default="user", help="Uninstall from scope: user, project, or local")
+    uninstall.add_argument("--keep-data", action="store_true",
+                           help="Preserve the plugin's persistent data directory (~/.tddagents/plugins/data/{id}/)")
+    scopes = ", ".join(VALID_INSTALLABLE_SCOPES)
+    enable = command("enable", "Enable a disabled plugin")
+    enable.add_argument("plugin")
+    enable.add_argument("-s", "--scope", help=f"Installation scope: {scopes} (default: auto-detect)")
+    disable = command("disable", "Disable an enabled plugin")
+    disable.add_argument("plugin", nargs="?")
+    disable.add_argument("-a", "--all", dest="all_plugins", action="store_true", help="Disable all enabled plugins")
+    disable.add_argument("-s", "--scope", help=f"Installation scope: {scopes} (default: auto-detect)")
+    update = command("update", "Update a plugin to the latest version (restart required to apply)")
+    update.add_argument("plugin")
+    update.add_argument("-s", "--scope", help=f"Installation scope: {', '.join(VALID_UPDATE_SCOPES)} (default: user)")
+    return parser
+
+
+def plugin_cli_locations(thread_id: str | None = None) -> Any:
+    from app.utils.settings.settings import MANAGED_DIR, SettingsLocations
+    from app.workspace.local import PROJECT_DIRNAME, workspaces_root
+
+    project = Path.cwd()
+    if thread_id is not None:
+        project = (workspaces_root() / thread_id / PROJECT_DIRNAME).resolve()
+        if not project.is_dir():
+            raise LookupError(f"No session found with thread id: {thread_id}")
+    return SettingsLocations(project_root=project, managed_dir=Path(MANAGED_DIR))
+
+
+def run_plugin_command(argv: Sequence[str]) -> int:
+    import asyncio
+
+    from app.cli.handlers import plugins as handlers
+
+    args = build_plugin_parser().parse_args(list(argv))
+    apply_plugin_dirs(args.plugin_dir)
+    try:
+        locations = plugin_cli_locations(args.thread_id)
+    except LookupError as error:
+        print(error, file=sys.stderr)
+        return 1
+    command = args.command
+    if command == "validate":
+        work: Any = handlers.plugin_validate_handler(args.path, cowork=args.cowork)
+    elif command == "list":
+        work = handlers.plugin_list_handler(locations=locations, as_json=args.json, available=args.available,
+                                            cowork=args.cowork)
+    elif command == "marketplace":
+        sub = args.marketplace_command
+        if sub == "add":
+            work = handlers.marketplace_add_handler(args.source, locations=locations, sparse=args.sparse,
+                                                    scope=args.scope, cowork=args.cowork)
+        elif sub == "list":
+            work = handlers.marketplace_list_handler(as_json=args.json, cowork=args.cowork)
+        elif sub in ("remove", "rm"):
+            work = handlers.marketplace_remove_handler(args.name, locations=locations, cowork=args.cowork)
+        else:
+            work = handlers.marketplace_update_handler(args.name, cowork=args.cowork)
+    elif command in ("install", "i"):
+        work = handlers.plugin_install_handler(args.plugin, locations=locations, scope=args.scope, cowork=args.cowork)
+    elif command in ("uninstall", "remove", "rm"):
+        work = handlers.plugin_uninstall_handler(args.plugin, locations=locations, scope=args.scope,
+                                                 keep_data=args.keep_data, cowork=args.cowork)
+    elif command == "enable":
+        work = handlers.plugin_enable_handler(args.plugin, locations=locations, scope=args.scope, cowork=args.cowork)
+    elif command == "disable":
+        work = handlers.plugin_disable_handler(args.plugin, locations=locations, scope=args.scope,
+                                               all_plugins=args.all_plugins, cowork=args.cowork)
+    else:
+        work = handlers.plugin_update_handler(args.plugin, locations=locations, scope=args.scope, cowork=args.cowork)
+    return int(asyncio.run(work))
+
+
+DOCTOR_COMMAND = "doctor"
+
+
+def run_doctor_command(argv: Sequence[str]) -> int:
+    import asyncio
+
+    from app.cli.handlers.util import DOCTOR_DESCRIPTION, doctor_handler
+
+    parser = argparse.ArgumentParser(prog=f"{CLI_COMMAND} {DOCTOR_COMMAND}", description=DOCTOR_DESCRIPTION)
+    parser.add_argument("--thread-id", dest="thread_id", default=None, metavar="<id>",
+                        help="Diagnose that session's project folder (default: the current directory)")
+    args = parser.parse_args(list(argv))
+    try:
+        locations = plugin_cli_locations(args.thread_id)
+    except LookupError as error:
+        print(error, file=sys.stderr)
+        return 1
+    return asyncio.run(doctor_handler(locations, Path(locations.project_root)))
+
+
+def main(argv: list[str] | None = None) -> int:
+    load_dotenv()
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    if arguments and arguments[0] in PLUGIN_COMMANDS:
+        return run_plugin_command(arguments[1:])
+    if arguments and arguments[0] == DOCTOR_COMMAND:
+        return run_doctor_command(arguments[1:])
+    args = parse_args(argv)
+    error = validate_sdk_flags(args)
+    if error is not None:
+        print(error, file=sys.stderr)
+        return 1
+    try:
+        args.settings = load_settings_from_flag(args.settings, sandbox_flag_settings(args))
+    except FlagSettingsError as error:
+        print(error, file=sys.stderr)
+        return 1
+    set_flag_settings_path(args.settings)
+    debug_handler = apply_debug_flags(args)
+    try:
+        return run_entry(args)
+    finally:
+        if debug_handler is not None:
+            logging.getLogger().removeHandler(debug_handler)
+
+
+class FlagSettingsError(Exception):
+    ...
+
+
+FLAG_SETTINGS_PREFIX = "tddagents-settings"
+
+
+def sandbox_flag_settings(args: argparse.Namespace) -> dict[str, Any] | None:
+    if getattr(args, "no_sandbox", False):
+        return {"sandbox": {"enabled": False}}
+    if getattr(args, "sandbox", False):
+        return load_sandbox_profile()
+    return None
+
+
+def _write_flag_settings(text: str) -> str:
+    path = generate_temp_file_path(FLAG_SETTINGS_PREFIX, ".json", content_hash=text)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    return path
+
+
+def load_settings_from_flag(settings: str | None, overlay: Mapping[str, Any] | None) -> str | None:
+    if settings is None and overlay is None:
+        return None
+    document: Any = {}
+    if settings is not None:
+        trimmed = settings.strip()
+        if trimmed.startswith("{") and trimmed.endswith("}"):
+            try:
+                document = json.loads(trimmed)
+            except ValueError as error:
+                raise FlagSettingsError("Error: Invalid JSON provided to --settings") from error
+            if overlay is None:
+                return _write_flag_settings_or_fail(trimmed)
+        else:
+            path = Path(settings).expanduser().resolve()
+            try:
+                text = path.read_text(encoding="utf-8")
+            except FileNotFoundError as error:
+                raise FlagSettingsError(f"Error: Settings file not found: {path}") from error
+            except (OSError, UnicodeDecodeError) as error:
+                raise FlagSettingsError(f"Error processing settings: {error}") from error
+            if overlay is None:
+                return str(path)
+            try:
+                document = json.loads(text)
+            except ValueError:
+                document = None
+    if not isinstance(document, dict):
+        raise FlagSettingsError(
+            "Error: --settings must hold a JSON object to combine it with --sandbox or --no-sandbox")
+    from app.utils.settings.settings import merge_settings
+
+    merged = merge_settings(document, overlay or {})
+    return _write_flag_settings_or_fail(json.dumps(merged, sort_keys=True, separators=(",", ":")))
+
+
+def _write_flag_settings_or_fail(text: str) -> str:
+    try:
+        return _write_flag_settings(text)
+    except OSError as error:
+        raise FlagSettingsError(f"Error processing settings: {error}") from error
+
+
+def apply_debug_flags(args: argparse.Namespace) -> Any:
+    from app.utils.debug import configure_debug, install_debug_log_handler, set_has_formatted_output
+
+    configure_debug(args.debug, debug_file=args.debug_file, to_stderr=args.debug_to_stderr)
+    set_has_formatted_output(bool(args.print and args.output_format in ("json", "stream-json")))
+    return install_debug_log_handler()
+
+
+def run_entry(args: argparse.Namespace) -> int:
+    if args.coordinator:
+        os.environ["TDDAGENTS_COORDINATOR_MODE"] = "1"
+    apply_plugin_dirs(args.plugin_dir)
+    if not args.print:
+        return run_main(args)
+    from contextlib import redirect_stdout
+
+    from app.utils.stream_json_stdout_guard import (
+        install_stream_json_stdout_guard,
+        uninstall_stream_json_stdout_guard,
+    )
+
+    stdout: Any = install_stream_json_stdout_guard() if args.output_format == "stream-json" else sys.stdout
+
+    def write_stdout(text: str) -> None:
+        stdout.write(text)
+        stdout.flush()
+
+    try:
+        with redirect_stdout(sys.stderr):
+            return run_main(args, write_stdout=write_stdout)
+    finally:
+        if args.output_format == "stream-json":
+            uninstall_stream_json_stdout_guard()
+
+
+def run_main(args: argparse.Namespace, write_stdout: Any = None) -> int:
+    stream_input = args.print and args.input_format == "stream-json"
+    try:
+        session_thread = resolve_session_flags(args)
+    except SessionFlagError as error:
+        print(str(error), file=sys.stderr)
+        return 1
+    if (args.continue_session or args.resume) and session_thread is None:
+        return 0
+    if session_thread is not None:
+        args.thread_id = session_thread
+    initial_input = read_initial_request(args)
+    if args.rewind_files and args.print:
+        return rewind_files(args, initial_input, write_stdout)
+    if args.print and not args.thread_id and not initial_input and not stream_input:
+        print("Error: Input must be provided either through stdin or as a prompt argument when using --print",
+              file=sys.stderr)
+        return 1
+
+    thread_id = resolve_thread_id(args, initial_input)
+    if args.print:
+        logger.info("🔑 thread_id: %s", thread_id)
+    from app.utils.debug import set_debug_session_id
+
+    set_debug_session_id(thread_id)
+    from app.cli.print import session_workspace
+
+    workspace = session_workspace(thread_id)
+    resuming = session_exists(thread_id, workspace)
+    if not resuming and not initial_input and not stream_input and (args.print or args.thread_id):
+        print(f"❌ No session '{thread_id}' to continue, and no initial request to start one.", file=sys.stderr)
+        return 1
+
+    log_dir = os.path.join(session_dir(workspace, thread_id), "metrics_and_logging")
+    os.makedirs(log_dir, exist_ok=True)
+    file_handler = logging.FileHandler(os.path.join(log_dir, "execution_logs.txt"), mode="a", encoding="utf-8")
     file_handler.setLevel(logging.INFO)
     file_handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
     logging.getLogger().addHandler(file_handler)
 
-    formatted_requirements = format_dialogue_text(requirements)
-
-    prompts_path = os.path.join(artifacts_dir, "user_analyst_dialogue.txt")
-    with open(prompts_path, "w", encoding="utf-8") as f:
-        f.write("PROMPTS ENVIADOS PELO USUARIO VIA TERMINAL\n")
-        f.write("=" * 80 + "\n")
-        for idx, prompt in enumerate(user_prompts, start=1):
-            wrapped_prompt = textwrap.fill(
-                prompt,
-                width=88,
-                initial_indent=f"{idx}. ",
-                subsequent_indent=" " * (len(f"{idx}. ")),
-                break_long_words=False,
-                break_on_hyphens=False,
-            )
-            f.write(wrapped_prompt + "\n")
-        f.write("=" * 80 + "\n\n")
-        f.write("DIALOGO COMPLETO ENTRE USUARIO E ANALISTA\n")
-        f.write("=" * 80 + "\n")
-        f.write(formatted_requirements + "\n")
-        f.write("=" * 80 + "\n")
-
-    initial_prompt_path = os.path.join(artifacts_dir, "initial_user_prompt.txt")
-    initial_prompt = user_prompts[0] if user_prompts else ""
-    wrapped_initial_prompt = "\n".join(
-        textwrap.fill(line, width=80) if line.strip() else ""
-        for line in (initial_prompt.splitlines() or [initial_prompt])
-    )
-    with open(initial_prompt_path, "w", encoding="utf-8") as f:
-        f.write("PROMPT INICIAL ENVIADO PELO USUARIO\n")
-        f.write("=" * 80 + "\n")
-        f.write((wrapped_initial_prompt or "(vazio)") + "\n")
-        f.write("=" * 80 + "\n")
-
-    # ── Fase 2: Execução TDD ──────────────────────────────────────────────────
-    print("\n" + "=" * 80)
-    print("🚀  FASE 2: ORQUESTRAÇÃO TDD MULTI-AGENTE (SANDBOX E2B)")
-    print("=" * 80)
-    print(f"📂 Output Directory: ./{workspace_dir_name}/")
-    print("📜 Prévia da Especificação Técnica que guiará os agentes:")
-    print("-" * 80)
-    print(f"{specification[:500]}...\n\n[VEJA O ARQUIVO engineer_specifications.txt...]\n")
-    print("-" * 80 + "\n")
-
-    orchestrator = TDDOrchestrator(task_key=thread_id)
-
     try:
-        final_state = orchestrator.run(specification=specification, requirements=requirements)
-    except KeyboardInterrupt:
-        print("\n🛑 Execução TDD interrompida pelo usuário de forma segura.")
-        sys.exit(0)
-
-    # ── Token Usage Report ────────────────────────────────────────────────────
-    _write_token_report(artifacts_dir, orchestrator)
-
-    # ── Resultado e Extração ──────────────────────────────────────────────────
-    final_status = final_state.get("status", "unknown")
-    failed = final_state.get("failed_requirements", [])
-    file_system = final_state.get("file_system", {})
-    plan = final_state.get("plan", [])
-
-    if final_status in ("plan_complete", "completed_with_review", "completed_successfully"):
-        print("\n✅  PIPELINE CONCLUÍDO COM SUCESSO!")
-    else:
-        print(f"\n⚠️  PIPELINE FINALIZADO COM STATUS: '{final_status}'")
-
-    print(f"\n💾 Extraindo artefatos para a máquina local ({workspace_dir}/)...")
-
-    # 1. Extrai o código-fonte
-    if file_system:
-        for filepath, content in file_system.items():
-            clean_path = filepath.lstrip("/")
-            if clean_path.startswith("home/user/"):
-                clean_path = clean_path.replace("home/user/", "", 1)
-
-            full_path = os.path.join(workspace_dir, clean_path)
-            os.makedirs(os.path.dirname(full_path), exist_ok=True)
-
-            with open(full_path, "w", encoding="utf-8") as f:
-                f.write(content)
-
-    # 2. Extrai o planner.txt
-    if plan:
-        plan_path = os.path.join(artifacts_dir, "planner.txt")
-        with open(plan_path, "w", encoding="utf-8") as f:
-            f.write("PLANO DE SUB-REQUISITOS TDD\n")
-            f.write("=" * 80 + "\n")
-            for i, item in enumerate(plan):
-                f.write(f"{i+1}. {item}\n")
-            f.write("=" * 80 + "\n")
-
-    # 3. Extrai as especificações do Engenheiro
-    spec_path = os.path.join(artifacts_dir, "engineer_specifications.txt")
-    with open(spec_path, "w", encoding="utf-8") as f:
-        f.write("ESPECIFICAÇÕES TÉCNICAS DO ENGENHEIRO\n")
-        f.write("=" * 80 + "\n")
-        f.write(specification)
-
-    # 4. Extrai o histórico dos requisitos validados
-    reqs_path = os.path.join(artifacts_dir, "confirmed_user_requirements.txt")
-    with open(reqs_path, "w", encoding="utf-8") as f:
-        f.write("REQUISITOS ENVIADOS PELO USUÁRIO\n")
-        f.write("=" * 80 + "\n")
-        f.write(formatted_requirements + "\n")
-        f.write("=" * 80 + "\n")
-
-    # 5. gerar relatório de métricas de resiliência
-    total_failures = final_state.get("total_detected_failures", 0)
-    corrected_failures = final_state.get("autonomously_corrected_failures", 0)
-    test_faults = final_state.get("test_faults", 0)
-    implementation_faults = final_state.get("implementation_faults", 0)
-    write_resilience_metrics(artifacts_dir, total_failures, corrected_failures, test_faults, implementation_faults)
-
-    # 6. gerar relatório de sucesso/falha por sub-requisito
-    subreq_success = final_state.get("subreq_success_count", 0)
-    subreq_failure = final_state.get("subreq_failure_count", 0)
-    subreq_results = final_state.get("subreq_results", [])
-    write_pass_rate_report(artifacts_dir, plan, subreq_results, subreq_success, subreq_failure, failed)
-
-    print("📁 Todos os artefatos e logs foram salvos com sucesso!")
-
-    if failed:
-        print(f"\n⚠️  {len(failed)} requisito(s) não puderam ser satisfeitos:")
-        for req in failed:
-            print(f"   • {req.get('requirement', req)}")
-
-    print(f"\n🔑 Thread ID desta execução: {thread_id}")
-    print("   (Para inspecionar o estado ou continuar futuramente, use --thread-id)\n")
+        if args.print:
+            print("\n" + "=" * 80)
+            print("🚀  TDDAGENTS SESSION (HEADLESS)")
+            print("=" * 80)
+        request = None if resuming else initial_input
+        resumed_prompt = initial_input if resuming else None
+        try:
+            if args.print:
+                outcome = develop_headless(thread_id, request, workspace, session_options(args),
+                                           prompt=resumed_prompt, write_stdout=write_stdout)
+            else:
+                outcome = develop_interactive(thread_id, request, workspace, session_options(args),
+                                              prompt=resumed_prompt)
+        except KeyboardInterrupt:
+            print(f"\n🛑 Interrupted. Continue later with --thread-id {thread_id}.")
+            return 130
+        except TrustDialogExit as refused:
+            return refused.exit_code
+        except SandboxUnavailableError as unavailable:
+            sys.stderr.write(str(unavailable))
+            return 1
+        report(thread_id, workspace, request or outcome.first_request, outcome, getattr(args, "settings", None),
+               color=not args.print and sys.stdout.isatty())
+        if outcome.question:
+            print(waiting_text(thread_id, outcome.question, args.print))
+        if args.print:
+            return 1 if outcome.result is None or outcome.result.get("is_error") else 0
+        return 0 if outcome.completed else 1
+    finally:
+        logging.getLogger().removeHandler(file_handler)
+        file_handler.close()
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

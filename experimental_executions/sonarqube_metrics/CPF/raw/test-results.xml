@@ -1,0 +1,1445 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="707" failures="0" errors="0" time="5.403613874">
+    <testsuite name="tests/config/env.test.ts" timestamp="2026-11-25T12:44:13.077Z" hostname="DESKTOP-7VCD6QE" tests="71" failures="0" errors="0" skipped="0" time="0.028543803">
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores válidos &gt; aceita NODE_ENV=development" time="0.0023923">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores válidos &gt; aceita NODE_ENV=test" time="0.0002908">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores válidos &gt; aceita NODE_ENV=production" time="0.0001429">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores válidos &gt; aceita LOG_LEVEL=error" time="0.000194">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores válidos &gt; aceita LOG_LEVEL=warn" time="0.0001432">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores válidos &gt; aceita LOG_LEVEL=info" time="0.0001355">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores válidos &gt; aceita LOG_LEVEL=debug" time="0.0001331">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores válidos &gt; aceita HOST=0.0.0.0" time="0.0001919">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores válidos &gt; aceita HOST=localhost" time="0.0001466">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores válidos &gt; aceita HOST=::" time="0.0001371">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores válidos &gt; aceita PORT=1 e devolve o número 1" time="0.0003429">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores válidos &gt; aceita PORT=3000 e devolve o número 3000" time="0.0001819">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores válidos &gt; aceita PORT=65535 e devolve o número 65535" time="0.0001768">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores válidos &gt; devolve a configuração completa" time="0.0010684">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores válidos &gt; ignora chaves não relacionadas" time="0.000837501">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - variáveis ausentes (sem valores padrão) &gt; lança erro citando NODE_ENV quando o valor é undefined" time="0.000753">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - variáveis ausentes (sem valores padrão) &gt; lança erro citando HOST quando o valor é undefined" time="0.0002371">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - variáveis ausentes (sem valores padrão) &gt; lança erro citando PORT quando o valor é undefined" time="0.0002111">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - variáveis ausentes (sem valores padrão) &gt; lança erro citando LOG_LEVEL quando o valor é undefined" time="0.0001504">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - variáveis ausentes (sem valores padrão) &gt; lança erro citando NODE_ENV quando a chave está ausente" time="0.0002159">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - variáveis ausentes (sem valores padrão) &gt; lança erro citando HOST quando a chave está ausente" time="0.0001279">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - variáveis ausentes (sem valores padrão) &gt; lança erro citando PORT quando a chave está ausente" time="0.0001535">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - variáveis ausentes (sem valores padrão) &gt; lança erro citando LOG_LEVEL quando a chave está ausente" time="0.0001159">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - variáveis ausentes (sem valores padrão) &gt; lança erro com objeto vazio citando as quatro variáveis" time="0.0003037">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita PORT=&quot;abc&quot; citando PORT" time="0.0001519">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita PORT=&quot;0&quot; citando PORT" time="0.0001498">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita PORT=&quot;70000&quot; citando PORT" time="0.0001041">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita PORT=&quot;65536&quot; citando PORT" time="0.0001483">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita PORT=&quot;-1&quot; citando PORT" time="0.0002029">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita PORT=&quot;3000.5&quot; citando PORT" time="0.0001408">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita PORT=&quot;&quot; citando PORT" time="0.0001036">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita PORT=&quot; 3000&quot; citando PORT" time="0.0001415">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita PORT=&quot;3000 &quot; citando PORT" time="0.000111">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita PORT=&quot;3000abc&quot; citando PORT" time="0.0000972">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita PORT=&quot;1e3&quot; citando PORT" time="0.0001133">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita PORT=&quot;0x10&quot; citando PORT" time="0.0000968">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita PORT=&quot;+3000&quot; citando PORT" time="0.000142">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita PORT=&quot;99999999999999999999&quot; citando PORT" time="0.0000981">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita PORT=&quot;NaN&quot; citando PORT" time="0.0000995">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita PORT=&quot;Infinity&quot; citando PORT" time="0.0001393">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita NODE_ENV=&quot;staging&quot; citando NODE_ENV" time="0.0001901">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita NODE_ENV=&quot;&quot; citando NODE_ENV" time="0.0001118">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita NODE_ENV=&quot;Production&quot; citando NODE_ENV" time="0.0001453">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita NODE_ENV=&quot;DEVELOPMENT&quot; citando NODE_ENV" time="0.0001748">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita NODE_ENV=&quot; test&quot; citando NODE_ENV" time="0.0001458">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita NODE_ENV=&quot;prod&quot; citando NODE_ENV" time="0.0001129">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita LOG_LEVEL=&quot;verbose&quot; citando LOG_LEVEL" time="0.0001411">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita LOG_LEVEL=&quot;&quot; citando LOG_LEVEL" time="0.0001018">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita LOG_LEVEL=&quot;INFO&quot; citando LOG_LEVEL" time="0.0020482">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita LOG_LEVEL=&quot;Debug&quot; citando LOG_LEVEL" time="0.000106">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita LOG_LEVEL=&quot;info &quot; citando LOG_LEVEL" time="0.0000885">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita LOG_LEVEL=&quot;trace&quot; citando LOG_LEVEL" time="0.0000871">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita HOST em branco &quot;&quot; citando HOST" time="0.0001412">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita HOST em branco &quot;   &quot; citando HOST" time="0.0000878">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita HOST em branco &quot;\t&quot; citando HOST" time="0.0000824">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; rejeita HOST em branco &quot; \n &quot; citando HOST" time="0.000081">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; relata todas as variáveis inválidas em um único erro" time="0.000198301">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; relata juntas uma variável ausente e uma inválida" time="0.0001524">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - valores inválidos &gt; relata duas variáveis inválidas entre as quatro" time="0.0001431">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - pureza &gt; não altera o objeto recebido" time="0.0001875">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - pureza &gt; funciona com objeto congelado" time="0.000163">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - pureza &gt; não lê process.env" time="0.0003083">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name="loadConfig - pureza &gt; não usa valores padrão para variáveis presentes em process.env" time="0.0002842">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name=".env.example &gt; existe" time="0.0001848">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name=".env.example &gt; declara exatamente as quatro variáveis, uma por linha, na forma CHAVE=valor" time="0.0026213">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name=".env.example &gt; tem uma linha de comentário imediatamente acima de cada variável" time="0.0008354">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name=".env.example &gt; usa os valores ilustrativos esperados" time="0.0003924">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name=".env.example &gt; copiado sem alterações produz uma configuração aceita por loadConfig" time="0.0003214">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name=".env &gt; existe" time="0.0001673">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name=".env &gt; declara exatamente as quatro variáveis na forma CHAVE=valor, uma por linha" time="0.0025837">
+        </testcase>
+        <testcase classname="tests/config/env.test.ts" file="tests/config/env.test.ts" name=".env &gt; é aceito por loadConfig" time="0.001860401">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/docs/contract.test.ts" timestamp="2026-11-25T12:44:13.094Z" hostname="DESKTOP-7VCD6QE" tests="16" failures="0" errors="0" skipped="0" time="0.551492958">
+        <testcase classname="tests/docs/contract.test.ts" file="tests/docs/contract.test.ts" name="contrato: respostas reais validam contra o schema do /docs/openapi.json &gt; a rota real existe no documento" time="0.0019848">
+        </testcase>
+        <testcase classname="tests/docs/contract.test.ts" file="tests/docs/contract.test.ts" name="contrato: respostas reais validam contra o schema do /docs/openapi.json &gt; 200 &gt; CPF válido sem máscara" time="0.067628307">
+        </testcase>
+        <testcase classname="tests/docs/contract.test.ts" file="tests/docs/contract.test.ts" name="contrato: respostas reais validam contra o schema do /docs/openapi.json &gt; 200 &gt; CPF válido com máscara" time="0.027420503">
+        </testcase>
+        <testcase classname="tests/docs/contract.test.ts" file="tests/docs/contract.test.ts" name="contrato: respostas reais validam contra o schema do /docs/openapi.json &gt; 200 &gt; formato inválido" time="0.024298002">
+        </testcase>
+        <testcase classname="tests/docs/contract.test.ts" file="tests/docs/contract.test.ts" name="contrato: respostas reais validam contra o schema do /docs/openapi.json &gt; 200 &gt; sequência repetida" time="0.023609302">
+        </testcase>
+        <testcase classname="tests/docs/contract.test.ts" file="tests/docs/contract.test.ts" name="contrato: respostas reais validam contra o schema do /docs/openapi.json &gt; 200 &gt; dígito verificador inválido" time="0.027448603">
+        </testcase>
+        <testcase classname="tests/docs/contract.test.ts" file="tests/docs/contract.test.ts" name="contrato: respostas reais validam contra o schema do /docs/openapi.json &gt; 200 &gt; CPF com espaços ao redor não é normalizado: 200 FORMATO_INVALIDO e o cpf é devolvido como enviado" time="0.029312303">
+        </testcase>
+        <testcase classname="tests/docs/contract.test.ts" file="tests/docs/contract.test.ts" name="contrato: respostas reais validam contra o schema do /docs/openapi.json &gt; erros &gt; 400 JSON malformado" time="0.026359103">
+        </testcase>
+        <testcase classname="tests/docs/contract.test.ts" file="tests/docs/contract.test.ts" name="contrato: respostas reais validam contra o schema do /docs/openapi.json &gt; erros &gt; 413 corpo de 1048577 bytes" time="0.023437403">
+        </testcase>
+        <testcase classname="tests/docs/contract.test.ts" file="tests/docs/contract.test.ts" name="contrato: respostas reais validam contra o schema do /docs/openapi.json &gt; erros &gt; 415 text/plain" time="0.014785901">
+        </testcase>
+        <testcase classname="tests/docs/contract.test.ts" file="tests/docs/contract.test.ts" name="contrato: respostas reais validam contra o schema do /docs/openapi.json &gt; erros &gt; 422 PAYLOAD_INVALIDO" time="0.020596502">
+        </testcase>
+        <testcase classname="tests/docs/contract.test.ts" file="tests/docs/contract.test.ts" name="contrato: respostas reais validam contra o schema do /docs/openapi.json &gt; erros &gt; 422 CAMPO_OBRIGATORIO" time="0.015173302">
+        </testcase>
+        <testcase classname="tests/docs/contract.test.ts" file="tests/docs/contract.test.ts" name="contrato: respostas reais validam contra o schema do /docs/openapi.json &gt; erros &gt; 422 CAMPO_VAZIO" time="0.012870001">
+        </testcase>
+        <testcase classname="tests/docs/contract.test.ts" file="tests/docs/contract.test.ts" name="contrato: respostas reais validam contra o schema do /docs/openapi.json &gt; erros &gt; 422 TIPO_INVALIDO" time="0.010164001">
+        </testcase>
+        <testcase classname="tests/docs/contract.test.ts" file="tests/docs/contract.test.ts" name="contrato: respostas reais validam contra o schema do /docs/openapi.json &gt; erros &gt; 422 CAMPO_VAZIO para cpf somente com espaço em branco e CAMPO_OBRIGATORIO para cpf null" time="0.025534203">
+        </testcase>
+        <testcase classname="tests/docs/contract.test.ts" file="tests/docs/contract.test.ts" name="contrato: respostas reais validam contra o schema do /docs/openapi.json &gt; erros &gt; 500 com serviço que lança" time="0.020170902">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/docs/openapi.test.ts" timestamp="2026-11-25T12:44:13.097Z" hostname="DESKTOP-7VCD6QE" tests="60" failures="0" errors="0" skipped="0" time="0.544241157">
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF024 - GET /docs/openapi.json &gt; responde 200 com Content-Type application/json" time="0.0031448">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF024 - GET /docs/openapi.json &gt; openapi 3.0.x, info.title/version não vazios e paths com a rota" time="0.002610901">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF024 - GET /docs/openapi.json &gt; o documento é válido pelo validador OpenAPI 3.0" time="0.268517028">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF024 - GET /docs/openapi.json &gt; servers, se presente, é somente [{ url: &quot;/&quot; }]" time="0.0005162">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF024 - GET /docs/openapi.json &gt; servers está presente e é exatamente [{ url: &quot;/&quot; }], sem URLs absolutas" time="0.0003604">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF024 - GET /docs/openapi.json &gt; todo $ref interno é resolvível dentro do documento" time="0.0004815">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF024 - GET /docs/openapi.json &gt; o JSON servido é igual a app.swagger()" time="0.0019939">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF024 - GET /docs/openapi.json &gt; as rotas de documentação não aparecem em paths (somente a rota de validação)" time="0.000300001">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF024 - GET /docs/openapi.json &gt; sem securitySchemes e sem security (documento e operação)" time="0.0002955">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF024 - GET /docs/openapi.json &gt; a resposta é estável entre requisições" time="0.0012721">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF025 - operação POST /api/v1/cpf/validacao &gt; tem somente a operação post" time="0.0004489">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF025 - operação POST /api/v1/cpf/validacao &gt; não declara parâmetros (query/path/header/cookie)" time="0.0002151">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF025 - operação POST /api/v1/cpf/validacao &gt; tem summary e description não vazios" time="0.0003326">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF025 - operação POST /api/v1/cpf/validacao &gt; requestBody é obrigatório e aceita application/json" time="0.0002486">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF025 - operação POST /api/v1/cpf/validacao &gt; schema do corpo &gt; é um objeto com required [&quot;cpf&quot;] e somente a propriedade cpf" time="0.0002754">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF025 - operação POST /api/v1/cpf/validacao &gt; schema do corpo &gt; cpf é string com descrição que cita os dois formatos" time="0.0003393">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF025 - operação POST /api/v1/cpf/validacao &gt; schema do corpo &gt; documenta exemplos dos dois formatos (sem e com máscara)" time="0.0004186">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; documenta 200, 400, 413, 415, 422 e 500" time="0.0005299">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; resposta 200 tem description e schema application/json" time="0.0004787">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; resposta 400 tem description e schema application/json" time="0.0003791">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; resposta 413 tem description e schema application/json" time="0.000194">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; resposta 415 tem description e schema application/json" time="0.0001808">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; resposta 422 tem description e schema application/json" time="0.0001834">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; resposta 500 tem description e schema application/json" time="0.0001796">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; schema da resposta 200 &gt; é um objeto com os 5 campos obrigatórios e nada além" time="0.0007656">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; schema da resposta 200 &gt; tipos e nullable dos campos" time="0.0005368">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; schema da resposta 200 &gt; enum de motivo tem exatamente os 3 motivos (aceita null adicional)" time="0.000386">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; schema de erro 400 &gt; objeto com erro { codigo, mensagem, detalhes[{ campo, mensagem }] }" time="0.000667901">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; schema de erro 413 &gt; objeto com erro { codigo, mensagem, detalhes[{ campo, mensagem }] }" time="0.000536">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; schema de erro 415 &gt; objeto com erro { codigo, mensagem, detalhes[{ campo, mensagem }] }" time="0.0004656">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; schema de erro 422 &gt; objeto com erro { codigo, mensagem, detalhes[{ campo, mensagem }] }" time="0.0005368">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; schema de erro 500 &gt; objeto com erro { codigo, mensagem, detalhes[{ campo, mensagem }] }" time="0.0006418">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; exemplos documentados na resposta 200 &gt; há exemplos para válido e para cada motivo de invalidez" time="0.000532">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; exemplos documentados na resposta 200 &gt; as mensagens dos exemplos são as do serviço" time="0.0003188">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; exemplos de erro 400 &gt; há exemplo com erro.codigo JSON_MALFORMADO e mensagem do catálogo" time="0.0004251">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; exemplos de erro 400 &gt; todos os exemplos usam códigos esperados para o status" time="0.0002445">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; exemplos de erro 413 &gt; há exemplo com erro.codigo PAYLOAD_MUITO_GRANDE e mensagem do catálogo" time="0.0001607">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; exemplos de erro 413 &gt; todos os exemplos usam códigos esperados para o status" time="0.0001783">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; exemplos de erro 415 &gt; há exemplo com erro.codigo CONTENT_TYPE_NAO_SUPORTADO e mensagem do catálogo" time="0.0001533">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; exemplos de erro 415 &gt; todos os exemplos usam códigos esperados para o status" time="0.0001575">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; exemplos de erro 422 &gt; há exemplo com erro.codigo PAYLOAD_INVALIDO e mensagem do catálogo" time="0.0001495">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; exemplos de erro 422 &gt; há exemplo com erro.codigo CAMPO_OBRIGATORIO e mensagem do catálogo" time="0.0001349">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; exemplos de erro 422 &gt; há exemplo com erro.codigo CAMPO_VAZIO e mensagem do catálogo" time="0.0001351">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; exemplos de erro 422 &gt; há exemplo com erro.codigo TIPO_INVALIDO e mensagem do catálogo" time="0.0001238">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; exemplos de erro 422 &gt; todos os exemplos usam códigos esperados para o status" time="0.0003348">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; exemplos de erro 500 &gt; há exemplo com erro.codigo ERRO_INTERNO e mensagem do catálogo" time="0.0001595">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; exemplos de erro 500 &gt; todos os exemplos usam códigos esperados para o status" time="0.0001631">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; exemplos documentados validam contra o schema da resposta (Ajv) &gt; resposta 200" time="0.027387903">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; exemplos documentados validam contra o schema da resposta (Ajv) &gt; resposta 400" time="0.020797102">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; exemplos documentados validam contra o schema da resposta (Ajv) &gt; resposta 413" time="0.015941702">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; exemplos documentados validam contra o schema da resposta (Ajv) &gt; resposta 415" time="0.015215902">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; exemplos documentados validam contra o schema da resposta (Ajv) &gt; resposta 422" time="0.010404001">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="RF026 - respostas documentadas &gt; exemplos documentados validam contra o schema da resposta (Ajv) &gt; resposta 500" time="0.009983801">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="exemplos expostos em media-type examples com summary &gt; resposta 200: cada example tem summary e value" time="0.0004283">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="exemplos expostos em media-type examples com summary &gt; resposta 400: cada example tem summary e value" time="0.0001355">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="exemplos expostos em media-type examples com summary &gt; resposta 413: cada example tem summary e value" time="0.000126">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="exemplos expostos em media-type examples com summary &gt; resposta 415: cada example tem summary e value" time="0.0001566">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="exemplos expostos em media-type examples com summary &gt; resposta 422: cada example tem summary e value" time="0.0002561">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="exemplos expostos em media-type examples com summary &gt; resposta 500: cada example tem summary e value" time="0.0001229">
+        </testcase>
+        <testcase classname="tests/docs/openapi.test.ts" file="tests/docs/openapi.test.ts" name="docs fora do runtime da rota de validação &gt; POST /docs/openapi.json não responde 200; se 404, é o envelope de erro do catálogo" time="0.0035189">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/docs/swaggerUi.test.ts" timestamp="2026-11-25T12:44:13.110Z" hostname="DESKTOP-7VCD6QE" tests="16" failures="0" errors="0" skipped="0" time="0.261880028">
+        <testcase classname="tests/docs/swaggerUi.test.ts" file="tests/docs/swaggerUi.test.ts" name="RF023 - GET /docs &gt; responde 200 HTML (diretamente ou após redirect para /docs...)" time="0.0030786">
+        </testcase>
+        <testcase classname="tests/docs/swaggerUi.test.ts" file="tests/docs/swaggerUi.test.ts" name="RF023 - GET /docs &gt; o HTML final é o Swagger UI" time="0.0005905">
+        </testcase>
+        <testcase classname="tests/docs/swaggerUi.test.ts" file="tests/docs/swaggerUi.test.ts" name="RF023 - GET /docs &gt; o HTML não contém URLs externas http(s)://" time="0.000351">
+        </testcase>
+        <testcase classname="tests/docs/swaggerUi.test.ts" file="tests/docs/swaggerUi.test.ts" name="RF023 - GET /docs &gt; os assets css/js referenciados no HTML são servidos pelo app (200)" time="0.036527904">
+        </testcase>
+        <testcase classname="tests/docs/swaggerUi.test.ts" file="tests/docs/swaggerUi.test.ts" name="RF023 - GET /docs &gt; swagger-initializer.js &gt; sem URLs externas http(s)://" time="0.0002111">
+        </testcase>
+        <testcase classname="tests/docs/swaggerUi.test.ts" file="tests/docs/swaggerUi.test.ts" name="RF023 - GET /docs &gt; swagger-initializer.js &gt; carrega a especificação de /docs/openapi.json" time="0.0001216">
+        </testcase>
+        <testcase classname="tests/docs/swaggerUi.test.ts" file="tests/docs/swaggerUi.test.ts" name="RF023 - GET /docs &gt; swagger-initializer.js &gt; a configuração efetiva usa url &quot;/docs/openapi.json&quot; e não resolveUrl(&quot;./json&quot;)" time="0.000331">
+        </testcase>
+        <testcase classname="tests/docs/swaggerUi.test.ts" file="tests/docs/swaggerUi.test.ts" name="RF023 - GET /docs &gt; swagger-initializer.js &gt; Try it out habilitado e POST não excluído de supportedSubmitMethods" time="0.0003231">
+        </testcase>
+        <testcase classname="tests/docs/swaggerUi.test.ts" file="tests/docs/swaggerUi.test.ts" name="RF023 - GET /docs &gt; o JSON referenciado pelo UI é servido pelo app" time="0.006145101">
+        </testcase>
+        <testcase classname="tests/docs/swaggerUi.test.ts" file="tests/docs/swaggerUi.test.ts" name="RF023 - GET /docs &gt; GET /docs/json e GET /docs/openapi.json retornam o mesmo documento" time="0.003128">
+        </testcase>
+        <testcase classname="tests/docs/swaggerUi.test.ts" file="tests/docs/swaggerUi.test.ts" name="RF023 - GET /docs &gt; rotas estáticas de docs não aparecem em paths" time="0.0011955">
+        </testcase>
+        <testcase classname="tests/docs/swaggerUi.test.ts" file="tests/docs/swaggerUi.test.ts" name="docs independem de NODE_ENV &gt; production, test e development produzem as mesmas respostas" time="0.042561505">
+        </testcase>
+        <testcase classname="tests/docs/swaggerUi.test.ts" file="tests/docs/swaggerUi.test.ts" name="regressão: o schema documental não altera o comportamento em runtime &gt; cpf numérico continua 422 TIPO_INVALIDO (sem coerção)" time="0.0029103">
+        </testcase>
+        <testcase classname="tests/docs/swaggerUi.test.ts" file="tests/docs/swaggerUi.test.ts" name="regressão: o schema documental não altera o comportamento em runtime &gt; 200 mantém exatamente as 5 chaves, na ordem original" time="0.0020741">
+        </testcase>
+        <testcase classname="tests/docs/swaggerUi.test.ts" file="tests/docs/swaggerUi.test.ts" name="regressão: o schema documental não altera o comportamento em runtime &gt; propriedade extra no corpo continua ignorada (sem additionalProperties no runtime)" time="0.001120401">
+        </testcase>
+        <testcase classname="tests/docs/swaggerUi.test.ts" file="tests/docs/swaggerUi.test.ts" name="regressão: o schema documental não altera o comportamento em runtime &gt; corpo vazio de objeto continua 422 CAMPO_OBRIGATORIO" time="0.0010943">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/infrastructure/errorHandlers.test.ts" timestamp="2026-11-25T12:44:13.113Z" hostname="DESKTOP-7VCD6QE" tests="49" failures="0" errors="0" skipped="0" time="0.396013142">
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="404 - rota não encontrada &gt; GET /api/v1/cpf/validacao -&gt; 404 ROTA_NAO_ENCONTRADA" time="0.022746402">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="404 - rota não encontrada &gt; PUT /api/v1/cpf/validacao -&gt; 404 ROTA_NAO_ENCONTRADA" time="0.0012347">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="404 - rota não encontrada &gt; DELETE /api/v1/cpf/validacao -&gt; 404 ROTA_NAO_ENCONTRADA" time="0.001213801">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="404 - rota não encontrada &gt; POST /api/v1/cpf -&gt; 404 ROTA_NAO_ENCONTRADA" time="0.0010554">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="404 - rota não encontrada &gt; GET /inexistente -&gt; 404 ROTA_NAO_ENCONTRADA" time="0.0009308">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="404 - rota não encontrada &gt; POST /api/v2/cpf/validacao -&gt; 404 ROTA_NAO_ENCONTRADA" time="0.0007421">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="404 - rota não encontrada &gt; GET / -&gt; 404 ROTA_NAO_ENCONTRADA" time="0.0008017">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="404 - rota não encontrada &gt; 404 também para POST em rota inexistente com corpo JSON válido" time="0.006436801">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="404 - rota não encontrada &gt; 404 em rota inexistente com corpo JSON malformado (não vira 400)" time="0.0022458">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="404 - rota não encontrada &gt; 404 não vaza o caminho solicitado" time="0.001071">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="404 - rota não encontrada &gt; URL malformada /%E0%A4%A -&gt; 404 ROTA_NAO_ENCONTRADA" time="0.0021506">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="404 - rota não encontrada &gt; URL malformada /api/v1/cpf/validacao%ZZ -&gt; 404 ROTA_NAO_ENCONTRADA" time="0.0011424">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="404 - rota não encontrada &gt; POST em URL malformada -&gt; 404 ROTA_NAO_ENCONTRADA" time="0.0008877">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="limite de corpo (1 MiB) e precedência de 413/415 sobre a sintaxe &gt; corpo JSON de exatamente 1048576 bytes -&gt; 200 (cpf longo é FORMATO_INVALIDO)" time="0.016314502">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="limite de corpo (1 MiB) e precedência de 413/415 sobre a sintaxe &gt; corpo JSON de 1048577 bytes -&gt; 413 PAYLOAD_MUITO_GRANDE" time="0.0017952">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="limite de corpo (1 MiB) e precedência de 413/415 sobre a sintaxe &gt; corpo muito acima do limite -&gt; 413 PAYLOAD_MUITO_GRANDE" time="0.003354401">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="limite de corpo (1 MiB) e precedência de 413/415 sobre a sintaxe &gt; corpo grande E malformado -&gt; 413 (precede a sintaxe)" time="0.0029945">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="limite de corpo (1 MiB) e precedência de 413/415 sobre a sintaxe &gt; text/plain com JSON malformado -&gt; 415 (precede a sintaxe)" time="0.0013248">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="limite de corpo (1 MiB) e precedência de 413/415 sobre a sintaxe &gt; text/plain com corpo grande -&gt; 415" time="0.0024912">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="500 - falha inesperada do serviço &gt; serviço que lança Error -&gt; 500 ERRO_INTERNO sem vazar mensagem, stack nem caminho" time="0.013375902">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="500 - falha inesperada do serviço &gt; a requisição seguinte, normal, responde 200 depois de uma falha" time="0.012787001">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="500 - falha inesperada do serviço &gt; o detalhe do erro vai para o log, não para a resposta" time="0.037307404">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="500 - falha inesperada do serviço &gt; erros 4xx esperados (404) não são registrados como erro" time="0.011038601">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="500 - falha inesperada do serviço &gt; serviço que lança valor não-Error (string) -&gt; 500 ERRO_INTERNO" time="0.025148303">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="500 - falha inesperada do serviço &gt; serviço que lança valor não-Error (undefined) -&gt; 500 ERRO_INTERNO" time="0.010722001">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="500 - falha inesperada do serviço &gt; serviço que lança valor não-Error (número) -&gt; 500 ERRO_INTERNO" time="0.010374701">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="500 - falha inesperada do serviço &gt; serviço que lança valor não-Error (objeto sem status) -&gt; 500 ERRO_INTERNO" time="0.010422701">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="codigoDoErro &gt; statusCode 500 -&gt; ERRO_INTERNO" time="0.0002676">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="codigoDoErro &gt; statusCode 501 -&gt; ERRO_INTERNO" time="0.0001245">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="codigoDoErro &gt; statusCode 502 -&gt; ERRO_INTERNO" time="0.0001032">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="codigoDoErro &gt; statusCode 503 -&gt; ERRO_INTERNO" time="0.0000974">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="codigoDoErro &gt; statusCode 504 -&gt; ERRO_INTERNO" time="0.0001002">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="codigoDoErro &gt; statusCode 599 -&gt; ERRO_INTERNO" time="0.0000889">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="codigoDoErro &gt; erro sem status -&gt; ERRO_INTERNO" time="0.0002058">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="codigoDoErro &gt; erro com código desconhecido e sem status -&gt; ERRO_INTERNO" time="0.0001868">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="codigoDoErro &gt; statusCode nativo 400 -&gt; JSON_MALFORMADO (nunca ERRO_INTERNO)" time="0.0001752">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="codigoDoErro &gt; statusCode nativo 401 -&gt; JSON_MALFORMADO (nunca ERRO_INTERNO)" time="0.0000983">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="codigoDoErro &gt; statusCode nativo 404 -&gt; JSON_MALFORMADO (nunca ERRO_INTERNO)" time="0.0001023">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="codigoDoErro &gt; statusCode nativo 405 -&gt; JSON_MALFORMADO (nunca ERRO_INTERNO)" time="0.0000957">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="codigoDoErro &gt; statusCode nativo 408 -&gt; JSON_MALFORMADO (nunca ERRO_INTERNO)" time="0.0001063">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="codigoDoErro &gt; statusCode nativo 409 -&gt; JSON_MALFORMADO (nunca ERRO_INTERNO)" time="0.000102901">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="codigoDoErro &gt; statusCode nativo 414 -&gt; JSON_MALFORMADO (nunca ERRO_INTERNO)" time="0.0000948">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="codigoDoErro &gt; statusCode nativo 431 -&gt; JSON_MALFORMADO (nunca ERRO_INTERNO)" time="0.0000918">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="codigoDoErro &gt; statusCode nativo 499 -&gt; JSON_MALFORMADO (nunca ERRO_INTERNO)" time="0.0000868">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="codigoDoErro &gt; FST_ERR_CTP_BODY_TOO_LARGE -&gt; PAYLOAD_MUITO_GRANDE" time="0.0001591">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="codigoDoErro &gt; FST_ERR_CTP_INVALID_MEDIA_TYPE -&gt; CONTENT_TYPE_NAO_SUPORTADO" time="0.0001621">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="codigoDoErro &gt; FST_ERR_CTP_EMPTY_JSON_BODY -&gt; CAMPO_OBRIGATORIO" time="0.0001547">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="codigoDoErro &gt; código específico prevalece mesmo sem statusCode" time="0.0001802">
+        </testcase>
+        <testcase classname="tests/infrastructure/errorHandlers.test.ts" file="tests/infrastructure/errorHandlers.test.ts" name="codigoDoErro &gt; FST_ERR_BAD_URL (404) -&gt; nunca ERRO_INTERNO" time="0.000398">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/infrastructure/errors.test.ts" timestamp="2026-11-25T12:44:13.124Z" hostname="DESKTOP-7VCD6QE" tests="73" failures="0" errors="0" skipped="0" time="0.057752606">
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="ERROS - catálogo fechado &gt; tem exatamente as 9 chaves esperadas" time="0.010000501">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="ERROS - catálogo fechado &gt; JSON_MALFORMADO tem status 400 e mensagem literal" time="0.0004207">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="ERROS - catálogo fechado &gt; ROTA_NAO_ENCONTRADA tem status 404 e mensagem literal" time="0.0001854">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="ERROS - catálogo fechado &gt; PAYLOAD_MUITO_GRANDE tem status 413 e mensagem literal" time="0.0001431">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="ERROS - catálogo fechado &gt; CONTENT_TYPE_NAO_SUPORTADO tem status 415 e mensagem literal" time="0.0001408">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="ERROS - catálogo fechado &gt; PAYLOAD_INVALIDO tem status 422 e mensagem literal" time="0.0003344">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="ERROS - catálogo fechado &gt; CAMPO_OBRIGATORIO tem status 422 e mensagem literal" time="0.000146801">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="ERROS - catálogo fechado &gt; CAMPO_VAZIO tem status 422 e mensagem literal" time="0.0001478">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="ERROS - catálogo fechado &gt; TIPO_INVALIDO tem status 422 e mensagem literal" time="0.0002033">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="ERROS - catálogo fechado &gt; ERRO_INTERNO tem status 500 e mensagem literal" time="0.0001346">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="ERROS - catálogo fechado &gt; cada entrada tem exatamente as chaves status e mensagem" time="0.0010187">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="ERROS - catálogo fechado &gt; cada código mapeia para um único status numérico inteiro" time="0.006825">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="ERROS - catálogo fechado &gt; as mensagens são todas distintas e não vazias" time="0.0010843">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; JSON_MALFORMADO produz o envelope completo" time="0.000539801">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; ROTA_NAO_ENCONTRADA produz o envelope completo" time="0.0002368">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; PAYLOAD_MUITO_GRANDE produz o envelope completo" time="0.0002522">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; CONTENT_TYPE_NAO_SUPORTADO produz o envelope completo" time="0.0001783">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; PAYLOAD_INVALIDO produz o envelope completo" time="0.0002656">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; CAMPO_OBRIGATORIO produz o envelope completo" time="0.0002512">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; CAMPO_VAZIO produz o envelope completo" time="0.0002753">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; TIPO_INVALIDO produz o envelope completo" time="0.0002774">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; ERRO_INTERNO produz o envelope completo" time="0.000206">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; JSON_MALFORMADO: resultado tem apenas as chaves status e body" time="0.0003172">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; ROTA_NAO_ENCONTRADA: resultado tem apenas as chaves status e body" time="0.0002524">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; PAYLOAD_MUITO_GRANDE: resultado tem apenas as chaves status e body" time="0.0002578">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; CONTENT_TYPE_NAO_SUPORTADO: resultado tem apenas as chaves status e body" time="0.0001662">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; PAYLOAD_INVALIDO: resultado tem apenas as chaves status e body" time="0.0001974">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; CAMPO_OBRIGATORIO: resultado tem apenas as chaves status e body" time="0.0002374">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; CAMPO_VAZIO: resultado tem apenas as chaves status e body" time="0.0002252">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; TIPO_INVALIDO: resultado tem apenas as chaves status e body" time="0.0002476">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; ERRO_INTERNO: resultado tem apenas as chaves status e body" time="0.0002796">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; JSON_MALFORMADO: body tem somente a chave erro" time="0.0002162">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; ROTA_NAO_ENCONTRADA: body tem somente a chave erro" time="0.0002021">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; PAYLOAD_MUITO_GRANDE: body tem somente a chave erro" time="0.000199">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; CONTENT_TYPE_NAO_SUPORTADO: body tem somente a chave erro" time="0.0002043">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; PAYLOAD_INVALIDO: body tem somente a chave erro" time="0.0001506">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; CAMPO_OBRIGATORIO: body tem somente a chave erro" time="0.0001586">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; CAMPO_VAZIO: body tem somente a chave erro" time="0.0002018">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; TIPO_INVALIDO: body tem somente a chave erro" time="0.0001971">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; ERRO_INTERNO: body tem somente a chave erro" time="0.0001782">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; JSON_MALFORMADO: erro tem exatamente codigo, mensagem e detalhes" time="0.001399">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; ROTA_NAO_ENCONTRADA: erro tem exatamente codigo, mensagem e detalhes" time="0.004092201">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; PAYLOAD_MUITO_GRANDE: erro tem exatamente codigo, mensagem e detalhes" time="0.0006455">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; CONTENT_TYPE_NAO_SUPORTADO: erro tem exatamente codigo, mensagem e detalhes" time="0.0005479">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; PAYLOAD_INVALIDO: erro tem exatamente codigo, mensagem e detalhes" time="0.0005708">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; CAMPO_OBRIGATORIO: erro tem exatamente codigo, mensagem e detalhes" time="0.0004926">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; CAMPO_VAZIO: erro tem exatamente codigo, mensagem e detalhes" time="0.0004998">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; TIPO_INVALIDO: erro tem exatamente codigo, mensagem e detalhes" time="0.000461">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; ERRO_INTERNO: erro tem exatamente codigo, mensagem e detalhes" time="0.003586">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; JSON_MALFORMADO: detalhes é um array" time="0.0003086">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; ROTA_NAO_ENCONTRADA: detalhes é um array" time="0.0001324">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; PAYLOAD_MUITO_GRANDE: detalhes é um array" time="0.0001218">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; CONTENT_TYPE_NAO_SUPORTADO: detalhes é um array" time="0.000180001">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; PAYLOAD_INVALIDO: detalhes é um array" time="0.0001198">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; CAMPO_OBRIGATORIO: detalhes é um array" time="0.0001122">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; CAMPO_VAZIO: detalhes é um array" time="0.0001733">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; TIPO_INVALIDO: detalhes é um array" time="0.0001442">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; ERRO_INTERNO: detalhes é um array" time="0.0001544">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; CAMPO_OBRIGATORIO: detalhe tem exatamente campo e mensagem" time="0.0005942">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; CAMPO_VAZIO: detalhe tem exatamente campo e mensagem" time="0.0004728">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; TIPO_INVALIDO: detalhe tem exatamente campo e mensagem" time="0.0003706">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; JSON_MALFORMADO: detalhes é lista vazia" time="0.0004024">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; ROTA_NAO_ENCONTRADA: detalhes é lista vazia" time="0.0002885">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; PAYLOAD_MUITO_GRANDE: detalhes é lista vazia" time="0.0003017">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; CONTENT_TYPE_NAO_SUPORTADO: detalhes é lista vazia" time="0.0002552">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; PAYLOAD_INVALIDO: detalhes é lista vazia" time="0.000307">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; ERRO_INTERNO: detalhes é lista vazia" time="0.0002381">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; o status do envelope coincide com o do catálogo" time="0.0006946">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - envelope &gt; o resultado é serializável em JSON sem perdas" time="0.0010492">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - independência entre chamadas &gt; chamadas sucessivas retornam objetos distintos" time="0.005773301">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - independência entre chamadas &gt; mutar detalhes de um corpo não afeta a chamada seguinte" time="0.0003556">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - independência entre chamadas &gt; mutar detalhes vazios de um corpo não afeta a chamada seguinte" time="0.00026">
+        </testcase>
+        <testcase classname="tests/infrastructure/errors.test.ts" file="tests/infrastructure/errors.test.ts" name="montarErro - independência entre chamadas &gt; mutar o corpo não altera o catálogo" time="0.0022592">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/infrastructure/protocolErrors.test.ts" timestamp="2026-11-25T12:44:13.139Z" hostname="DESKTOP-7VCD6QE" tests="13" failures="0" errors="0" skipped="0" time="0.298704032">
+        <testcase classname="tests/infrastructure/protocolErrors.test.ts" file="tests/infrastructure/protocolErrors.test.ts" name="URL malformada em socket real &gt; GET /%E0%A4%A -&gt; 404 ROTA_NAO_ENCONTRADA" time="0.024935502">
+        </testcase>
+        <testcase classname="tests/infrastructure/protocolErrors.test.ts" file="tests/infrastructure/protocolErrors.test.ts" name="URL malformada em socket real &gt; GET /api/v1/cpf/validacao%ZZ -&gt; 404 ROTA_NAO_ENCONTRADA" time="0.003490301">
+        </testcase>
+        <testcase classname="tests/infrastructure/protocolErrors.test.ts" file="tests/infrastructure/protocolErrors.test.ts" name="URL malformada em socket real &gt; GET em rota inexistente -&gt; 404 ROTA_NAO_ENCONTRADA" time="0.0021999">
+        </testcase>
+        <testcase classname="tests/infrastructure/protocolErrors.test.ts" file="tests/infrastructure/protocolErrors.test.ts" name="limite de corpo em socket real &gt; Content-Length de exatamente 1048576 bytes -&gt; 200" time="0.021251602">
+        </testcase>
+        <testcase classname="tests/infrastructure/protocolErrors.test.ts" file="tests/infrastructure/protocolErrors.test.ts" name="limite de corpo em socket real &gt; Content-Length de 1048577 bytes -&gt; 413 PAYLOAD_MUITO_GRANDE" time="0.010505701">
+        </testcase>
+        <testcase classname="tests/infrastructure/protocolErrors.test.ts" file="tests/infrastructure/protocolErrors.test.ts" name="limite de corpo em socket real &gt; chunked de exatamente 1048576 bytes -&gt; 200" time="0.021763903">
+        </testcase>
+        <testcase classname="tests/infrastructure/protocolErrors.test.ts" file="tests/infrastructure/protocolErrors.test.ts" name="limite de corpo em socket real &gt; chunked de 1048577 bytes -&gt; 413 PAYLOAD_MUITO_GRANDE" time="0.0068232">
+        </testcase>
+        <testcase classname="tests/infrastructure/protocolErrors.test.ts" file="tests/infrastructure/protocolErrors.test.ts" name="limite de corpo em socket real &gt; chunked grande e malformado -&gt; 413 (precede a sintaxe)" time="0.005190101">
+        </testcase>
+        <testcase classname="tests/infrastructure/protocolErrors.test.ts" file="tests/infrastructure/protocolErrors.test.ts" name="erros de protocolo tratados pelo clientErrorHandler &gt; Content-Length não numérico -&gt; 400 JSON_MALFORMADO" time="0.0041018">
+        </testcase>
+        <testcase classname="tests/infrastructure/protocolErrors.test.ts" file="tests/infrastructure/protocolErrors.test.ts" name="erros de protocolo tratados pelo clientErrorHandler &gt; corpo chunked malformado (tamanho de chunk inválido) -&gt; 400 JSON_MALFORMADO" time="0.006421801">
+        </testcase>
+        <testcase classname="tests/infrastructure/protocolErrors.test.ts" file="tests/infrastructure/protocolErrors.test.ts" name="erros de protocolo tratados pelo clientErrorHandler &gt; cabeçalhos grandes (100 KB; Node responderia 431) -&gt; 400 JSON_MALFORMADO" time="0.0037681">
+        </testcase>
+        <testcase classname="tests/infrastructure/protocolErrors.test.ts" file="tests/infrastructure/protocolErrors.test.ts" name="erros de protocolo tratados pelo clientErrorHandler &gt; requisição HTTP sintaticamente inválida -&gt; 400 JSON_MALFORMADO" time="0.003111201">
+        </testcase>
+        <testcase classname="tests/infrastructure/protocolErrors.test.ts" file="tests/infrastructure/protocolErrors.test.ts" name="erros de protocolo tratados pelo clientErrorHandler &gt; várias falhas de protocolo seguidas não derrubam o servidor" time="0.007662">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/project/build.test.ts" timestamp="2026-11-25T12:44:13.142Z" hostname="DESKTOP-7VCD6QE" tests="5" failures="0" errors="0" skipped="0" time="2.094855526">
+        <testcase classname="tests/project/build.test.ts" file="tests/project/build.test.ts" name="build com tsc &gt; compila sem erros de tipo e gera server.js" time="0.0014438">
+        </testcase>
+        <testcase classname="tests/project/build.test.ts" file="tests/project/build.test.ts" name="execução do build (node server.js) &gt; importar o módulo compilado não abre servidor: o processo termina sozinho" time="0.08985931">
+        </testcase>
+        <testcase classname="tests/project/build.test.ts" file="tests/project/build.test.ts" name="execução do build (node server.js) &gt; inicia lendo o .env do diretório corrente e responde /docs/openapi.json" time="0.373866542">
+        </testcase>
+        <testcase classname="tests/project/build.test.ts" file="tests/project/build.test.ts" name="execução do build (node server.js) &gt; PORT inválida no .env: sai com código diferente de zero e cita PORT no stderr" time="0.09121341">
+        </testcase>
+        <testcase classname="tests/project/build.test.ts" file="tests/project/build.test.ts" name="execução do build (node server.js) &gt; sem .env e sem variáveis: sai com código diferente de zero citando variável ausente" time="0.08338811">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/project/estrutura.test.ts" timestamp="2026-11-25T12:44:13.143Z" hostname="DESKTOP-7VCD6QE" tests="32" failures="0" errors="0" skipped="0" time="0.031258403">
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="package.json &gt; define os scripts build, start e test" time="0.0028025">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="package.json &gt; define engines.node" time="0.0003471">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="package.json &gt; declara as dependências de execução exigidas" time="0.0005829">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="package.json &gt; declara typescript e @types/node em devDependencies" time="0.0003301">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="package.json &gt; não usa express, koa nem hapi" time="0.0010505">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="package-lock.json &gt; existe e contém fastify" time="0.0006359">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="package-lock.json &gt; não declara express, koa nem hapi nas dependências de topo" time="0.0031895">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="tsconfig.json &gt; ativa strict" time="0.000305901">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="arquivos e diretórios obrigatórios &gt; existe tsconfig.json na raiz" time="0.0003491">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="arquivos e diretórios obrigatórios &gt; existe package.json na raiz" time="0.0002166">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="arquivos e diretórios obrigatórios &gt; existe package-lock.json na raiz" time="0.0001636">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="arquivos e diretórios obrigatórios &gt; existe .env na raiz" time="0.0003395">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="arquivos e diretórios obrigatórios &gt; existe .env.example na raiz" time="0.0001751">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="arquivos e diretórios obrigatórios &gt; existe README.md na raiz" time="0.0001756">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="arquivos e diretórios obrigatórios &gt; existe o diretório src/config" time="0.0003258">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="arquivos e diretórios obrigatórios &gt; existe o diretório src/routes" time="0.0001766">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="arquivos e diretórios obrigatórios &gt; existe o diretório src/schemas" time="0.0001781">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="arquivos e diretórios obrigatórios &gt; existe o diretório src/services" time="0.0002448">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="arquivos e diretórios obrigatórios &gt; existe o diretório src/controllers" time="0.0001838">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="arquivos e diretórios obrigatórios &gt; existe o diretório src/infrastructure" time="0.0001772">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="arquivos e diretórios obrigatórios &gt; existe o diretório tests" time="0.000177">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="arquivos e diretórios obrigatórios &gt; existe src/app.ts" time="0.0002312">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="arquivos e diretórios obrigatórios &gt; existe src/server.ts" time="0.0001716">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="arquivos e diretórios obrigatórios &gt; não há arquivos JavaScript em src/ nem em tests/" time="0.0015052">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="separação de responsabilidades &gt; src/app.ts nunca chama listen" time="0.0005286">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="separação de responsabilidades &gt; somente src/server.ts chama listen" time="0.0012685">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="separação de responsabilidades &gt; src/server.ts só executa main quando é o módulo principal" time="0.0003824">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="separação de responsabilidades &gt; os serviços não dependem de fastify nem de request/reply/body" time="0.0008225">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="separação de responsabilidades &gt; o controlador não contém o algoritmo dos dígitos verificadores" time="0.0007982">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="separação de responsabilidades &gt; os schemas não contêm o algoritmo dos dígitos verificadores" time="0.000821301">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="separação de responsabilidades &gt; variáveis de ambiente só são lidas em src/config e src/server.ts" time="0.008388">
+        </testcase>
+        <testcase classname="tests/project/estrutura.test.ts" file="tests/project/estrutura.test.ts" name="serviço chamado diretamente &gt; validarCpf devolve os campos esperados sem HTTP" time="0.0008828">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/project/readme.test.ts" timestamp="2026-11-25T12:44:13.150Z" hostname="DESKTOP-7VCD6QE" tests="20" failures="0" errors="0" skipped="0" time="0.208156522">
+        <testcase classname="tests/project/readme.test.ts" file="tests/project/readme.test.ts" name="README.md - existência &gt; existe na raiz e não está vazio" time="0.0023894">
+        </testcase>
+        <testcase classname="tests/project/readme.test.ts" file="tests/project/readme.test.ts" name="README.md - existência &gt; está escrito em português" time="0.0004503">
+        </testcase>
+        <testcase classname="tests/project/readme.test.ts" file="tests/project/readme.test.ts" name="README.md - pré-requisitos &gt; tem a seção" time="0.0002237">
+        </testcase>
+        <testcase classname="tests/project/readme.test.ts" file="tests/project/readme.test.ts" name="README.md - pré-requisitos &gt; menciona Node.js com versão compatível com engines.node e npm" time="0.0004764">
+        </testcase>
+        <testcase classname="tests/project/readme.test.ts" file="tests/project/readme.test.ts" name="README.md - instalação &gt; tem a seção com npm install" time="0.0002176">
+        </testcase>
+        <testcase classname="tests/project/readme.test.ts" file="tests/project/readme.test.ts" name="README.md - configuração &gt; tem a seção" time="0.0001788">
+        </testcase>
+        <testcase classname="tests/project/readme.test.ts" file="tests/project/readme.test.ts" name="README.md - configuração &gt; explica copiar .env.example para .env" time="0.0003976">
+        </testcase>
+        <testcase classname="tests/project/readme.test.ts" file="tests/project/readme.test.ts" name="README.md - configuração &gt; descreve NODE_ENV" time="0.0001531">
+        </testcase>
+        <testcase classname="tests/project/readme.test.ts" file="tests/project/readme.test.ts" name="README.md - configuração &gt; descreve HOST" time="0.0001097">
+        </testcase>
+        <testcase classname="tests/project/readme.test.ts" file="tests/project/readme.test.ts" name="README.md - configuração &gt; descreve PORT" time="0.0001195">
+        </testcase>
+        <testcase classname="tests/project/readme.test.ts" file="tests/project/readme.test.ts" name="README.md - configuração &gt; descreve LOG_LEVEL" time="0.0001002">
+        </testcase>
+        <testcase classname="tests/project/readme.test.ts" file="tests/project/readme.test.ts" name="README.md - execução &gt; tem a seção com build, start e a porta" time="0.0003352">
+        </testcase>
+        <testcase classname="tests/project/readme.test.ts" file="tests/project/readme.test.ts" name="README.md - testes &gt; tem a seção com npm test" time="0.0002656">
+        </testcase>
+        <testcase classname="tests/project/readme.test.ts" file="tests/project/readme.test.ts" name="README.md - documentação da API &gt; tem a seção citando /docs e /docs/openapi.json" time="0.000268">
+        </testcase>
+        <testcase classname="tests/project/readme.test.ts" file="tests/project/readme.test.ts" name="README.md - exemplo de uso &gt; tem a seção com um comando curl para o endpoint de validação" time="0.0003551">
+        </testcase>
+        <testcase classname="tests/project/readme.test.ts" file="tests/project/readme.test.ts" name="README.md - exemplo de uso &gt; traz uma resposta válida (valido true, motivo null)" time="0.0004215">
+        </testcase>
+        <testcase classname="tests/project/readme.test.ts" file="tests/project/readme.test.ts" name="README.md - exemplo de uso &gt; traz uma resposta inválida com motivo" time="0.0010778">
+        </testcase>
+        <testcase classname="tests/project/readme.test.ts" file="tests/project/readme.test.ts" name="README.md - exemplo de uso &gt; a resposta válida do README é exatamente a resposta real da API para 529.982.247-25" time="0.183878219">
+        </testcase>
+        <testcase classname="tests/project/readme.test.ts" file="tests/project/readme.test.ts" name="README.md - exemplo de uso &gt; a resposta inválida do README é exatamente a resposta real da API para o seu cpf" time="0.013783902">
+        </testcase>
+        <testcase classname="tests/project/readme.test.ts" file="tests/project/readme.test.ts" name="README.md - autenticação &gt; informa que a API não tem autenticação" time="0.000345">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/routes/cpfValidacao.test.ts" timestamp="2026-11-25T12:44:13.155Z" hostname="DESKTOP-7VCD6QE" tests="129" failures="0" errors="0" skipped="0" time="0.361617739">
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 200 resultados de validação &gt; CPF válido com máscara" time="0.023514702">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 200 resultados de validação &gt; CPF válido sem máscara" time="0.0021559">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 200 resultados de validação &gt; mantém zeros à esquerda em cpf_normalizado" time="0.007259201">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 200 resultados de validação &gt; mantém a chave motivo presente com valor null no texto JSON" time="0.0011554">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 200 resultados de validação &gt; FORMATO_INVALIDO para 9 dígitos" time="0.000668">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 200 resultados de validação &gt; FORMATO_INVALIDO para CPF com espaço à esquerda, ecoando o cpf exatamente" time="0.0005686">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 200 resultados de validação &gt; &quot; 1 &quot; é 200 FORMATO_INVALIDO (não 422)" time="0.000547001">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 200 resultados de validação &gt; SEQUENCIA_REPETIDA para 111.111.111-11" time="0.0009183">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 200 resultados de validação &gt; SEQUENCIA_REPETIDA para 11111111111" time="0.0006787">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 200 resultados de validação &gt; DIGITO_VERIFICADOR_INVALIDO para 52998224715" time="0.0005621">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 200 resultados de validação &gt; precedência: 1111111111 (10 dígitos) é FORMATO_INVALIDO" time="0.0005059">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 200 resultados de validação &gt; com e sem máscara dão o mesmo cpf_normalizado, valido, motivo e mensagem" time="0.0049204">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 200 resultados de validação &gt; resposta de &quot;52998224725&quot; tem exatamente 5 chaves, sem erro, e valido === (motivo === null)" time="0.001815101">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 200 resultados de validação &gt; resposta de &quot;529.982.247-25&quot; tem exatamente 5 chaves, sem erro, e valido === (motivo === null)" time="0.0011281">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 200 resultados de validação &gt; resposta de &quot;529982247&quot; tem exatamente 5 chaves, sem erro, e valido === (motivo === null)" time="0.0011961">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 200 resultados de validação &gt; resposta de &quot;11111111111&quot; tem exatamente 5 chaves, sem erro, e valido === (motivo === null)" time="0.0012432">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 200 resultados de validação &gt; resposta de &quot;52998224715&quot; tem exatamente 5 chaves, sem erro, e valido === (motivo === null)" time="0.0009947">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 200 resultados de validação &gt; resposta de &quot; 1 &quot; tem exatamente 5 chaves, sem erro, e valido === (motivo === null)" time="0.0005619">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF018 campos extras e query string &gt; ignora campos extras no corpo, sem ecoá-los" time="0.000755">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF018 campos extras e query string &gt; query string ?cpf=... é ignorada: corpo {} é 422 CAMPO_OBRIGATORIO" time="0.0009009">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF018 campos extras e query string &gt; query string não sobrepõe o cpf do corpo" time="0.0005934">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; CAMPO_OBRIGATORIO para {}" time="0.0005757">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; CAMPO_OBRIGATORIO para {&quot;cpf&quot;:null}" time="0.0004715">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; CAMPO_OBRIGATORIO para {&quot;documento&quot;:&quot;52998224725&quot;}" time="0.0005053">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; CAMPO_OBRIGATORIO para {&quot;CPF&quot;:&quot;52998224725&quot;}" time="0.0005304">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; CAMPO_OBRIGATORIO para {&quot;Cpf&quot;:&quot;52998224725&quot;}" time="0.0005335">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; corpo vazio com Content-Type JSON é 422 CAMPO_OBRIGATORIO" time="0.0010612">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; corpo só espaços com Content-Type JSON é 422 CAMPO_OBRIGATORIO" time="0.0006076">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; corpo só quebra de linha com Content-Type JSON é 422 CAMPO_OBRIGATORIO" time="0.0005754">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; corpo tabs e quebras com Content-Type JSON é 422 CAMPO_OBRIGATORIO" time="0.0004756">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; POST com Content-Type JSON e sem payload algum é 422 CAMPO_OBRIGATORIO" time="0.0005595">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; TIPO_INVALIDO para cpf número inteiro (sem coerção)" time="0.0005507">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; TIPO_INVALIDO para cpf número decimal (sem coerção)" time="0.0005013">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; TIPO_INVALIDO para cpf true (sem coerção)" time="0.0005338">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; TIPO_INVALIDO para cpf false (sem coerção)" time="0.0004866">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; TIPO_INVALIDO para cpf array (sem coerção)" time="0.0005098">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; TIPO_INVALIDO para cpf objeto (sem coerção)" time="0.0006402">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; CAMPO_VAZIO para cpf string vazia" time="0.0007851">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; CAMPO_VAZIO para cpf espaços" time="0.000792101">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; CAMPO_VAZIO para cpf tab" time="0.0008221">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; CAMPO_VAZIO para cpf quebra de linha" time="0.0007007">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; PAYLOAD_INVALIDO para corpo []" time="0.0007389">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; PAYLOAD_INVALIDO para corpo [&quot;52998224725&quot;]" time="0.0007422">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; PAYLOAD_INVALIDO para corpo [{&quot;cpf&quot;:&quot;52998224725&quot;}]" time="0.0006662">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; PAYLOAD_INVALIDO para corpo &quot;52998224725&quot;" time="0.0008134">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; PAYLOAD_INVALIDO para corpo 52998224725" time="0.0007423">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; PAYLOAD_INVALIDO para corpo true" time="0.0007326">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; PAYLOAD_INVALIDO para corpo null" time="0.000785">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 422 erros estruturais do corpo &gt; erro 422 não contém campos de validação" time="0.0011232">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 415 Content-Type &gt; sem Content-Type e com corpo que parece JSON" time="0.000982101">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 415 Content-Type &gt; sem Content-Type e sem corpo" time="0.0007547">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 415 Content-Type &gt; sem Content-Type e com corpo vazio (string vazia)" time="0.0007584">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 415 Content-Type &gt; Content-Type text/plain é 415 mesmo com corpo JSON válido" time="0.0007874">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 415 Content-Type &gt; Content-Type application/x-www-form-urlencoded é 415 mesmo com corpo JSON válido" time="0.0005764">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 415 Content-Type &gt; Content-Type multipart/form-data; boundary=x é 415 mesmo com corpo JSON válido" time="0.0005942">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 415 Content-Type &gt; Content-Type application/xml é 415 mesmo com corpo JSON válido" time="0.0006039">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 415 Content-Type &gt; 415 tem precedência sobre JSON malformado (text/plain)" time="0.0006809">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 415 Content-Type &gt; 415 tem precedência sobre JSON malformado (application/xml)" time="0.0005457">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 415 Content-Type &gt; 415 tem precedência sobre JSON malformado (application/x-www-form-urlencoded)" time="0.0004902">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 415 Content-Type &gt; 415 tem precedência sobre corpo em branco (text/plain)" time="0.0012876">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 415 Content-Type &gt; 415 tem precedência sobre corpo em branco (application/xml)" time="0.0011518">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 415 Content-Type &gt; sem Content-Type, 415 tem precedência sobre JSON malformado e corpo em branco" time="0.001163301">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 415 Content-Type &gt; o serviço não é chamado em 415" time="0.012270501">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 415 Content-Type &gt; aceita Content-Type application/json" time="0.0006571">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 415 Content-Type &gt; aceita Content-Type application/json; charset=utf-8" time="0.0005757">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 415 Content-Type &gt; aceita Content-Type Application/JSON" time="0.0004759">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 415 Content-Type &gt; aceita Content-Type APPLICATION/JSON; CHARSET=UTF-8" time="0.0005249">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 415 Content-Type &gt; Content-Type Application/JSON com corpo em branco segue para 422 (não 415)" time="0.0005541">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 415 Content-Type &gt; Content-Type APPLICATION/JSON; CHARSET=UTF-8 com corpo em branco segue para 422 (não 415)" time="0.0004453">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 400 JSON malformado &gt; JSON_MALFORMADO para {&quot;cpf&quot;: &quot;52998224725&quot;" time="0.0010636">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 400 JSON malformado &gt; JSON_MALFORMADO para {cpf: &quot;52998224725&quot;}" time="0.0006306">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 400 JSON malformado &gt; JSON_MALFORMADO para {&apos;cpf&apos;:&apos;52998224725&apos;}" time="0.0005607">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 400 JSON malformado &gt; JSON_MALFORMADO para {&quot;cpf&quot;:&quot;52998224725&quot;,}" time="0.0005295">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 400 JSON malformado &gt; JSON_MALFORMADO para cpf=52998224725" time="0.000485001">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 400 JSON malformado &gt; não vaza detalhes do parser para {&quot;cpf&quot;: &quot;52998224725&quot;" time="0.0008343">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 400 JSON malformado &gt; não vaza detalhes do parser para {cpf: &quot;52998224725&quot;}" time="0.0007156">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 400 JSON malformado &gt; não vaza detalhes do parser para {&apos;cpf&apos;:&apos;52998224725&apos;}" time="0.0006558">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 400 JSON malformado &gt; não vaza detalhes do parser para {&quot;cpf&quot;:&quot;52998224725&quot;,}" time="0.000631">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 400 JSON malformado &gt; não vaza detalhes do parser para cpf=52998224725" time="0.0006168">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - 400 JSON malformado &gt; o serviço não é chamado em 400" time="0.008260001">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; Authorization Bearer não altera status nem corpo (válido)" time="0.0015937">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; Authorization malformado não altera status nem corpo (válido)" time="0.0012273">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; Authorization lixo não altera status nem corpo (válido)" time="0.0009234">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; Authorization Basic inválido não altera status nem corpo (válido)" time="0.0009107">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; Cookie não altera status nem corpo (válido)" time="0.0009003">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; X-API-Key não altera status nem corpo (válido)" time="0.001033">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; todos juntos não altera status nem corpo (válido)" time="0.000911301">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; Authorization Bearer não altera status nem corpo (erro 422)" time="0.0009178">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; Authorization malformado não altera status nem corpo (erro 422)" time="0.0014267">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; Authorization lixo não altera status nem corpo (erro 422)" time="0.0008255">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; Authorization Basic inválido não altera status nem corpo (erro 422)" time="0.0007823">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; Cookie não altera status nem corpo (erro 422)" time="0.0007719">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; X-API-Key não altera status nem corpo (erro 422)" time="0.0007408">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; todos juntos não altera status nem corpo (erro 422)" time="0.0008419">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; Authorization Bearer não altera status nem corpo (415 e 400)" time="0.001595">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; Authorization malformado não altera status nem corpo (415 e 400)" time="0.001387501">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; Authorization lixo não altera status nem corpo (415 e 400)" time="0.0012754">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; Authorization Basic inválido não altera status nem corpo (415 e 400)" time="0.0016663">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; Cookie não altera status nem corpo (415 e 400)" time="0.0012494">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; X-API-Key não altera status nem corpo (415 e 400)" time="0.0012381">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; todos juntos não altera status nem corpo (415 e 400)" time="0.0012498">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; Accept text/html não altera formato nem status" time="0.0012518">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; Accept application/xml não altera formato nem status" time="0.001154601">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; Accept */* não altera formato nem status" time="0.0012541">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; Accept text/plain não altera formato nem status" time="0.0018597">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF021 sem autenticação &gt; Accept image/png não altera formato nem status" time="0.0024745">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF022 sem estado entre requisições &gt; 5 requisições idênticas com 52998224725 dão status e corpo idênticos" time="0.003914601">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF022 sem estado entre requisições &gt; 5 requisições idênticas com 11111111111 dão status e corpo idênticos" time="0.003157">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF022 sem estado entre requisições &gt; 5 requisições idênticas com 52998224715 dão status e corpo idênticos" time="0.0033961">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF022 sem estado entre requisições &gt; 5 requisições idênticas com 123 dão status e corpo idênticos" time="0.003580901">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF022 sem estado entre requisições &gt; requisições intercaladas com outras diferentes não interferem" time="0.013197101">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - RF022 sem estado entre requisições &gt; requisições concorrentes recebem cada uma o seu resultado" time="0.0027488">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - serviço injetado &gt; usa o serviço injetado, chamado uma vez com a string crua, e mapeia o resultado" time="0.001603501">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - serviço injetado &gt; repassa o cpf mascarado sem normalizar antes de chamar o serviço" time="0.0008311">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - serviço injetado &gt; mapeia resultado válido (motivo e cpfNormalizado nulos) do serviço" time="0.000723">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - serviço injetado &gt; não chama o serviço para corpo estruturalmente inválido &quot;{}&quot;" time="0.000735">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - serviço injetado &gt; não chama o serviço para corpo estruturalmente inválido &quot;{\&quot;cpf\&quot;:null}&quot;" time="0.0005758">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - serviço injetado &gt; não chama o serviço para corpo estruturalmente inválido &quot;{\&quot;cpf\&quot;:123}&quot;" time="0.000603">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - serviço injetado &gt; não chama o serviço para corpo estruturalmente inválido &quot;{\&quot;cpf\&quot;:\&quot;\&quot;}&quot;" time="0.0006148">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - serviço injetado &gt; não chama o serviço para corpo estruturalmente inválido &quot;{\&quot;cpf\&quot;:\&quot;   \&quot;}&quot;" time="0.0005803">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - serviço injetado &gt; não chama o serviço para corpo estruturalmente inválido &quot;[]&quot;" time="0.0005554">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - serviço injetado &gt; não chama o serviço para corpo estruturalmente inválido &quot;null&quot;" time="0.0005422">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - serviço injetado &gt; não chama o serviço para corpo estruturalmente inválido &quot;   &quot;" time="0.0005614">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - serviço injetado &gt; não chama o serviço para corpo estruturalmente inválido &quot;&quot;" time="0.000505">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - serviço injetado &gt; não chama o serviço para corpo estruturalmente inválido &quot;{\&quot;cpf\&quot;:&quot;" time="0.0005679">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - serviço injetado &gt; não chama o serviço para corpo estruturalmente inválido &quot;cpf=1&quot;" time="0.0005641">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="POST /api/v1/cpf/validacao - serviço injetado &gt; não chama o serviço sem payload" time="0.000592301">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="Estrutura do controlador (RF030) &gt; existe e não calcula dígitos verificadores" time="0.0002636">
+        </testcase>
+        <testcase classname="tests/routes/cpfValidacao.test.ts" file="tests/routes/cpfValidacao.test.ts" name="Estrutura do controlador (RF030) &gt; não detecta sequência repetida por regex" time="0.0001889">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/schemas/cpfSchemas.test.ts" timestamp="2026-11-25T12:44:13.182Z" hostname="DESKTOP-7VCD6QE" tests="72" failures="0" errors="0" skipped="0" time="0.025338502">
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - CAMPO_OBRIGATORIO &gt; corpo vazio (undefined)" time="0.002884">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - CAMPO_OBRIGATORIO &gt; {}" time="0.0003651">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - CAMPO_OBRIGATORIO &gt; {cpf:null}" time="0.0001941">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - CAMPO_OBRIGATORIO &gt; {documento}" time="0.0001342">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - CAMPO_OBRIGATORIO &gt; {CPF}" time="0.0001289">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - CAMPO_OBRIGATORIO &gt; {Cpf}" time="0.0001767">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - CAMPO_OBRIGATORIO &gt; {cPf}" time="0.0001298">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - CAMPO_OBRIGATORIO &gt; {&quot; cpf&quot;}" time="0.0001282">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - CAMPO_OBRIGATORIO &gt; {cpf &quot;&quot;}" time="0.000129">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - CAMPO_OBRIGATORIO &gt; cpf herdado do protótipo" time="0.0006542">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - CAMPO_OBRIGATORIO &gt; objeto sem protótipo e sem cpf" time="0.0002008">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - CAMPO_OBRIGATORIO &gt; objeto sem protótipo com cpf próprio é aceito" time="0.0003455">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - PAYLOAD_INVALIDO (não é objeto) &gt; []" time="0.0002779">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - PAYLOAD_INVALIDO (não é objeto) &gt; [&apos;52998224725&apos;]" time="0.0001628">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - PAYLOAD_INVALIDO (não é objeto) &gt; [{cpf:&apos;52998224725&apos;}]" time="0.0002196">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - PAYLOAD_INVALIDO (não é objeto) &gt; string" time="0.0001597">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - PAYLOAD_INVALIDO (não é objeto) &gt; número" time="0.0001665">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - PAYLOAD_INVALIDO (não é objeto) &gt; true" time="0.0002007">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - PAYLOAD_INVALIDO (não é objeto) &gt; false" time="0.0001563">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - PAYLOAD_INVALIDO (não é objeto) &gt; null" time="0.0002246">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - PAYLOAD_INVALIDO (não é objeto) &gt; 0" time="0.0001597">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - PAYLOAD_INVALIDO (não é objeto) &gt; string vazia" time="0.0001489">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - PAYLOAD_INVALIDO (não é objeto) &gt; NaN" time="0.0001958">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - PAYLOAD_INVALIDO (não é objeto) &gt; array com propriedade cpf continua sendo PAYLOAD_INVALIDO" time="0.0002554">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - TIPO_INVALIDO &gt; cpf = número grande" time="0.0002161">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - TIPO_INVALIDO &gt; cpf = decimal" time="0.0001442">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - TIPO_INVALIDO &gt; cpf = zero" time="0.0001481">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - TIPO_INVALIDO &gt; cpf = true" time="0.0001373">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - TIPO_INVALIDO &gt; cpf = false" time="0.0002951">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - TIPO_INVALIDO &gt; cpf = array com string" time="0.0001566">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - TIPO_INVALIDO &gt; cpf = array vazio" time="0.0001353">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - TIPO_INVALIDO &gt; cpf = objeto" time="0.0001322">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - TIPO_INVALIDO &gt; cpf = objeto vazio" time="0.0001916">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - TIPO_INVALIDO &gt; não coage número para string" time="0.0011058">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - TIPO_INVALIDO &gt; campos extras não alteram TIPO_INVALIDO" time="0.0002676">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - CAMPO_VAZIO &gt; string vazia" time="0.0002322">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - CAMPO_VAZIO &gt; espaço" time="0.0001869">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - CAMPO_VAZIO &gt; três espaços" time="0.0001457">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - CAMPO_VAZIO &gt; tab" time="0.0001683">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - CAMPO_VAZIO &gt; LF" time="0.0001532">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - CAMPO_VAZIO &gt; CR" time="0.0001252">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - CAMPO_VAZIO &gt; VT" time="0.00022">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - CAMPO_VAZIO &gt; FF" time="0.0001271">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - CAMPO_VAZIO &gt; mistura" time="0.0001559">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - ok (devolvido sem alteração) &gt; espaços em volta" time="0.000282">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - ok (devolvido sem alteração) &gt; espaço à esquerda" time="0.0001603">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - ok (devolvido sem alteração) &gt; espaço à direita" time="0.0002034">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - ok (devolvido sem alteração) &gt; com máscara" time="0.0001505">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - ok (devolvido sem alteração) &gt; somente dígitos" time="0.0001526">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - ok (devolvido sem alteração) &gt; letras" time="0.0001906">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - ok (devolvido sem alteração) &gt; NBSP não é branco" time="0.003526801">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - ok (devolvido sem alteração) &gt; EM SPACE não é branco" time="0.0002916">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - ok (devolvido sem alteração) &gt; dígitos full-width" time="0.0001783">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - ok (devolvido sem alteração) &gt; 100000 caracteres" time="0.0001798">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - ok (devolvido sem alteração) &gt; tab no meio" time="0.0001704">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - ok (devolvido sem alteração) &gt; newline ao redor de dígitos" time="0.0001661">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - ok (devolvido sem alteração) &gt; campos extras são ignorados" time="0.0002235">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - ok (devolvido sem alteração) &gt; campos extras com tipos e valores estranhos não alteram o resultado" time="0.0002753">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - ok (devolvido sem alteração) &gt; cpf ausente com extras estranhos continua CAMPO_OBRIGATORIO" time="0.0002084">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - ok (devolvido sem alteração) &gt; cpf vazio com extras válidos continua CAMPO_VAZIO" time="0.0001895">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - pureza e forma do resultado &gt; não muta o corpo" time="0.0003215">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - pureza e forma do resultado &gt; aceita corpo congelado" time="0.0003987">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - pureza e forma do resultado &gt; chamadas repetidas dão o mesmo resultado" time="0.0001913">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - pureza e forma do resultado &gt; resultado ok tem exatamente as chaves ok e cpf" time="0.0002106">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - pureza e forma do resultado &gt; resultado de falha (undefined) tem exatamente ok e codigo" time="0.0002677">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - pureza e forma do resultado &gt; resultado de falha ({}) tem exatamente ok e codigo" time="0.0001749">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - pureza e forma do resultado &gt; resultado de falha ({cpf:1}) tem exatamente ok e codigo" time="0.000171">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - pureza e forma do resultado &gt; resultado de falha ({cpf:&quot;&quot;}) tem exatamente ok e codigo" time="0.0001641">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="classificarCorpo - pureza e forma do resultado &gt; resultado de falha ([]) tem exatamente ok e codigo" time="0.000163">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="separação de responsabilidades &gt; cpfSchemas não importa de ../services" time="0.0003825">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="separação de responsabilidades &gt; cpfSchemas não contém a lógica de dígitos verificadores" time="0.0003208">
+        </testcase>
+        <testcase classname="tests/schemas/cpfSchemas.test.ts" file="tests/schemas/cpfSchemas.test.ts" name="separação de responsabilidades &gt; cpfService não depende do fastify" time="0.0004868">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/server/server.test.ts" timestamp="2026-11-25T12:44:13.197Z" hostname="DESKTOP-7VCD6QE" tests="28" failures="0" errors="0" skipped="0" time="0.408473743">
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="módulo src/server &gt; exporta startServer e main como funções" time="0.0024495">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="módulo src/server &gt; importar o módulo não inicia nenhum servidor nem encerra o processo" time="0.000439">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="startServer - configuração válida &gt; resolve, escuta exatamente na porta configurada e responde /docs/openapi.json" time="0.237995925">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="startServer - configuração válida &gt; responde 200 ao POST de validação via HTTP real" time="0.024934803">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="startServer - configuração válida &gt; não escuta em outra porta além da configurada" time="0.009047201">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="startServer - configuração válida &gt; aceita todos os níveis de log e ambientes válidos" time="0.014091602">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="startServer - configuração válida &gt; close encerra o servidor e libera a porta" time="0.025395902">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="startServer - configuração válida &gt; ignora variáveis extras do ambiente" time="0.008888501">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="startServer - configuração inválida &gt; rejeita com PORT não numérica citando PORT" time="0.0028167">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="startServer - configuração inválida &gt; rejeita com PORT zero citando PORT" time="0.000721401">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="startServer - configuração inválida &gt; rejeita com PORT acima de 65535 citando PORT" time="0.0004984">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="startServer - configuração inválida &gt; rejeita com PORT decimal citando PORT" time="0.0004627">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="startServer - configuração inválida &gt; rejeita com NODE_ENV desconhecido citando NODE_ENV" time="0.0008913">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="startServer - configuração inválida &gt; rejeita com LOG_LEVEL desconhecido citando LOG_LEVEL" time="0.0008717">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="startServer - configuração inválida &gt; rejeita com HOST vazio citando HOST" time="0.0010644">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="startServer - configuração inválida &gt; rejeita com NODE_ENV ausente citando a variável" time="0.000898">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="startServer - configuração inválida &gt; rejeita com HOST ausente citando a variável" time="0.0008119">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="startServer - configuração inválida &gt; rejeita com PORT ausente citando a variável" time="0.0004779">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="startServer - configuração inválida &gt; rejeita com LOG_LEVEL ausente citando a variável" time="0.0008928">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="startServer - configuração inválida &gt; rejeita com ambiente vazio citando todas as variáveis" time="0.0005811">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="main &gt; com env inválido chama sair uma vez com código diferente de zero e informa a variável" time="0.005722401">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="main &gt; com env válido resolve com a aplicação escutando e não chama sair" time="0.018880602">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="main &gt; sem .env e com ambiente vazio sai com 1 citando variável ausente" time="0.0029611">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="main &gt; lê as variáveis do arquivo quando o ambiente está vazio" time="0.016048902">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="main &gt; variável definida no ambiente tem precedência sobre o arquivo" time="0.013123101">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="main &gt; o arquivo completa apenas as variáveis ausentes do ambiente" time="0.008489101">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="main &gt; valor inválido no ambiente não é corrigido pelo arquivo" time="0.003045101">
+        </testcase>
+        <testcase classname="tests/server/server.test.ts" file="tests/server/server.test.ts" name="main &gt; arquivo com valor inválido faz sair com código diferente de zero" time="0.0034067">
+        </testcase>
+    </testsuite>
+    <testsuite name="tests/services/cpfService.test.ts" timestamp="2026-11-25T12:44:13.203Z" hostname="DESKTOP-7VCD6QE" tests="123" failures="0" errors="0" skipped="0" time="0.135285713">
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - CPFs válidos &gt; aceita 52998224725 sem máscara" time="0.0031688">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - CPFs válidos &gt; aceita 11144477735 sem máscara" time="0.000431">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - CPFs válidos &gt; aceita 12345678909 sem máscara" time="0.0001633">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - CPFs válidos &gt; aceita 10000000280 sem máscara" time="0.0001391">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - CPFs válidos &gt; aceita 10000003700 sem máscara" time="0.0001448">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - CPFs válidos &gt; aceita 01234567890 sem máscara" time="0.0001458">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - CPFs válidos &gt; aceita 00000000191 sem máscara" time="0.0001449">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - CPFs válidos &gt; aceita 52998224725 com máscara 529.982.247-25" time="0.000328">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - CPFs válidos &gt; aceita 11144477735 com máscara 111.444.777-35" time="0.0001994">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - CPFs válidos &gt; aceita 12345678909 com máscara 123.456.789-09" time="0.000172">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - CPFs válidos &gt; aceita 10000000280 com máscara 100.000.002-80" time="0.0001386">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - CPFs válidos &gt; aceita 10000003700 com máscara 100.000.037-00" time="0.0001346">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - CPFs válidos &gt; aceita 01234567890 com máscara 012.345.678-90" time="0.0001327">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - CPFs válidos &gt; aceita 00000000191 com máscara 000.000.001-91" time="0.0001361">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - CPFs válidos &gt; máscara e sem máscara dão resultado idêntico para 52998224725" time="0.0002337">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - CPFs válidos &gt; máscara e sem máscara dão resultado idêntico para 11144477735" time="0.000147">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - CPFs válidos &gt; máscara e sem máscara dão resultado idêntico para 12345678909" time="0.0001475">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - CPFs válidos &gt; máscara e sem máscara dão resultado idêntico para 10000000280" time="0.0001485">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - CPFs válidos &gt; máscara e sem máscara dão resultado idêntico para 10000003700" time="0.0001783">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - CPFs válidos &gt; máscara e sem máscara dão resultado idêntico para 01234567890" time="0.0001536">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - CPFs válidos &gt; máscara e sem máscara dão resultado idêntico para 00000000191" time="0.0001499">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - CPFs válidos &gt; máscaras literais da especificação" time="0.000603">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - CPFs válidos &gt; preserva zeros à esquerda (não converte para número)" time="0.0013644">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: 10 dígitos (&quot;5299822472&quot;)" time="0.000238">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: máscara com DV de 1 dígito (&quot;529.982.247-2&quot;)" time="0.0001627">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: 12 dígitos (&quot;529982247251&quot;)" time="0.0001643">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: máscara com DV de 3 dígitos (&quot;529.982.247-251&quot;)" time="0.0001493">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: letra no final (&quot;5299822472a&quot;)" time="0.0001417">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: barra no lugar do hífen (&quot;529.982.247/25&quot;)" time="0.0001456">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: hífens e ponto trocados (&quot;529-982-247.25&quot;)" time="0.0001454">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: somente letras (&quot;abc&quot;)" time="0.0001554">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: máscara parcial (falta ponto final de grupo) (&quot;529.98224725&quot;)" time="0.0001449">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: máscara parcial (hífen sem pontos) (&quot;529982247-25&quot;)" time="0.0001754">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: máscara parcial (falta hífen) (&quot;529.982.24725&quot;)" time="0.0001595">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: espaços como separadores (&quot;529 982 247 25&quot;)" time="0.0001466">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: espaço à esquerda (&quot; 52998224725&quot;)" time="0.0001412">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: espaço à direita (&quot;52998224725 &quot;)" time="0.0001474">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: espaço no meio (&quot;529 98224725&quot;)" time="0.0001421">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: dígitos de largura total (&quot;５２９９８２２４７２５&quot;)" time="0.0001987">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: dígitos arábico-índicos (&quot;٥٢٩٩٨٢٢٤٧٢٥&quot;)" time="0.0001459">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: string vazia (&quot;&quot;)" time="0.0001427">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: somente espaço (&quot; &quot;)" time="0.0001427">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: string muito longa (&quot;1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111&quot;)" time="0.0001495">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: string muito longa com dígitos variados (&quot;52998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725529982247255299822472552998224725&quot;)" time="0.0001502">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: 10 dígitos repetidos (formato precede sequência) (&quot;1111111111&quot;)" time="0.0001809">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: quebra de linha final (&quot;52998224725\n&quot;)" time="0.000149901">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: quebra de linha final com máscara (&quot;529.982.247-25\n&quot;)" time="0.0001398">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: quebra de linha inicial (&quot;\n52998224725&quot;)" time="0.0001423">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: tabulação final (&quot;52998224725\t&quot;)" time="0.0001416">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: máscara com separadores errados (&quot;529,982,247-25&quot;)" time="0.0001722">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: máscara com separadores errados (2) (&quot;529.982.247.25&quot;)" time="0.0001453">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: máscara com separadores errados (3) (&quot;529-982-247-25&quot;)" time="0.0001418">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: máscara com hífen no lugar de ponto (&quot;529-982.247-25&quot;)" time="0.0001429">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: máscara com 4 dígitos no primeiro grupo (&quot;5299.82.247-25&quot;)" time="0.0001416">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: somente a máscara (&quot;...-&quot;)" time="0.0001382">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: máscara sem dígitos (&quot;000.000.000-0&quot;)" time="0.0001455">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: 11 dígitos com sinal (&quot;+5299822472&quot;)" time="0.0001406">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita: notação científica (&quot;5.2998224725e10&quot;)" time="0.0001748">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; rejeita 10 dígitos repetidos como FORMATO_INVALIDO e não SEQUENCIA_REPETIDA" time="0.0002242">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - FORMATO_INVALIDO &gt; cpfNormalizado é null apenas no formato inválido" time="0.0014879">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - SEQUENCIA_REPETIDA &gt; rejeita 11 dígitos 0 sem máscara" time="0.0002878">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - SEQUENCIA_REPETIDA &gt; rejeita 11 dígitos 1 sem máscara" time="0.0001617">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - SEQUENCIA_REPETIDA &gt; rejeita 11 dígitos 2 sem máscara" time="0.0001471">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - SEQUENCIA_REPETIDA &gt; rejeita 11 dígitos 3 sem máscara" time="0.0001457">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - SEQUENCIA_REPETIDA &gt; rejeita 11 dígitos 4 sem máscara" time="0.0001545">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - SEQUENCIA_REPETIDA &gt; rejeita 11 dígitos 5 sem máscara" time="0.0001221">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - SEQUENCIA_REPETIDA &gt; rejeita 11 dígitos 6 sem máscara" time="0.0001159">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - SEQUENCIA_REPETIDA &gt; rejeita 11 dígitos 7 sem máscara" time="0.000118">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - SEQUENCIA_REPETIDA &gt; rejeita 11 dígitos 8 sem máscara" time="0.0001383">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - SEQUENCIA_REPETIDA &gt; rejeita 11 dígitos 9 sem máscara" time="0.0001432">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - SEQUENCIA_REPETIDA &gt; rejeita 11 dígitos 0 com máscara" time="0.0002405">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - SEQUENCIA_REPETIDA &gt; rejeita 11 dígitos 1 com máscara" time="0.0001812">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - SEQUENCIA_REPETIDA &gt; rejeita 11 dígitos 2 com máscara" time="0.0001518">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - SEQUENCIA_REPETIDA &gt; rejeita 11 dígitos 3 com máscara" time="0.0001471">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - SEQUENCIA_REPETIDA &gt; rejeita 11 dígitos 4 com máscara" time="0.0001479">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - SEQUENCIA_REPETIDA &gt; rejeita 11 dígitos 5 com máscara" time="0.0001633">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - SEQUENCIA_REPETIDA &gt; rejeita 11 dígitos 6 com máscara" time="0.0001506">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - SEQUENCIA_REPETIDA &gt; rejeita 11 dígitos 7 com máscara" time="0.0001408">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - SEQUENCIA_REPETIDA &gt; rejeita 11 dígitos 8 com máscara" time="0.0001797">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - SEQUENCIA_REPETIDA &gt; rejeita 11 dígitos 9 com máscara" time="0.0001509">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - SEQUENCIA_REPETIDA &gt; máscara literal 111.111.111-11" time="0.0002054">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - SEQUENCIA_REPETIDA &gt; sequência repetida tem precedência sobre dígitos verificadores" time="0.0002341">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - DIGITO_VERIFICADOR_INVALIDO &gt; 52998224700 realmente não é válido (DVs corretos seriam 25)" time="0.0005154">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - DIGITO_VERIFICADOR_INVALIDO &gt; rejeita 52998224715 sem máscara" time="0.000221">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - DIGITO_VERIFICADOR_INVALIDO &gt; rejeita 52998224724 sem máscara" time="0.000184">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - DIGITO_VERIFICADOR_INVALIDO &gt; rejeita 12345678900 sem máscara" time="0.0001442">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - DIGITO_VERIFICADOR_INVALIDO &gt; rejeita 52998224700 sem máscara" time="0.0001271">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - DIGITO_VERIFICADOR_INVALIDO &gt; rejeita 11144477736 sem máscara" time="0.0001509">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - DIGITO_VERIFICADOR_INVALIDO &gt; rejeita 01234567891 sem máscara" time="0.0001447">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - DIGITO_VERIFICADOR_INVALIDO &gt; rejeita 10000003701 sem máscara" time="0.0002287">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - DIGITO_VERIFICADOR_INVALIDO &gt; rejeita 52998224715 com máscara" time="0.0002107">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - DIGITO_VERIFICADOR_INVALIDO &gt; rejeita 52998224724 com máscara" time="0.0001842">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - DIGITO_VERIFICADOR_INVALIDO &gt; rejeita 12345678900 com máscara" time="0.0001441">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - DIGITO_VERIFICADOR_INVALIDO &gt; rejeita 52998224700 com máscara" time="0.0001472">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - DIGITO_VERIFICADOR_INVALIDO &gt; rejeita 11144477736 com máscara" time="0.0001389">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - DIGITO_VERIFICADOR_INVALIDO &gt; rejeita 01234567891 com máscara" time="0.000138">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - DIGITO_VERIFICADOR_INVALIDO &gt; rejeita 10000003701 com máscara" time="0.0001385">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - propriedades &gt; as bases cobrem restos 0, 1 e &gt;= 2 para ambos os DVs" time="0.0016777">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - propriedades &gt; CPF gerado com DVs corretos é válido (com e sem máscara)" time="0.040001404">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - propriedades &gt; alterar qualquer DV torna o CPF DIGITO_VERIFICADOR_INVALIDO" time="0.058680206">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - forma do resultado &gt; tem exatamente as chaves valido, motivo, cpfNormalizado, mensagem (&quot;52998224725&quot;)" time="0.0002518">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - forma do resultado &gt; tem exatamente as chaves valido, motivo, cpfNormalizado, mensagem (&quot;529.982.247-25&quot;)" time="0.0000977">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - forma do resultado &gt; tem exatamente as chaves valido, motivo, cpfNormalizado, mensagem (&quot;11111111111&quot;)" time="0.0000684">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - forma do resultado &gt; tem exatamente as chaves valido, motivo, cpfNormalizado, mensagem (&quot;52998224715&quot;)" time="0.0000651">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - forma do resultado &gt; tem exatamente as chaves valido, motivo, cpfNormalizado, mensagem (&quot;5299822472&quot;)" time="0.0000613">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - forma do resultado &gt; tem exatamente as chaves valido, motivo, cpfNormalizado, mensagem (&quot;&quot;)" time="0.0000599">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - forma do resultado &gt; tem exatamente as chaves valido, motivo, cpfNormalizado, mensagem (&quot;abc&quot;)" time="0.0000626">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - forma do resultado &gt; valido === (motivo === null) (&quot;52998224725&quot;)" time="0.0002386">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - forma do resultado &gt; valido === (motivo === null) (&quot;529.982.247-25&quot;)" time="0.0001342">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - forma do resultado &gt; valido === (motivo === null) (&quot;11111111111&quot;)" time="0.0000816">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - forma do resultado &gt; valido === (motivo === null) (&quot;52998224715&quot;)" time="0.0000742">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - forma do resultado &gt; valido === (motivo === null) (&quot;5299822472&quot;)" time="0.0000697">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - forma do resultado &gt; valido === (motivo === null) (&quot;&quot;)" time="0.0000698">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - forma do resultado &gt; valido === (motivo === null) (&quot;abc&quot;)" time="0.00007">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - forma do resultado &gt; é determinístico e repetível (&quot;52998224725&quot;)" time="0.0001556">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - forma do resultado &gt; é determinístico e repetível (&quot;529.982.247-25&quot;)" time="0.0001198">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - forma do resultado &gt; é determinístico e repetível (&quot;11111111111&quot;)" time="0.0000886">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - forma do resultado &gt; é determinístico e repetível (&quot;52998224715&quot;)" time="0.0055235">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - forma do resultado &gt; é determinístico e repetível (&quot;5299822472&quot;)" time="0.0002495">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - forma do resultado &gt; é determinístico e repetível (&quot;&quot;)" time="0.000162">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - forma do resultado &gt; é determinístico e repetível (&quot;abc&quot;)" time="0.0001828">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - forma do resultado &gt; chamadas intercaladas não interferem entre si (função pura)" time="0.0001963">
+        </testcase>
+        <testcase classname="tests/services/cpfService.test.ts" file="tests/services/cpfService.test.ts" name="validarCpf - forma do resultado &gt; o resultado de uma chamada mutada não afeta chamadas seguintes" time="0.0001787">
+        </testcase>
+    </testsuite>
+</testsuites>

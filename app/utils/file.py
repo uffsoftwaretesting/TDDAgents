@@ -1,0 +1,53 @@
+from __future__ import annotations
+
+import os
+import posixpath
+import re
+from typing import Any
+
+FILE_NOT_FOUND_CWD_NOTE = "Note: your current working directory is the workspace root."
+
+
+def is_dir_empty(dir_path: str | os.PathLike[str]) -> bool:
+    try:
+        with os.scandir(dir_path) as entries:
+            return next(entries, None) is None
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+
+
+def add_line_numbers(lines: list[str], start_line: int) -> str:
+    return "\n".join(f"{start_line + i}\t{line}" for i, line in enumerate(lines))
+
+
+def get_absolute_and_relative_paths(file_path: str | None, context: Any = None) -> tuple[str | None, str | None]:
+    if not file_path:
+        return None, None
+    from app.utils.cwd import get_cwd, get_original_cwd_for
+    from app.utils.path import expand_path
+
+    expanded = os.path.expanduser(file_path) if file_path.startswith("~") else expand_path(file_path, context)
+    root = get_original_cwd_for(context)
+    absolute = expanded if posixpath.isabs(expanded) else posixpath.normpath(posixpath.join(root, expanded))
+    relative = posixpath.relpath(absolute, get_cwd(context))
+    return absolute, ("" if relative == "." else relative)
+
+
+def get_display_path(file_path: str, context: Any = None) -> str:
+    _, relative = get_absolute_and_relative_paths(file_path, context)
+    if relative and not relative.startswith(".."):
+        return relative
+    home = os.path.expanduser("~")
+    if file_path.startswith(home + os.sep):
+        return "~" + file_path[len(home):]
+    return file_path
+
+
+_LINE_NUMBER_PREFIX = re.compile(r"^\s*\d+[→\t](.*)$", re.DOTALL)
+
+
+def strip_line_number_prefix(line: str) -> str:
+    match = _LINE_NUMBER_PREFIX.match(line)
+    return match.group(1) if match else line

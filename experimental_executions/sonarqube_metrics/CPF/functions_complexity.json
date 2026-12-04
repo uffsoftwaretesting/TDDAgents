@@ -1,0 +1,472 @@
+[
+  {
+    "file": "src/app.ts",
+    "line": 19,
+    "column": 16,
+    "name": "buildApp",
+    "cyclomatic": 2,
+    "cognitive": 0,
+    "lines": 16,
+    "params": 1
+  },
+  {
+    "file": "src/app.ts",
+    "line": 32,
+    "column": 33,
+    "name": "<anônima em app.register(...)>",
+    "cyclomatic": 2,
+    "cognitive": 0,
+    "lines": 4,
+    "params": 1
+  },
+  {
+    "file": "src/config/env.ts",
+    "line": 17,
+    "column": 9,
+    "name": "parseEnum",
+    "cyclomatic": 3,
+    "cognitive": 2,
+    "lines": 13,
+    "params": 0
+  },
+  {
+    "file": "src/config/env.ts",
+    "line": 31,
+    "column": 9,
+    "name": "parseHost",
+    "cyclomatic": 3,
+    "cognitive": 2,
+    "lines": 8,
+    "params": 2
+  },
+  {
+    "file": "src/config/env.ts",
+    "line": 40,
+    "column": 9,
+    "name": "parsePort",
+    "cyclomatic": 5,
+    "cognitive": 4,
+    "lines": 11,
+    "params": 2
+  },
+  {
+    "file": "src/config/env.ts",
+    "line": 52,
+    "column": 16,
+    "name": "loadConfig",
+    "cyclomatic": 2,
+    "cognitive": 1,
+    "lines": 11,
+    "params": 1
+  },
+  {
+    "file": "src/config/env.ts",
+    "line": 60,
+    "column": 62,
+    "name": "<anônima em errors.map(...)>",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 1
+  },
+  {
+    "file": "src/controllers/cpfController.ts",
+    "line": 14,
+    "column": 16,
+    "name": "criarCpfController",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 19,
+    "params": 1
+  },
+  {
+    "file": "src/controllers/cpfController.ts",
+    "line": 15,
+    "column": 15,
+    "name": "validarCpf",
+    "cyclomatic": 2,
+    "cognitive": 1,
+    "lines": 17,
+    "params": 0
+  },
+  {
+    "file": "src/infrastructure/errorHandlers.ts",
+    "line": 6,
+    "column": 16,
+    "name": "codigoDoErro",
+    "cyclomatic": 7,
+    "cognitive": 5,
+    "lines": 8,
+    "params": 1
+  },
+  {
+    "file": "src/infrastructure/errorHandlers.ts",
+    "line": 16,
+    "column": 9,
+    "name": "codigoDoErroDeFramework",
+    "cyclomatic": 2,
+    "cognitive": 1,
+    "lines": 3,
+    "params": 1
+  },
+  {
+    "file": "src/infrastructure/errorHandlers.ts",
+    "line": 20,
+    "column": 16,
+    "name": "registrarErrorHandler",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 10,
+    "params": 1
+  },
+  {
+    "file": "src/infrastructure/errorHandlers.ts",
+    "line": 21,
+    "column": 89,
+    "name": "<anônima em app.setErrorHandler(...)>",
+    "cyclomatic": 3,
+    "cognitive": 2,
+    "lines": 8,
+    "params": 3
+  },
+  {
+    "file": "src/infrastructure/errorHandlers.ts",
+    "line": 32,
+    "column": 16,
+    "name": "registrarNotFoundHandler",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 6,
+    "params": 1
+  },
+  {
+    "file": "src/infrastructure/errorHandlers.ts",
+    "line": 33,
+    "column": 73,
+    "name": "<anônima em app.setNotFoundHandler(...)>",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 4,
+    "params": 2
+  },
+  {
+    "file": "src/infrastructure/errorHandlers.ts",
+    "line": 40,
+    "column": 16,
+    "name": "frameworkErrors",
+    "cyclomatic": 2,
+    "cognitive": 1,
+    "lines": 8,
+    "params": 3
+  },
+  {
+    "file": "src/infrastructure/errorHandlers.ts",
+    "line": 50,
+    "column": 16,
+    "name": "clientErrorHandler",
+    "cyclomatic": 3,
+    "cognitive": 1,
+    "lines": 16,
+    "params": 2
+  },
+  {
+    "file": "src/infrastructure/errors.ts",
+    "line": 54,
+    "column": 16,
+    "name": "montarErro",
+    "cyclomatic": 2,
+    "cognitive": 1,
+    "lines": 7,
+    "params": 1
+  },
+  {
+    "file": "src/infrastructure/jsonParser.ts",
+    "line": 7,
+    "column": 16,
+    "name": "registrarParserJson",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 16,
+    "params": 1
+  },
+  {
+    "file": "src/infrastructure/jsonParser.ts",
+    "line": 8,
+    "column": 93,
+    "name": "<função anônima, linha 8>",
+    "cyclomatic": 2,
+    "cognitive": 2,
+    "lines": 14,
+    "params": 3
+  },
+  {
+    "file": "src/infrastructure/logger.ts",
+    "line": 4,
+    "column": 16,
+    "name": "criarOpcoesLogger",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 3,
+    "params": 1
+  },
+  {
+    "file": "src/infrastructure/swagger.ts",
+    "line": 9,
+    "column": 16,
+    "name": "registrarSwagger",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 31,
+    "params": 1
+  },
+  {
+    "file": "src/infrastructure/swagger.ts",
+    "line": 24,
+    "column": 33,
+    "name": "<anônima em app.register(...)>",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 18,
+    "params": 1
+  },
+  {
+    "file": "src/infrastructure/swagger.ts",
+    "line": 25,
+    "column": 65,
+    "name": "<anônima em instancia.addHook(...)>",
+    "cyclomatic": 3,
+    "cognitive": 2,
+    "lines": 8,
+    "params": 3
+  },
+  {
+    "file": "src/routes/cpfRoutes.ts",
+    "line": 9,
+    "column": 9,
+    "name": "temContentTypeJson",
+    "cyclomatic": 2,
+    "cognitive": 1,
+    "lines": 5,
+    "params": 1
+  },
+  {
+    "file": "src/routes/cpfRoutes.ts",
+    "line": 15,
+    "column": 15,
+    "name": "exigirContentTypeJson",
+    "cyclomatic": 2,
+    "cognitive": 1,
+    "lines": 6,
+    "params": 2
+  },
+  {
+    "file": "src/routes/cpfRoutes.ts",
+    "line": 22,
+    "column": 16,
+    "name": "registrarRotasCpf",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 12,
+    "params": 2
+  },
+  {
+    "file": "src/routes/cpfRoutes.ts",
+    "line": 29,
+    "column": 28,
+    "name": "validatorCompiler",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 0
+  },
+  {
+    "file": "src/routes/cpfRoutes.ts",
+    "line": 29,
+    "column": 34,
+    "name": "validatorCompiler",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 0
+  },
+  {
+    "file": "src/routes/cpfRoutes.ts",
+    "line": 30,
+    "column": 29,
+    "name": "serializerCompiler",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 0
+  },
+  {
+    "file": "src/routes/cpfRoutes.ts",
+    "line": 30,
+    "column": 40,
+    "name": "serializerCompiler",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 1
+  },
+  {
+    "file": "src/routes/docsRoutes.ts",
+    "line": 4,
+    "column": 16,
+    "name": "registrarRotasDocs",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 5,
+    "params": 1
+  },
+  {
+    "file": "src/routes/docsRoutes.ts",
+    "line": 5,
+    "column": 81,
+    "name": "<função anônima, linha 5>",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 3,
+    "params": 2
+  },
+  {
+    "file": "src/schemas/cpfDocs.ts",
+    "line": 77,
+    "column": 9,
+    "name": "exemploErro",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 3,
+    "params": 2
+  },
+  {
+    "file": "src/schemas/cpfDocs.ts",
+    "line": 81,
+    "column": 9,
+    "name": "exemplo200",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 12,
+    "params": 5
+  },
+  {
+    "file": "src/schemas/cpfDocs.ts",
+    "line": 94,
+    "column": 64,
+    "name": "json",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 3,
+    "params": 2
+  },
+  {
+    "file": "src/schemas/cpfSchemas.ts",
+    "line": 13,
+    "column": 9,
+    "name": "falha",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 3,
+    "params": 1
+  },
+  {
+    "file": "src/schemas/cpfSchemas.ts",
+    "line": 21,
+    "column": 16,
+    "name": "classificarCorpo",
+    "cyclomatic": 10,
+    "cognitive": 6,
+    "lines": 13,
+    "params": 1
+  },
+  {
+    "file": "src/server.ts",
+    "line": 9,
+    "column": 22,
+    "name": "startServer",
+    "cyclomatic": 1,
+    "cognitive": 1,
+    "lines": 11,
+    "params": 1
+  },
+  {
+    "file": "src/server.ts",
+    "line": 22,
+    "column": 9,
+    "name": "combinarComArquivoEnv",
+    "cyclomatic": 2,
+    "cognitive": 1,
+    "lines": 5,
+    "params": 2
+  },
+  {
+    "file": "src/server.ts",
+    "line": 28,
+    "column": 9,
+    "name": "definidas",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 3,
+    "params": 1
+  },
+  {
+    "file": "src/server.ts",
+    "line": 29,
+    "column": 67,
+    "name": "<anônima em filter(...)>",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 1
+  },
+  {
+    "file": "src/server.ts",
+    "line": 32,
+    "column": 22,
+    "name": "main",
+    "cyclomatic": 2,
+    "cognitive": 3,
+    "lines": 14,
+    "params": 3
+  },
+  {
+    "file": "src/server.ts",
+    "line": 35,
+    "column": 44,
+    "name": "sair",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 1
+  },
+  {
+    "file": "src/services/cpfService.ts",
+    "line": 29,
+    "column": 9,
+    "name": "normalizar",
+    "cyclomatic": 3,
+    "cognitive": 2,
+    "lines": 5,
+    "params": 1
+  },
+  {
+    "file": "src/services/cpfService.ts",
+    "line": 35,
+    "column": 9,
+    "name": "calcularDigito",
+    "cyclomatic": 3,
+    "cognitive": 2,
+    "lines": 8,
+    "params": 2
+  },
+  {
+    "file": "src/services/cpfService.ts",
+    "line": 44,
+    "column": 16,
+    "name": "validarCpf",
+    "cyclomatic": 5,
+    "cognitive": 3,
+    "lines": 35,
+    "params": 1
+  }
+]

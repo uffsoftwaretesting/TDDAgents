@@ -1,0 +1,569 @@
+from __future__ import annotations
+
+import asyncio
+import logging
+import math
+from collections.abc import AsyncIterator, Awaitable, Sequence
+from dataclasses import replace
+from typing import Any, TypeAlias
+
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+
+from app.query.config import RunConfig
+from app.query.deps import LoopDeps
+from app.query.state import CompactionTracking, LoopState
+from app.query.transitions import Continue, Terminal, Terminated, Transition
+from app.query.withhold import (
+    is_max_output_tokens,
+    is_prompt_too_long,
+    is_withheld_error,
+    take_withhold_gate_snapshot,
+)
+from app.services.api.with_retry import FallbackTriggeredError
+from app.services.compact.auto_compact import (
+    calculate_token_warning_state,
+    is_auto_compact_enabled,
+)
+from app.services.compact.compact import (
+    PROMPT_TOO_LONG_ERROR_MESSAGE,
+    build_post_compact_messages,
+    get_messages_after_compact_boundary,
+)
+from app.services.tools.streaming_tool_executor import StreamingToolExecutor
+from app.services.tools.tool_execution import yield_missing_tool_results
+from app.utils.abort_controller import AbortController, bridge_cancel_token
+from app.utils.attachments import create_attachment_messages, get_attachment_messages
+from app.utils.hooks.hooks import dispatcher_of, execute_stop_failure_hooks
+from app.utils.messages import (
+    Message,
+    ToolCall,
+    ToolUseSummaryMessage,
+    create_assistant_api_error_message,
+    create_tool_use_summary_message,
+    create_user_interruption_message,
+    is_hook_stopped_continuation,
+    tool_calls_in,
+)
+from app.utils.tokens import token_count_with_estimation
+from app.utils.tool_result_storage import apply_tool_result_budget
+
+logger = logging.getLogger("TDDOrchestrator.Loop")
+
+
+def abort_reason(tool_context: Any, turn_controller: Any = None) -> str | None:
+    reason = getattr(tool_context.cancel, "reason", None)
+    if reason is None and turn_controller is not None and turn_controller.signal.aborted:
+        return str(turn_controller.signal.reason) if turn_controller.signal.reason is not None else None
+    return reason
+
+
+def start_tool_use_summary(
+    config: RunConfig, tool_context: Any, tool_calls: Sequence[ToolCall], assistant_messages: Sequence[Message],
+    tool_results: Sequence[Message], turn_controller: Any, deps: LoopDeps,
+) -> Awaitable[ToolUseSummaryMessage | None] | None:
+    if (not config.gates.emit_tool_use_summaries or not tool_calls or tool_context.cancel.cancelled
+            or turn_controller.signal.aborted or getattr(tool_context, "agent_id", None)):
+        return None
+    from app.services.tool_use_summary.tool_use_summary_generator import (
+        ToolInfo,
+        generate_tool_use_summary,
+    )
+
+    last_text = None
+    if assistant_messages:
+        texts = [b for b in _text_blocks(assistant_messages[-1])]
+        last_text = texts[-1] if texts else None
+    results = {m.tool_call_id: m.content for m in tool_results if isinstance(m, ToolMessage)}
+    tools = [ToolInfo(name=str(c.get("name")), input=c.get("args") or {}, output=results.get(str(c.get("id"))))
+             for c in tool_calls]
+    ids = [str(c.get("id")) for c in tool_calls]
+
+    async def labelled() -> ToolUseSummaryMessage | None:
+        try:
+            summary = await generate_tool_use_summary(tools, deps.query_haiku(tool_context),
+                                                      last_assistant_text=last_text)
+        except Exception:
+            return None
+        return create_tool_use_summary_message(summary, ids) if summary else None
+
+    return asyncio.ensure_future(labelled())
+
+
+def _text_blocks(message: Message) -> list[str]:
+    content = message.content
+    if isinstance(content, str):
+        return [content] if content else []
+    return [str(b.get("text", "")) for b in content if isinstance(b, dict) and b.get("type") == "text"]
+
+
+LoopEvent: TypeAlias = Message | Terminated | ToolUseSummaryMessage
+
+FALLBACK_REPAIR_MESSAGE = "Model fallback triggered"
+
+MAX_OUTPUT_TOKENS_RECOVERY_LIMIT = 3
+
+OUTPUT_TOKEN_LIMIT_RECOVERY_MESSAGE = (
+    "Output token limit hit. Resume directly — no apology, no recap of what you were doing. "
+    "Pick up mid-thought if that is where the cut happened. Break remaining work into smaller pieces."
+)
+
+
+class LoopNeverTerminated(RuntimeError):
+    ...
+
+
+class BlockingLimitError(Exception):
+    ...
+
+
+class PromptTooLongError(Exception):
+    ...
+
+
+def _is_api_error(message: Message, error_type: str) -> bool:
+    if getattr(message, "api_error", None) == error_type:
+        return True
+    additional = getattr(message, "additional_kwargs", None)
+    return bool(isinstance(additional, dict) and additional.get("api_error") == error_type)
+
+
+def _has_hook_stopped(message: Message) -> bool:
+    return is_hook_stopped_continuation(message)
+
+
+def _stop_failure(context: Any, last: Message | None, messages: tuple[Message, ...]) -> None:
+    dispatcher = dispatcher_of(context)
+    if dispatcher is None:
+        return
+    error = None
+    details = None
+    if last is not None:
+        kwargs = getattr(last, "additional_kwargs", None) or {}
+        error = kwargs.get("api_error") if isinstance(kwargs, dict) else None
+        details = kwargs.get("error_details") if isinstance(kwargs, dict) else None
+    dispatcher.spawn_background(
+        execute_stop_failure_hooks(context, str(error) if error else None, str(details) if details else None, messages)
+    )
+
+
+def _apply_tool_result_budget(messages: tuple[Message, ...], context: Any, config: RunConfig) -> list[Message]:
+    state = getattr(context, "content_replacement_state", None)
+    if state is None:
+        return list(messages)
+    root = getattr(getattr(context, "workspace", None), "root", None)
+    skip = frozenset(
+        getattr(t, "name", "") for t in getattr(context, "tools", ()) or ()
+        if not math.isfinite(getattr(t, "max_result_size_chars", 0))
+    )
+    return apply_tool_result_budget(
+        messages, state, run_id=config.run_id, working_directory=str(root) if root is not None else ".",
+        skip_tool_names=skip,
+    )
+
+
+def is_api_error_message(message: Message) -> bool:
+    if getattr(message, "is_api_error_message", None) is True:
+        return True
+    additional = getattr(message, "additional_kwargs", None)
+    if not isinstance(additional, dict):
+        return False
+    return additional.get("is_api_error_message") is True or bool(additional.get("api_error"))
+
+
+def refresh_tool_pool(context: Any) -> Any:
+    refresh = getattr(context, "refresh_tools", None)
+    if refresh is None:
+        return context
+    try:
+        refreshed = refresh()
+    except Exception:
+        return context
+    if refreshed is None or refreshed is getattr(context, "tools", None):
+        return context
+    return replace(context, tools=tuple(refreshed))
+
+
+def max_turns_reached_message(max_turns: int, turn_count: int) -> Any:
+    from app.utils.attachments import Attachment, create_signal_attachment_message
+
+    return create_signal_attachment_message(
+        Attachment("max_turns_reached", {"maxTurns": max_turns, "turnCount": turn_count}))
+
+
+async def run_loop(
+    state: LoopState, config: RunConfig, deps: LoopDeps, *, max_turns: int | None = None
+) -> AsyncIterator[LoopEvent]:
+    from app.memdir.relevant_memories import (
+        consume_memory_prefetch,
+        start_relevant_memory_prefetch,
+    )
+
+    memory_prefetch = start_relevant_memory_prefetch(state.messages, state.tool_context)
+    while True:
+        if state.tool_context.cancel.cancelled:
+            if abort_reason(state.tool_context) != "interrupt":
+                yield create_user_interruption_message(tool_use=False)
+            term = Terminated(reason=Terminal.ABORTED_STREAMING)
+            deps.emit_event(term)
+            yield term
+            return
+
+        messages_for_query: tuple[Message, ...] = tuple(get_messages_after_compact_boundary(state.messages))
+        tracking = state.compaction_tracking
+        messages_for_query = tuple(_apply_tool_result_budget(messages_for_query, state.tool_context, config))
+        messages_for_query = tuple(await deps.microcompact(messages_for_query, state, config))
+        auto = await deps.autocompact(messages_for_query, state, config)
+        compacted_now = False
+        if auto.was_compacted and auto.compaction_result is not None:
+            compacted_now = True
+            tracking = CompactionTracking(
+                compacted=True, turn_id=deps.uuid(), turn_counter=0, consecutive_failures=0
+            )
+            post_compact = tuple(build_post_compact_messages(auto.compaction_result))
+            for message in post_compact:
+                yield message
+            messages_for_query = post_compact
+        elif auto.consecutive_failures is not None:
+            base = tracking if tracking is not None else CompactionTracking(compacted=False, turn_id="", turn_counter=0)
+            tracking = replace(base, consecutive_failures=auto.consecutive_failures)
+
+        state = replace(
+            state,
+            messages=messages_for_query,
+            compaction_tracking=tracking,
+            tool_context=replace(state.tool_context, messages=messages_for_query),
+        )
+
+        if not compacted_now and not (
+            take_withhold_gate_snapshot(state, config).reactive_compact_enabled and is_auto_compact_enabled()
+        ):
+            warning = calculate_token_warning_state(token_count_with_estimation(messages_for_query), config.model)
+            if warning.is_at_blocking_limit:
+                yield AIMessage(
+                    content=PROMPT_TOO_LONG_ERROR_MESSAGE,
+                    additional_kwargs={"is_api_error_message": True, "api_error": "invalid_request"},
+                )
+                term = Terminated(reason=Terminal.BLOCKING_LIMIT)
+                deps.emit_event(term)
+                yield term
+                return
+
+        assistant_messages: list[Message] = []
+        tool_calls: list[ToolCall] = []
+        needs_follow_up = False
+        blocking_limit_raised = False
+        prompt_too_long_raised = False
+
+        gate_snapshot = take_withhold_gate_snapshot(state, config)
+
+        turn_controller = AbortController()
+        bridge_cancel_token(state.tool_context.cancel, turn_controller)
+
+        def new_streaming_executor() -> StreamingToolExecutor | None:
+            if not getattr(state.tool_context, "tools", None):
+                return None
+            return StreamingToolExecutor(
+                tools=state.tool_context.tools,
+                tool_context=state.tool_context,
+                turn_abort_controller=turn_controller,
+            )
+
+        streaming_executor: StreamingToolExecutor | None = new_streaming_executor()
+
+        withheld_messages: list[Message] = []
+        early_completed_tool_results: list[Message] = []
+
+        attempt_with_fallback = True
+        model_failed: Exception | None = None
+        while attempt_with_fallback:
+            attempt_with_fallback = False
+            try:
+                async for message in deps.call_model(state, config):
+                    if is_withheld_error(message, gate_snapshot):
+                        withheld_messages.append(message)
+                    else:
+                        yield message
+
+                    assistant_messages.append(message)
+                    calls = tool_calls_in(message)
+                    if calls:
+                        tool_calls.extend(calls)
+                        needs_follow_up = True
+                        if streaming_executor is not None and not turn_controller.signal.aborted:
+                            for call in calls:
+                                streaming_executor.add_tool(call, message)
+                            for early_res in streaming_executor.get_completed_results():
+                                yield early_res
+                                early_completed_tool_results.append(early_res)
+
+            except BlockingLimitError:
+                blocking_limit_raised = True
+            except PromptTooLongError:
+                prompt_too_long_raised = True
+            except FallbackTriggeredError as fallback:
+                for repair in yield_missing_tool_results(
+                    tuple(tool_calls), set(), message=FALLBACK_REPAIR_MESSAGE
+                ):
+                    yield repair
+                assistant_messages.clear()
+                tool_calls.clear()
+                withheld_messages.clear()
+                early_completed_tool_results.clear()
+                needs_follow_up = False
+                if streaming_executor is not None:
+                    streaming_executor.discard()
+                    streaming_executor = new_streaming_executor()
+                config = replace(config, model=fallback.fallback_model)
+                yield SystemMessage(
+                    content=(
+                        f"Switched to {fallback.fallback_model} due to high demand for "
+                        f"{fallback.original_model}"
+                    )
+                )
+                attempt_with_fallback = True
+            except Exception as exc:
+                model_failed = exc
+
+        if model_failed is not None:
+            logger.error("Model call failed: %s: %s", type(model_failed).__name__, model_failed,
+                         exc_info=model_failed)
+            if streaming_executor is not None:
+                streaming_executor.discard()
+            for repair in yield_missing_tool_results(
+                tuple(tool_calls), set(), message=str(model_failed)
+            ):
+                yield repair
+            yield create_assistant_api_error_message(str(model_failed))
+            term = Terminated(reason=Terminal.MODEL_ERROR)
+            deps.emit_event(term)
+            yield term
+            return
+
+        if state.tool_context.cancel.cancelled or turn_controller.signal.aborted:
+            if streaming_executor is not None:
+                async for res in streaming_executor.get_remaining_results():
+                    yield res
+                    early_completed_tool_results.append(res)
+            else:
+                for repair in yield_missing_tool_results(tuple(tool_calls), set(), message="Interrupted by user"):
+                    yield repair
+            if abort_reason(state.tool_context, turn_controller) != "interrupt":
+                yield create_user_interruption_message(tool_use=False)
+            term = Terminated(reason=Terminal.ABORTED_STREAMING)
+            deps.emit_event(term)
+            yield term
+            return
+
+        if blocking_limit_raised or any(_is_api_error(m, "blocking_limit") for m in assistant_messages):
+            term = Terminated(reason=Terminal.BLOCKING_LIMIT)
+            deps.emit_event(term)
+            yield term
+            return
+
+        has_ptl = (
+            prompt_too_long_raised
+            or any(
+                _is_api_error(m, "prompt_too_long") or is_prompt_too_long(m)
+                for m in assistant_messages
+            )
+        )
+        if has_ptl:
+            if gate_snapshot.reactive_compact_enabled and not state.has_attempted_reactive_compact:
+                compact_res = await deps.compact(state, config)
+                if compact_res.compacted:
+                    tracking = (
+                        compact_res.tracking
+                        if compact_res.tracking is not None
+                        else state.compaction_tracking
+                    )
+                    state = LoopState(
+                        messages=compact_res.messages,
+                        tool_context=state.tool_context,
+                        phase_ledger=state.tool_context.get_app_state().phase_ledger,
+                        compaction_tracking=tracking,
+                        has_attempted_reactive_compact=True,
+                        max_output_tokens_recovery_count=state.max_output_tokens_recovery_count,
+                        stop_hook_active=None,
+                        turn_count=state.turn_count,
+                        transition=Transition(reason=Continue.REACTIVE_COMPACT_RETRY),
+                        pending_tool_use_summary=None,
+                    )
+                    deps.emit_event(state.transition)
+                    continue
+
+            for wm in withheld_messages:
+                yield wm
+            surfaced = [*assistant_messages, *withheld_messages]
+            _stop_failure(
+                state.tool_context, surfaced[-1] if surfaced else None, (*messages_for_query, *assistant_messages)
+            )
+            term = Terminated(reason=Terminal.PROMPT_TOO_LONG)
+            deps.emit_event(term)
+            yield term
+            return
+
+        if state.tool_context.cancel.cancelled or turn_controller.signal.aborted:
+            if abort_reason(state.tool_context, turn_controller) != "interrupt":
+                yield create_user_interruption_message(tool_use=False)
+            term = Terminated(reason=Terminal.ABORTED_STREAMING)
+            deps.emit_event(term)
+            yield term
+            return
+
+        if state.pending_tool_use_summary is not None:
+            summary = await state.pending_tool_use_summary
+            if summary is not None:
+                yield summary
+
+        if not needs_follow_up:
+            last_message = assistant_messages[-1] if assistant_messages else None
+            if (
+                last_message is not None
+                and gate_snapshot.max_output_tokens_recovery_enabled
+                and is_max_output_tokens(last_message)
+            ):
+                if state.max_output_tokens_recovery_count < MAX_OUTPUT_TOKENS_RECOVERY_LIMIT:
+                    recovery_message = HumanMessage(
+                        content=OUTPUT_TOKEN_LIMIT_RECOVERY_MESSAGE, additional_kwargs={"is_meta": True}
+                    )
+                    attempt = state.max_output_tokens_recovery_count + 1
+                    state = LoopState(
+                        messages=(*messages_for_query, *assistant_messages, recovery_message),
+                        tool_context=state.tool_context,
+                        phase_ledger=state.tool_context.get_app_state().phase_ledger,
+                        compaction_tracking=tracking,
+                        has_attempted_reactive_compact=state.has_attempted_reactive_compact,
+                        max_output_tokens_recovery_count=attempt,
+                        stop_hook_active=None,
+                        turn_count=state.turn_count,
+                        transition=Transition(reason=Continue.MAX_OUTPUT_TOKENS_RECOVERY, attempt=attempt),
+                        pending_tool_use_summary=None,
+                    )
+                    deps.emit_event(state.transition)
+                    continue
+                yield last_message
+
+            if assistant_messages and is_api_error_message(assistant_messages[-1]):
+                _stop_failure(
+                    state.tool_context, assistant_messages[-1], (*messages_for_query, *assistant_messages)
+                )
+                term = Terminated(reason=Terminal.MODEL_ERROR)
+                deps.emit_event(term)
+                yield term
+                return
+
+            stop_hook_res = await deps.stop_hooks(
+                replace(state, messages=(*messages_for_query, *assistant_messages)), config
+            )
+            for blocking_message in stop_hook_res.blocking_errors:
+                yield blocking_message
+            for summary_message in stop_hook_res.messages:
+                yield summary_message
+            if stop_hook_res.prevent_continuation:
+                term = Terminated(reason=Terminal.STOP_HOOK_PREVENTED)
+                deps.emit_event(term)
+                yield term
+                return
+            if stop_hook_res.blocking_errors:
+                state = LoopState(
+                    messages=(*messages_for_query, *assistant_messages, *stop_hook_res.blocking_errors),
+                    tool_context=state.tool_context,
+                    phase_ledger=state.tool_context.get_app_state().phase_ledger,
+                    compaction_tracking=tracking,
+                    has_attempted_reactive_compact=state.has_attempted_reactive_compact,
+                    max_output_tokens_recovery_count=0,
+                    stop_hook_active=True,
+                    turn_count=state.turn_count,
+                    transition=Transition(reason=Continue.STOP_HOOK_BLOCKING),
+                    pending_tool_use_summary=None,
+                )
+                deps.emit_event(state.transition)
+                continue
+
+            term = Terminated(reason=Terminal.COMPLETED)
+            deps.emit_event(term)
+            yield term
+            return
+
+        tool_results: list[Message] = list(early_completed_tool_results)
+        if streaming_executor is not None:
+            async for result in streaming_executor.get_remaining_results():
+                yield result
+                tool_results.append(result)
+        else:
+            async for result in deps.run_tools(
+                tuple(tool_calls), tuple(assistant_messages), state, config
+            ):
+                yield result
+                tool_results.append(result)
+
+        next_pending_tool_use_summary = start_tool_use_summary(
+            config, state.tool_context, tool_calls, assistant_messages, tool_results, turn_controller, deps
+        )
+
+        if state.tool_context.cancel.cancelled or turn_controller.signal.aborted:
+            if abort_reason(state.tool_context, turn_controller) != "interrupt":
+                yield create_user_interruption_message(tool_use=True)
+            if max_turns and state.turn_count + 1 > max_turns:
+                yield max_turns_reached_message(max_turns, state.turn_count + 1)
+            term = Terminated(reason=Terminal.ABORTED_TOOLS)
+            deps.emit_event(term)
+            yield term
+            return
+
+        if any(_has_hook_stopped(res) for res in tool_results):
+            term = Terminated(reason=Terminal.HOOK_STOPPED)
+            deps.emit_event(term)
+            yield term
+            return
+
+        if not getattr(state.tool_context, "agent_id", None):
+            from app.tdd.plan_advance import advance_between_tools
+
+            announcement = advance_between_tools(state.tool_context)
+            if announcement is not None:
+                yield announcement
+                tool_results.append(announcement)
+
+        for attachment in await get_attachment_messages(
+            state.tool_context, (*messages_for_query, *assistant_messages, *tool_results)
+        ):
+            yield attachment
+            tool_results.append(attachment)
+        for memory_attachment in consume_memory_prefetch(memory_prefetch, state.tool_context):
+            for message in create_attachment_messages(memory_attachment):
+                yield message
+                tool_results.append(message)
+
+        if tracking is not None and tracking.compacted:
+            tracking = replace(tracking, turn_counter=tracking.turn_counter + 1)
+
+        refreshed_context = refresh_tool_pool(state.tool_context)
+
+        if max_turns and state.turn_count + 1 > max_turns:
+            yield max_turns_reached_message(max_turns, state.turn_count + 1)
+            term = Terminated(reason=Terminal.MAX_TURNS)
+            deps.emit_event(term)
+            yield term
+            return
+
+        state = LoopState(
+            messages=(*messages_for_query, *assistant_messages, *tool_results),
+            tool_context=refreshed_context,
+            phase_ledger=refreshed_context.get_app_state().phase_ledger,
+            compaction_tracking=tracking,
+            has_attempted_reactive_compact=False,
+            max_output_tokens_recovery_count=0,
+            stop_hook_active=state.stop_hook_active,
+            turn_count=state.turn_count + 1,
+            transition=Transition(reason=Continue.NEXT_TURN),
+            pending_tool_use_summary=next_pending_tool_use_summary,
+        )
+        deps.emit_event(state.transition)
+
+
+async def drain(events: AsyncIterator[LoopEvent]) -> Terminated:
+    async for event in events:
+        if isinstance(event, Terminated):
+            return event
+    raise LoopNeverTerminated("the loop produced no Terminated event")

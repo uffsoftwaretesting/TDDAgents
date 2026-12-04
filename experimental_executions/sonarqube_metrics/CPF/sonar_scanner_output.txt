@@ -1,0 +1,114 @@
+12:44:18.929 INFO  Scanner configuration file: /opt/sonar-scanner/conf/sonar-scanner.properties
+12:44:18.931 INFO  Project root configuration file: /usr/src/sonar-project.properties
+12:44:18.944 INFO  SonarScanner CLI 8.5.0.16571
+12:44:18.949 INFO  Linux 6.6.87.2-microsoft-standard-WSL2 amd64
+12:44:19.619 INFO  Communicating with SonarQube Community Build 26.11.0.134175
+12:44:19.619 INFO  JRE provisioning: os[linux], arch[x86_64]
+12:44:21.456 INFO  Starting SonarScanner Engine...
+12:44:21.457 INFO  Java 21.0.13 Eclipse Adoptium (64-bit)
+12:44:22.116 INFO  Load global settings
+12:44:22.195 INFO  Load global settings (done) | time=79ms
+12:44:22.197 INFO  Server id: 147B411E-AaISkA2s4LW5xi0EZd6j
+12:44:22.431 INFO  Loading required plugins
+12:44:22.432 INFO  Load plugins index
+12:44:22.446 INFO  Load plugins index (done) | time=13ms
+12:44:22.447 INFO  Load/download plugins
+12:44:22.711 INFO  Load/download plugins (done) | time=264ms
+12:44:22.942 INFO  Load project settings for component key: 'tddagents-api-cpf'
+12:44:22.955 INFO  Load project settings for component key: 'tddagents-api-cpf' (done) | time=12ms
+12:44:22.965 INFO  Process project properties
+12:44:22.975 INFO  Process project properties (done) | time=10ms
+12:44:22.982 INFO  Project key: tddagents-api-cpf
+12:44:22.982 INFO  Base dir: /usr/src
+12:44:22.982 INFO  Working dir: /tmp/.scannerwork
+12:44:23.015 INFO  Load quality profiles
+12:44:23.052 INFO  Load quality profiles (done) | time=37ms
+12:44:23.064 WARN  SCM provider autodetection failed. Please use "sonar.scm.provider" to define SCM of your project, or disable the SCM Sensor in the project settings.
+12:44:23.072 INFO  Load active rules
+12:44:23.224 INFO  Load active rules (done) | time=151ms
+12:44:23.229 INFO  Load analysis cache
+12:44:23.240 INFO  Load analysis cache | time=10ms
+12:44:23.306 INFO  Preprocessing files...
+12:44:23.332 INFO  1 language detected in 32 preprocessed files (done) | time=27ms
+12:44:23.333 INFO  0 files ignored because of inclusion/exclusion patterns
+12:44:23.334 INFO  Loading plugins for detected languages
+12:44:23.334 INFO  Load/download plugins
+12:44:24.083 INFO  Load/download plugins (done) | time=748ms
+12:44:24.182 INFO  Load project repositories
+12:44:24.243 INFO  Load project repositories (done) | time=62ms
+12:44:24.264 INFO  Indexing files...
+12:44:24.264 INFO  Project configuration:
+12:44:24.264 INFO    Excluded sources: **/node_modules/**, **/dist/**, **/.tmp-dist-test/**, **/coverage/**, **/.tddagents/**, **/.vitest/**, *.txt, *.md
+12:44:24.272 INFO  32 files indexed (done) | time=9ms
+12:44:24.273 INFO  Quality profile for ts: Sonar way core
+12:44:24.273 INFO  ------------- Run sensors on module TDDAgents - API Validador de CPF
+12:44:24.307 INFO  Load metrics repository
+12:44:24.323 INFO  Load metrics repository (done) | time=16ms
+12:44:24.545 INFO  Sensor IaC YAML File Type Classification Sensor [iac]
+12:44:24.547 INFO  Sensor IaC YAML File Type Classification Sensor [iac] (done) | time=2ms
+12:44:24.548 INFO  Sensor IaC hadolint report Sensor [iac]
+12:44:24.548 INFO  Sensor IaC hadolint report Sensor [iac] (done) | time=0ms
+12:44:24.548 INFO  Sensor Java Config Sensor [iac]
+12:44:24.548 INFO  There are no files to be analyzed for the Java language
+12:44:24.548 INFO  Sensor Java Config Sensor [iac] (done) | time=0ms
+12:44:24.549 INFO  Sensor IaC Docker Sensor [iac]
+12:44:24.551 INFO  There are no files to be analyzed for the Docker language
+12:44:24.551 INFO  Sensor IaC Docker Sensor [iac] (done) | time=2ms
+12:44:24.551 INFO  Sensor JavaScript/TypeScript module configuration [javascript]
+12:44:24.552 INFO  Sensor JavaScript/TypeScript module configuration [javascript] (done) | time=1ms
+12:44:24.552 INFO  Sensor JavaScript/TypeScript Coverage [javascript]
+12:44:24.552 INFO  Analysing [/usr/src/coverage/lcov.info]
+12:44:24.587 INFO  Sensor JavaScript/TypeScript Coverage [javascript] (done) | time=34ms
+12:44:24.587 INFO  Sensor Generic Test Executions Report
+12:44:24.587 INFO  Parsing /usr/src/test-execution-report.xml
+12:44:24.616 INFO  Imported test execution data for 14 files
+12:44:24.616 INFO  Sensor Generic Test Executions Report (done) | time=28ms
+12:44:24.616 INFO  Sensor TextAndSecretsSensor [text]
+12:44:24.630 INFO  Available processors: 14
+12:44:24.630 INFO  Using 14 threads for analysis.
+12:44:24.870 INFO  Start fetching files for the text and secrets analysis
+12:44:24.880 INFO  Using Git CLI to retrieve dirty files
+12:44:24.883 WARN  Retrieving only language associated files, make sure to run the analysis inside a git repository to make use of inclusions specified via "sonar.text.inclusions"
+12:44:24.883 INFO  Starting the text and secrets analysis
+12:44:24.884 INFO  32 source files to be analyzed for the text and secrets analysis
+12:44:24.926 INFO  32/32 source files have been analyzed for the text and secrets analysis
+12:44:24.928 INFO  Sensor TextAndSecretsSensor [text] (done) | time=312ms
+12:44:24.930 INFO  ------------- Run sensors on project
+12:44:25.106 INFO  Sensor JavaScript/TypeScript/CSS analysis [javascript]
+12:44:25.345 INFO  Detected os: Linux arch: amd64 alpine: false. Platform: LINUX_X64
+12:44:25.346 INFO  Deploy location /opt/sonar-scanner/.sonar/js/node-runtime, tagetRuntime: /opt/sonar-scanner/.sonar/js/node-runtime/node,  version: /opt/sonar-scanner/.sonar/js/node-runtime/version.txt
+12:44:27.660 INFO  Using embedded Node.js runtime.
+12:44:27.661 INFO  Using Node.js executable: '/opt/sonar-scanner/.sonar/js/node-runtime/node'.
+12:44:29.792 INFO  Memory configuration: OS (11960 MB), Node.js (2240 MB).
+12:44:29.801 INFO  gRPC analyze-project server listening on 127.0.0.1:46265
+12:44:29.926 INFO  Plugin version: [14.3.0.46350]
+12:44:31.647 INFO  Resolving provided TSConfig files using '/usr/src/tsconfig.json'
+12:44:34.814 INFO  Found 1 tsconfig.json file(s): [/usr/src/tsconfig.json]
+12:44:34.814 INFO  32 source files to be analyzed
+12:44:34.814 INFO  Creating TypeScript(6.0.3) program with configuration file /usr/src/tsconfig.json [lib: lib.es2022.d.ts]
+12:44:34.815 INFO  Analyzing 14 file(s) from tsconfig /usr/src/tsconfig.json (259 total files in program)
+12:44:34.815 INFO  Analyzing 18 file(s) using merged compiler options [lib: lib.es2024.d.ts, lib.dom.d.ts]
+12:44:34.815 INFO  32/32 source files have been analyzed
+12:44:34.822 INFO  Hit the cache for 0 out of 32
+12:44:34.823 INFO  Miss the cache for 32 out of 32: ANALYSIS_MODE_INELIGIBLE [32/32]
+12:44:34.823 INFO  Sensor JavaScript/TypeScript/CSS analysis [javascript] (done) | time=9716ms
+12:44:34.823 INFO  Sensor IaC Project Sensor [iac]
+12:44:34.824 INFO  Sensor IaC Project Sensor [iac] (done) | time=1ms
+12:44:34.824 INFO  Sensor Zero Coverage Sensor
+12:44:34.824 INFO  Sensor Zero Coverage Sensor (done) | time=0ms
+12:44:34.825 INFO  ------------- Gather SCA dependencies on project
+12:44:34.829 INFO  Dependency analysis skipped
+12:44:34.830 INFO  SCM Publisher No SCM system was detected. You can use the 'sonar.scm.provider' property to explicitly specify it.
+12:44:34.833 INFO  CPD Executor 2 files had no CPD blocks
+12:44:34.833 INFO  CPD Executor Calculating CPD for 12 files
+12:44:34.842 INFO  CPD Executor CPD calculation finished (done) | time=8ms
+12:44:34.912 INFO  Analysis report generated in 66ms, dir size=493.4 kB
+12:44:34.949 INFO  Analysis report compressed in 36ms, zip size=186.4 kB
+12:44:34.975 INFO  Analysis report uploaded in 25ms
+12:44:34.975 INFO  ANALYSIS SUCCESSFUL, you can find the results at: http://host.docker.internal:9000/dashboard?id=tddagents-api-cpf
+12:44:34.976 INFO  Note that you will be able to access the updated dashboard once the server has processed the submitted analysis report
+12:44:34.976 INFO  More about the report processing at http://host.docker.internal:9000/api/ce/task?id=78a32508-d24a-4fdc-94fe-f6dcc81fcad9
+12:44:35.093 INFO  Analysis total time: 13.595 s
+12:44:35.113 INFO  SonarScanner Engine completed successfully
+12:44:35.162 INFO  EXECUTION SUCCESS
+12:44:35.164 INFO  Total time: 16.237s
