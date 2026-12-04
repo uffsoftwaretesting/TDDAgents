@@ -1,0 +1,160 @@
+[
+  {
+    "path": "src/app.ts",
+    "qualifier": "FIL",
+    "cognitive_complexity": 3.0,
+    "complexity": 8.0,
+    "coverage": 100.0,
+    "functions": 3.0,
+    "ncloc": 43.0
+  },
+  {
+    "path": "src/config/env.ts",
+    "qualifier": "FIL",
+    "cognitive_complexity": 20.0,
+    "complexity": 23.0,
+    "coverage": 100.0,
+    "functions": 7.0,
+    "ncloc": 85.0
+  },
+  {
+    "path": "src/controllers/usuarioController.ts",
+    "qualifier": "FIL",
+    "cognitive_complexity": 6.0,
+    "complexity": 8.0,
+    "coverage": 100.0,
+    "functions": 3.0,
+    "ncloc": 43.0
+  },
+  {
+    "path": "src/infrastructure/database.ts",
+    "qualifier": "FIL",
+    "cognitive_complexity": 4.0,
+    "complexity": 8.0,
+    "coverage": 100.0,
+    "functions": 4.0,
+    "ncloc": 23.0
+  },
+  {
+    "path": "src/infrastructure/errorHandlers.ts",
+    "qualifier": "FIL",
+    "cognitive_complexity": 8.0,
+    "complexity": 11.0,
+    "coverage": 100.0,
+    "functions": 4.0,
+    "ncloc": 28.0
+  },
+  {
+    "path": "src/infrastructure/errors.ts",
+    "qualifier": "FIL",
+    "complexity": 3.0,
+    "coverage": 100.0,
+    "functions": 3.0,
+    "ncloc": 28.0
+  },
+  {
+    "path": "src/infrastructure/hash.ts",
+    "qualifier": "FIL",
+    "complexity": 3.0,
+    "coverage": 100.0,
+    "functions": 3.0,
+    "ncloc": 22.0
+  },
+  {
+    "path": "src/infrastructure/jsonParser.ts",
+    "qualifier": "FIL",
+    "cognitive_complexity": 4.0,
+    "complexity": 8.0,
+    "coverage": 100.0,
+    "functions": 5.0,
+    "ncloc": 39.0
+  },
+  {
+    "path": "src/infrastructure/logger.ts",
+    "qualifier": "FIL",
+    "cognitive_complexity": 1.0,
+    "complexity": 2.0,
+    "coverage": 100.0,
+    "functions": 1.0,
+    "ncloc": 14.0
+  },
+  {
+    "path": "src/infrastructure/migrate.ts",
+    "qualifier": "FIL",
+    "cognitive_complexity": 12.0,
+    "complexity": 14.0,
+    "coverage": 70.7,
+    "functions": 5.0,
+    "ncloc": 54.0
+  },
+  {
+    "path": "src/infrastructure/swagger.ts",
+    "qualifier": "FIL",
+    "complexity": 1.0,
+    "coverage": 100.0,
+    "functions": 1.0,
+    "ncloc": 22.0
+  },
+  {
+    "path": "src/infrastructure/usuarioRepository.ts",
+    "qualifier": "FIL",
+    "cognitive_complexity": 5.0,
+    "complexity": 11.0,
+    "coverage": 100.0,
+    "functions": 6.0,
+    "ncloc": 53.0
+  },
+  {
+    "path": "src/routes/docsRoutes.ts",
+    "qualifier": "FIL",
+    "complexity": 2.0,
+    "coverage": 100.0,
+    "functions": 2.0,
+    "ncloc": 5.0
+  },
+  {
+    "path": "src/routes/usuarioRoutes.ts",
+    "qualifier": "FIL",
+    "complexity": 7.0,
+    "coverage": 100.0,
+    "functions": 7.0,
+    "ncloc": 28.0
+  },
+  {
+    "path": "src/schemas/cadastroSchema.ts",
+    "qualifier": "FIL",
+    "code_smells": 1.0,
+    "cognitive_complexity": 32.0,
+    "complexity": 67.0,
+    "coverage": 100.0,
+    "functions": 19.0,
+    "ncloc": 148.0,
+    "sqale_index": 20.0
+  },
+  {
+    "path": "src/schemas/openapi.ts",
+    "qualifier": "FIL",
+    "complexity": 3.0,
+    "coverage": 100.0,
+    "functions": 3.0,
+    "ncloc": 165.0
+  },
+  {
+    "path": "src/server.ts",
+    "qualifier": "FIL",
+    "cognitive_complexity": 10.0,
+    "complexity": 22.0,
+    "coverage": 85.0,
+    "functions": 12.0,
+    "ncloc": 73.0
+  },
+  {
+    "path": "src/services/cadastroService.ts",
+    "qualifier": "FIL",
+    "cognitive_complexity": 1.0,
+    "complexity": 6.0,
+    "coverage": 100.0,
+    "functions": 3.0,
+    "ncloc": 47.0
+  }
+]

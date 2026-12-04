@@ -1,0 +1,54 @@
+
+ RUN  v3.2.7 /tmp/claude-1000/-home-amaro/d9bd0b34-66dd-49dc-8667-7278925c1ee8/scratchpad/sonar-cpf-AxEq7A
+      Coverage enabled with v8
+
+ ✓ tests/schemas/cpfSchemas.test.ts (72 tests) 25ms
+ ✓ tests/project/estrutura.test.ts (32 tests) 31ms
+ ✓ tests/infrastructure/errors.test.ts (73 tests) 58ms
+ ✓ tests/services/cpfService.test.ts (123 tests) 135ms
+ ✓ tests/config/env.test.ts (71 tests) 29ms
+ ✓ tests/project/readme.test.ts (20 tests) 208ms
+{"level":30,"time":1795610651294,"pid":442076,"hostname":"DESKTOP-7VCD6QE","msg":"Server listening at http://127.0.0.1:40389"}
+ ✓ tests/docs/swaggerUi.test.ts (16 tests) 262ms
+ ✓ tests/infrastructure/protocolErrors.test.ts (13 tests) 299ms
+ ✓ tests/routes/cpfValidacao.test.ts (129 tests) 362ms
+ ✓ tests/infrastructure/errorHandlers.test.ts (49 tests) 396ms
+ ✓ tests/server/server.test.ts (28 tests) 408ms
+ ✓ tests/docs/openapi.test.ts (60 tests) 544ms
+ ✓ tests/docs/contract.test.ts (16 tests) 551ms
+ ✓ tests/project/build.test.ts (5 tests) 2095ms
+   ✓ execução do build (node server.js) > inicia lendo o .env do diretório corrente e responde /docs/openapi.json  374ms
+
+ Test Files  14 passed (14)
+      Tests  707 passed (707)
+   Start at  09:44:10
+   Duration  2.74s (transform 885ms, setup 0ms, collect 3.34s, tests 5.40s, environment 4ms, prepare 2.09s)
+
+JUNIT report written to /tmp/claude-1000/-home-amaro/d9bd0b34-66dd-49dc-8667-7278925c1ee8/scratchpad/sonar-cpf-AxEq7A/test-results.xml
+ % Coverage report from v8
+-------------------|---------|----------|---------|---------|-------------------
+File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
+-------------------|---------|----------|---------|---------|-------------------
+All files          |   98.65 |    96.52 |   97.22 |   98.65 |                   
+ src               |   92.18 |    82.35 |   83.33 |   92.18 |                   
+  app.ts           |     100 |      100 |     100 |     100 |                   
+  server.ts        |    87.8 |    76.92 |      80 |    87.8 | 15-17,48-49       
+ src/config        |     100 |      100 |     100 |     100 |                   
+  env.ts           |     100 |      100 |     100 |     100 |                   
+ src/controllers   |     100 |      100 |     100 |     100 |                   
+  cpfController.ts |     100 |      100 |     100 |     100 |                   
+ ...infrastructure |   98.48 |    95.83 |     100 |   98.48 |                   
+  errorHandlers.ts |   95.91 |    93.93 |     100 |   95.91 | 43-44             
+  errors.ts        |     100 |      100 |     100 |     100 |                   
+  jsonParser.ts    |     100 |      100 |     100 |     100 |                   
+  logger.ts        |     100 |      100 |     100 |     100 |                   
+  swagger.ts       |     100 |      100 |     100 |     100 |                   
+ src/routes        |     100 |      100 |     100 |     100 |                   
+  cpfRoutes.ts     |     100 |      100 |     100 |     100 |                   
+  docsRoutes.ts    |     100 |      100 |     100 |     100 |                   
+ src/schemas       |     100 |      100 |     100 |     100 |                   
+  cpfDocs.ts       |     100 |      100 |     100 |     100 |                   
+  cpfSchemas.ts    |     100 |      100 |     100 |     100 |                   
+ src/services      |     100 |      100 |     100 |     100 |                   
+  cpfService.ts    |     100 |      100 |     100 |     100 |                   
+-------------------|---------|----------|---------|---------|-------------------

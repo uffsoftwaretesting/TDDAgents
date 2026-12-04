@@ -1,0 +1,56 @@
+MOTIVO_FORMATO = "FORMATO_INVALIDO"
+MOTIVO_SEQUENCIA = "SEQUENCIA_REPETIDA"
+MOTIVO_DV = "DIGITO_VERIFICADOR_INVALIDO"
+MOTIVOS = (MOTIVO_FORMATO, MOTIVO_SEQUENCIA, MOTIVO_DV)
+
+MSG_VALIDO = "CPF válido."
+MSG_FORMATO = "CPF com formato inválido. Informe 11 dígitos, com ou sem a máscara 000.000.000-00."
+MSG_SEQUENCIA = "CPF inválido: todos os dígitos são iguais."
+MSG_DV = "CPF inválido: dígitos verificadores não conferem."
+
+MENSAGEM_POR_MOTIVO = {
+    None: MSG_VALIDO,
+    MOTIVO_FORMATO: MSG_FORMATO,
+    MOTIVO_SEQUENCIA: MSG_SEQUENCIA,
+    MOTIVO_DV: MSG_DV,
+}
+
+ERRO_JSON_MALFORMADO = "JSON_MALFORMADO"
+ERRO_ROTA = "ROTA_NAO_ENCONTRADA"
+ERRO_PAYLOAD_GRANDE = "PAYLOAD_MUITO_GRANDE"
+ERRO_CONTENT_TYPE = "CONTENT_TYPE_NAO_SUPORTADO"
+ERRO_PAYLOAD_INVALIDO = "PAYLOAD_INVALIDO"
+ERRO_OBRIGATORIO = "CAMPO_OBRIGATORIO"
+ERRO_VAZIO = "CAMPO_VAZIO"
+ERRO_TIPO = "TIPO_INVALIDO"
+ERRO_INTERNO = "ERRO_INTERNO"
+
+CATALOGO_ERROS = {
+    ERRO_JSON_MALFORMADO: (400, "O corpo da requisição não é um JSON válido."),
+    ERRO_ROTA: (404, "Rota não encontrada."),
+    ERRO_PAYLOAD_GRANDE: (413, "O corpo da requisição excede o tamanho máximo de 1 MiB."),
+    ERRO_CONTENT_TYPE: (415, "O cabeçalho Content-Type deve ser application/json."),
+    ERRO_PAYLOAD_INVALIDO: (422, "O corpo da requisição deve ser um objeto JSON."),
+    ERRO_OBRIGATORIO: (422, "O campo cpf é obrigatório."),
+    ERRO_VAZIO: (422, "O campo cpf não pode estar vazio."),
+    ERRO_TIPO: (422, "O campo cpf deve ser do tipo string."),
+    ERRO_INTERNO: (500, "Erro interno do servidor."),
+}
+
+ERROS_DE_CAMPO = (ERRO_OBRIGATORIO, ERRO_VAZIO, ERRO_TIPO)
+
+CPFS_VALIDOS = {
+    "52998224725": "529.982.247-25",
+    "11144477735": "111.444.777-35",
+    "12345678909": "123.456.789-09",
+    "10000000280": "100.000.002-80",
+    "10000003700": "100.000.037-00",
+    "01234567890": "012.345.678-90",
+    "00000000191": "000.000.001-91",
+}
+CPFS_DV_INVALIDO = {
+    "52998224715": "529.982.247-15",
+    "52998224724": "529.982.247-24",
+    "12345678900": "123.456.789-00",
+}
+SEQUENCIAS_REPETIDAS = [str(d) * 11 for d in range(10)]

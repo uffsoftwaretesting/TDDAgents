@@ -1,0 +1,912 @@
+[
+  {
+    "file": "src/app.ts",
+    "line": 28,
+    "column": 16,
+    "name": "buildApp",
+    "cyclomatic": 6,
+    "cognitive": 3,
+    "lines": 22,
+    "params": 1
+  },
+  {
+    "file": "src/app.ts",
+    "line": 30,
+    "column": 36,
+    "name": "<função anônima, linha 30>",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 0
+  },
+  {
+    "file": "src/app.ts",
+    "line": 44,
+    "column": 52,
+    "name": "<anônima em app.addHook(...)>",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 0
+  },
+  {
+    "file": "src/config/env.ts",
+    "line": 22,
+    "column": 9,
+    "name": "parseInteger",
+    "cyclomatic": 5,
+    "cognitive": 3,
+    "lines": 5,
+    "params": 3
+  },
+  {
+    "file": "src/config/env.ts",
+    "line": 28,
+    "column": 9,
+    "name": "isPostgresUrl",
+    "cyclomatic": 3,
+    "cognitive": 2,
+    "lines": 8,
+    "params": 1
+  },
+  {
+    "file": "src/config/env.ts",
+    "line": 42,
+    "column": 16,
+    "name": "loadConfig",
+    "cyclomatic": 4,
+    "cognitive": 3,
+    "lines": 55,
+    "params": 1
+  },
+  {
+    "file": "src/config/env.ts",
+    "line": 45,
+    "column": 50,
+    "name": "read",
+    "cyclomatic": 3,
+    "cognitive": 1,
+    "lines": 8,
+    "params": 1
+  },
+  {
+    "file": "src/config/env.ts",
+    "line": 54,
+    "column": 62,
+    "name": "invalid",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 4,
+    "params": 2
+  },
+  {
+    "file": "src/config/env.ts",
+    "line": 59,
+    "column": 87,
+    "name": "<função anônima, linha 59>",
+    "cyclomatic": 3,
+    "cognitive": 2,
+    "lines": 7,
+    "params": 2
+  },
+  {
+    "file": "src/config/env.ts",
+    "line": 67,
+    "column": 80,
+    "name": "integer",
+    "cyclomatic": 4,
+    "cognitive": 3,
+    "lines": 7,
+    "params": 3
+  },
+  {
+    "file": "src/controllers/usuarioController.ts",
+    "line": 16,
+    "column": 9,
+    "name": "ehObjeto",
+    "cyclomatic": 3,
+    "cognitive": 1,
+    "lines": 3,
+    "params": 1
+  },
+  {
+    "file": "src/controllers/usuarioController.ts",
+    "line": 21,
+    "column": 16,
+    "name": "createUsuarioController",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 28,
+    "params": 1
+  },
+  {
+    "file": "src/controllers/usuarioController.ts",
+    "line": 23,
+    "column": 10,
+    "name": "cadastrar",
+    "cyclomatic": 4,
+    "cognitive": 5,
+    "lines": 24,
+    "params": 2
+  },
+  {
+    "file": "src/infrastructure/database.ts",
+    "line": 12,
+    "column": 61,
+    "name": "getTypeParser",
+    "cyclomatic": 2,
+    "cognitive": 1,
+    "lines": 2,
+    "params": 2
+  },
+  {
+    "file": "src/infrastructure/database.ts",
+    "line": 13,
+    "column": 39,
+    "name": "<função anônima, linha 13>",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 1
+  },
+  {
+    "file": "src/infrastructure/database.ts",
+    "line": 16,
+    "column": 16,
+    "name": "createPool",
+    "cyclomatic": 4,
+    "cognitive": 3,
+    "lines": 13,
+    "params": 2
+  },
+  {
+    "file": "src/infrastructure/database.ts",
+    "line": 27,
+    "column": 22,
+    "name": "<anônima em pool.on(...)>",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 0
+  },
+  {
+    "file": "src/infrastructure/errorHandlers.ts",
+    "line": 11,
+    "column": 9,
+    "name": "codigoDoErro",
+    "cyclomatic": 6,
+    "cognitive": 5,
+    "lines": 8,
+    "params": 1
+  },
+  {
+    "file": "src/infrastructure/errorHandlers.ts",
+    "line": 21,
+    "column": 16,
+    "name": "registrarTratadoresDeErro",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 12,
+    "params": 1
+  },
+  {
+    "file": "src/infrastructure/errorHandlers.ts",
+    "line": 22,
+    "column": 51,
+    "name": "<anônima em app.setErrorHandler(...)>",
+    "cyclomatic": 3,
+    "cognitive": 3,
+    "lines": 7,
+    "params": 3
+  },
+  {
+    "file": "src/infrastructure/errorHandlers.ts",
+    "line": 31,
+    "column": 49,
+    "name": "<anônima em app.setNotFoundHandler(...)>",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 2,
+    "params": 2
+  },
+  {
+    "file": "src/infrastructure/errors.ts",
+    "line": 25,
+    "column": 16,
+    "name": "statusDoErro",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 3,
+    "params": 1
+  },
+  {
+    "file": "src/infrastructure/errors.ts",
+    "line": 29,
+    "column": 16,
+    "name": "corpoDeErro",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 3,
+    "params": 2
+  },
+  {
+    "file": "src/infrastructure/errors.ts",
+    "line": 33,
+    "column": 16,
+    "name": "detalheEmailJaCadastrado",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 3,
+    "params": 0
+  },
+  {
+    "file": "src/infrastructure/hash.ts",
+    "line": 18,
+    "column": 16,
+    "name": "createHashService",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 12,
+    "params": 1
+  },
+  {
+    "file": "src/infrastructure/hash.ts",
+    "line": 20,
+    "column": 18,
+    "name": "hash",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 7,
+    "params": 0
+  },
+  {
+    "file": "src/infrastructure/hash.ts",
+    "line": 27,
+    "column": 26,
+    "name": "verify",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 0
+  },
+  {
+    "file": "src/infrastructure/jsonParser.ts",
+    "line": 6,
+    "column": 2,
+    "name": "constructor",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 4,
+    "params": 0
+  },
+  {
+    "file": "src/infrastructure/jsonParser.ts",
+    "line": 15,
+    "column": 16,
+    "name": "ehContentTypeJson",
+    "cyclomatic": 2,
+    "cognitive": 1,
+    "lines": 3,
+    "params": 1
+  },
+  {
+    "file": "src/infrastructure/jsonParser.ts",
+    "line": 20,
+    "column": 22,
+    "name": "exigirContentTypeJson",
+    "cyclomatic": 2,
+    "cognitive": 1,
+    "lines": 7,
+    "params": 2
+  },
+  {
+    "file": "src/infrastructure/jsonParser.ts",
+    "line": 32,
+    "column": 16,
+    "name": "registrarParserJson",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 19,
+    "params": 2
+  },
+  {
+    "file": "src/infrastructure/jsonParser.ts",
+    "line": 37,
+    "column": 33,
+    "name": "<função anônima, linha 37>",
+    "cyclomatic": 2,
+    "cognitive": 2,
+    "lines": 12,
+    "params": 3
+  },
+  {
+    "file": "src/infrastructure/logger.ts",
+    "line": 13,
+    "column": 16,
+    "name": "criarOpcoesDeLogger",
+    "cyclomatic": 2,
+    "cognitive": 1,
+    "lines": 7,
+    "params": 2
+  },
+  {
+    "file": "src/infrastructure/migrate.ts",
+    "line": 17,
+    "column": 22,
+    "name": "migrate",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 3,
+    "params": 1
+  },
+  {
+    "file": "src/infrastructure/migrate.ts",
+    "line": 21,
+    "column": 9,
+    "name": "validarDatabaseUrl",
+    "cyclomatic": 6,
+    "cognitive": 4,
+    "lines": 12,
+    "params": 1
+  },
+  {
+    "file": "src/infrastructure/migrate.ts",
+    "line": 35,
+    "column": 22,
+    "name": "runMigrate",
+    "cyclomatic": 2,
+    "cognitive": 3,
+    "lines": 13,
+    "params": 1
+  },
+  {
+    "file": "src/infrastructure/migrate.ts",
+    "line": 53,
+    "column": 7,
+    "name": "<função anônima, linha 53>",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 3,
+    "params": 0
+  },
+  {
+    "file": "src/infrastructure/migrate.ts",
+    "line": 56,
+    "column": 20,
+    "name": "<função anônima, linha 56>",
+    "cyclomatic": 2,
+    "cognitive": 1,
+    "lines": 4,
+    "params": 1
+  },
+  {
+    "file": "src/infrastructure/swagger.ts",
+    "line": 9,
+    "column": 16,
+    "name": "registrarSwagger",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 17,
+    "params": 1
+  },
+  {
+    "file": "src/infrastructure/usuarioRepository.ts",
+    "line": 17,
+    "column": 2,
+    "name": "constructor",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 4,
+    "params": 0
+  },
+  {
+    "file": "src/infrastructure/usuarioRepository.ts",
+    "line": 29,
+    "column": 9,
+    "name": "ehViolacaoDeUnicidade",
+    "cyclomatic": 3,
+    "cognitive": 1,
+    "lines": 3,
+    "params": 1
+  },
+  {
+    "file": "src/infrastructure/usuarioRepository.ts",
+    "line": 33,
+    "column": 16,
+    "name": "createUsuarioRepository",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 28,
+    "params": 1
+  },
+  {
+    "file": "src/infrastructure/usuarioRepository.ts",
+    "line": 35,
+    "column": 10,
+    "name": "existePorEmail",
+    "cyclomatic": 2,
+    "cognitive": 1,
+    "lines": 4,
+    "params": 1
+  },
+  {
+    "file": "src/infrastructure/usuarioRepository.ts",
+    "line": 40,
+    "column": 10,
+    "name": "inserir",
+    "cyclomatic": 2,
+    "cognitive": 3,
+    "lines": 12,
+    "params": 1
+  },
+  {
+    "file": "src/infrastructure/usuarioRepository.ts",
+    "line": 53,
+    "column": 10,
+    "name": "buscarPorEmail",
+    "cyclomatic": 2,
+    "cognitive": 0,
+    "lines": 8,
+    "params": 1
+  },
+  {
+    "file": "src/routes/docsRoutes.ts",
+    "line": 5,
+    "column": 16,
+    "name": "registrarRotaDoOpenApi",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 3,
+    "params": 1
+  },
+  {
+    "file": "src/routes/docsRoutes.ts",
+    "line": 6,
+    "column": 57,
+    "name": "<função anônima, linha 6>",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 0
+  },
+  {
+    "file": "src/routes/usuarioRoutes.ts",
+    "line": 8,
+    "column": 16,
+    "name": "registrarRotasDeUsuario",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 23,
+    "params": 2
+  },
+  {
+    "file": "src/routes/usuarioRoutes.ts",
+    "line": 10,
+    "column": 33,
+    "name": "<anônima em app.register(...)>",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 21,
+    "params": 1
+  },
+  {
+    "file": "src/routes/usuarioRoutes.ts",
+    "line": 19,
+    "column": 30,
+    "name": "validatorCompiler",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 0
+  },
+  {
+    "file": "src/routes/usuarioRoutes.ts",
+    "line": 19,
+    "column": 41,
+    "name": "validatorCompiler",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 1
+  },
+  {
+    "file": "src/routes/usuarioRoutes.ts",
+    "line": 20,
+    "column": 31,
+    "name": "serializerCompiler",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 0
+  },
+  {
+    "file": "src/routes/usuarioRoutes.ts",
+    "line": 20,
+    "column": 42,
+    "name": "serializerCompiler",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 1
+  },
+  {
+    "file": "src/routes/usuarioRoutes.ts",
+    "line": 30,
+    "column": 29,
+    "name": "<função anônima, linha 30>",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 2
+  },
+  {
+    "file": "src/schemas/cadastroSchema.ts",
+    "line": 21,
+    "column": 36,
+    "name": "CAMPO_OBRIGATORIO",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 0
+  },
+  {
+    "file": "src/schemas/cadastroSchema.ts",
+    "line": 22,
+    "column": 32,
+    "name": "TIPO_INVALIDO",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 0
+  },
+  {
+    "file": "src/schemas/cadastroSchema.ts",
+    "line": 23,
+    "column": 30,
+    "name": "CAMPO_VAZIO",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 0
+  },
+  {
+    "file": "src/schemas/cadastroSchema.ts",
+    "line": 46,
+    "column": 39,
+    "name": "aparar",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 1
+  },
+  {
+    "file": "src/schemas/cadastroSchema.ts",
+    "line": 47,
+    "column": 44,
+    "name": "comprimento",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 1
+  },
+  {
+    "file": "src/schemas/cadastroSchema.ts",
+    "line": 50,
+    "column": 2,
+    "name": "<função anônima, linha 50>",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 4,
+    "params": 0
+  },
+  {
+    "file": "src/schemas/cadastroSchema.ts",
+    "line": 55,
+    "column": 2,
+    "name": "paraDetalhe",
+    "cyclomatic": 2,
+    "cognitive": 1,
+    "lines": 7,
+    "params": 0
+  },
+  {
+    "file": "src/schemas/cadastroSchema.ts",
+    "line": 66,
+    "column": 9,
+    "name": "lerTexto",
+    "cyclomatic": 6,
+    "cognitive": 4,
+    "lines": 8,
+    "params": 2
+  },
+  {
+    "file": "src/schemas/cadastroSchema.ts",
+    "line": 75,
+    "column": 9,
+    "name": "validarNome",
+    "cyclomatic": 4,
+    "cognitive": 2,
+    "lines": 7,
+    "params": 1
+  },
+  {
+    "file": "src/schemas/cadastroSchema.ts",
+    "line": 83,
+    "column": 9,
+    "name": "ehBissexto",
+    "cyclomatic": 3,
+    "cognitive": 1,
+    "lines": 3,
+    "params": 1
+  },
+  {
+    "file": "src/schemas/cadastroSchema.ts",
+    "line": 87,
+    "column": 9,
+    "name": "diasNoMes",
+    "cyclomatic": 4,
+    "cognitive": 4,
+    "lines": 4,
+    "params": 2
+  },
+  {
+    "file": "src/schemas/cadastroSchema.ts",
+    "line": 92,
+    "column": 9,
+    "name": "validarData",
+    "cyclomatic": 9,
+    "cognitive": 3,
+    "lines": 16,
+    "params": 2
+  },
+  {
+    "file": "src/schemas/cadastroSchema.ts",
+    "line": 109,
+    "column": 9,
+    "name": "dominioValido",
+    "cyclomatic": 4,
+    "cognitive": 3,
+    "lines": 7,
+    "params": 1
+  },
+  {
+    "file": "src/schemas/cadastroSchema.ts",
+    "line": 112,
+    "column": 30,
+    "name": "<anônima em rotulos.every(...)>",
+    "cyclomatic": 3,
+    "cognitive": 1,
+    "lines": 1,
+    "params": 1
+  },
+  {
+    "file": "src/schemas/cadastroSchema.ts",
+    "line": 117,
+    "column": 9,
+    "name": "parteLocalValida",
+    "cyclomatic": 6,
+    "cognitive": 1,
+    "lines": 10,
+    "params": 1
+  },
+  {
+    "file": "src/schemas/cadastroSchema.ts",
+    "line": 128,
+    "column": 9,
+    "name": "validarEmail",
+    "cyclomatic": 7,
+    "cognitive": 4,
+    "lines": 11,
+    "params": 1
+  },
+  {
+    "file": "src/schemas/cadastroSchema.ts",
+    "line": 141,
+    "column": 9,
+    "name": "validarSenha",
+    "cyclomatic": 3,
+    "cognitive": 1,
+    "lines": 5,
+    "params": 1
+  },
+  {
+    "file": "src/schemas/cadastroSchema.ts",
+    "line": 147,
+    "column": 9,
+    "name": "validarCampo",
+    "cyclomatic": 6,
+    "cognitive": 2,
+    "lines": 14,
+    "params": 3
+  },
+  {
+    "file": "src/schemas/cadastroSchema.ts",
+    "line": 166,
+    "column": 16,
+    "name": "validarCadastro",
+    "cyclomatic": 4,
+    "cognitive": 5,
+    "lines": 11,
+    "params": 2
+  },
+  {
+    "file": "src/schemas/openapi.ts",
+    "line": 87,
+    "column": 9,
+    "name": "schemaDeErro",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 29,
+    "params": 1
+  },
+  {
+    "file": "src/schemas/openapi.ts",
+    "line": 136,
+    "column": 9,
+    "name": "resposta",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 3,
+    "params": 3
+  },
+  {
+    "file": "src/schemas/openapi.ts",
+    "line": 140,
+    "column": 9,
+    "name": "exemplo",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 3,
+    "params": 2
+  },
+  {
+    "file": "src/server.ts",
+    "line": 21,
+    "column": 16,
+    "name": "montarEnv",
+    "cyclomatic": 2,
+    "cognitive": 1,
+    "lines": 4,
+    "params": 2
+  },
+  {
+    "file": "src/server.ts",
+    "line": 26,
+    "column": 9,
+    "name": "codigoDoErro",
+    "cyclomatic": 4,
+    "cognitive": 3,
+    "lines": 4,
+    "params": 1
+  },
+  {
+    "file": "src/server.ts",
+    "line": 35,
+    "column": 22,
+    "name": "startServer",
+    "cyclomatic": 1,
+    "cognitive": 2,
+    "lines": 21,
+    "params": 2
+  },
+  {
+    "file": "src/server.ts",
+    "line": 42,
+    "column": 30,
+    "name": "<anônima em catch(...)>",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 0
+  },
+  {
+    "file": "src/server.ts",
+    "line": 47,
+    "column": 34,
+    "name": "<anônima em app.addHook(...)>",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 3,
+    "params": 0
+  },
+  {
+    "file": "src/server.ts",
+    "line": 54,
+    "column": 31,
+    "name": "<anônima em catch(...)>",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 0
+  },
+  {
+    "file": "src/server.ts",
+    "line": 61,
+    "column": 22,
+    "name": "main",
+    "cyclomatic": 6,
+    "cognitive": 3,
+    "lines": 25,
+    "params": 1
+  },
+  {
+    "file": "src/server.ts",
+    "line": 62,
+    "column": 48,
+    "name": "<função anônima, linha 62>",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 1
+  },
+  {
+    "file": "src/server.ts",
+    "line": 63,
+    "column": 50,
+    "name": "<função anônima, linha 63>",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 1
+  },
+  {
+    "file": "src/server.ts",
+    "line": 75,
+    "column": 28,
+    "name": "encerrar",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 9,
+    "params": 0
+  },
+  {
+    "file": "src/server.ts",
+    "line": 77,
+    "column": 9,
+    "name": "<função anônima, linha 77>",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 0
+  },
+  {
+    "file": "src/server.ts",
+    "line": 78,
+    "column": 9,
+    "name": "<função anônima, linha 78>",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 4,
+    "params": 0
+  },
+  {
+    "file": "src/services/cadastroService.ts",
+    "line": 30,
+    "column": 16,
+    "name": "createCadastroService",
+    "cyclomatic": 3,
+    "cognitive": 0,
+    "lines": 27,
+    "params": 1
+  },
+  {
+    "file": "src/services/cadastroService.ts",
+    "line": 32,
+    "column": 38,
+    "name": "<função anônima, linha 32>",
+    "cyclomatic": 1,
+    "cognitive": 0,
+    "lines": 1,
+    "params": 0
+  },
+  {
+    "file": "src/services/cadastroService.ts",
+    "line": 36,
+    "column": 10,
+    "name": "cadastrar",
+    "cyclomatic": 2,
+    "cognitive": 1,
+    "lines": 20,
+    "params": 1
+  }
+]

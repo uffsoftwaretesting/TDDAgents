@@ -1,0 +1,126 @@
+[
+  {
+    "path": "src/app.ts",
+    "qualifier": "FIL",
+    "complexity": 4.0,
+    "coverage": 100.0,
+    "functions": 2.0,
+    "ncloc": 32.0
+  },
+  {
+    "path": "src/config/env.ts",
+    "qualifier": "FIL",
+    "code_smells": 2.0,
+    "cognitive_complexity": 9.0,
+    "complexity": 14.0,
+    "coverage": 100.0,
+    "functions": 5.0,
+    "ncloc": 55.0,
+    "sqale_index": 4.0
+  },
+  {
+    "path": "src/controllers/cpfController.ts",
+    "qualifier": "FIL",
+    "cognitive_complexity": 1.0,
+    "complexity": 3.0,
+    "coverage": 100.0,
+    "functions": 2.0,
+    "ncloc": 30.0
+  },
+  {
+    "path": "src/infrastructure/errorHandlers.ts",
+    "qualifier": "FIL",
+    "cognitive_complexity": 10.0,
+    "complexity": 20.0,
+    "coverage": 95.1,
+    "functions": 8.0,
+    "ncloc": 54.0
+  },
+  {
+    "path": "src/infrastructure/errors.ts",
+    "qualifier": "FIL",
+    "cognitive_complexity": 1.0,
+    "complexity": 2.0,
+    "coverage": 100.0,
+    "functions": 1.0,
+    "ncloc": 54.0
+  },
+  {
+    "path": "src/infrastructure/jsonParser.ts",
+    "qualifier": "FIL",
+    "cognitive_complexity": 2.0,
+    "complexity": 3.0,
+    "coverage": 100.0,
+    "functions": 2.0,
+    "ncloc": 17.0
+  },
+  {
+    "path": "src/infrastructure/logger.ts",
+    "qualifier": "FIL",
+    "complexity": 1.0,
+    "coverage": 100.0,
+    "functions": 1.0,
+    "ncloc": 4.0
+  },
+  {
+    "path": "src/infrastructure/swagger.ts",
+    "qualifier": "FIL",
+    "cognitive_complexity": 3.0,
+    "complexity": 5.0,
+    "coverage": 100.0,
+    "functions": 3.0,
+    "ncloc": 36.0
+  },
+  {
+    "path": "src/routes/cpfRoutes.ts",
+    "qualifier": "FIL",
+    "cognitive_complexity": 2.0,
+    "complexity": 9.0,
+    "coverage": 100.0,
+    "functions": 7.0,
+    "ncloc": 29.0
+  },
+  {
+    "path": "src/routes/docsRoutes.ts",
+    "qualifier": "FIL",
+    "complexity": 2.0,
+    "coverage": 100.0,
+    "functions": 2.0,
+    "ncloc": 7.0
+  },
+  {
+    "path": "src/schemas/cpfDocs.ts",
+    "qualifier": "FIL",
+    "complexity": 3.0,
+    "coverage": 100.0,
+    "functions": 3.0,
+    "ncloc": 151.0
+  },
+  {
+    "path": "src/schemas/cpfSchemas.ts",
+    "qualifier": "FIL",
+    "cognitive_complexity": 6.0,
+    "complexity": 11.0,
+    "coverage": 100.0,
+    "functions": 2.0,
+    "ncloc": 25.0
+  },
+  {
+    "path": "src/server.ts",
+    "qualifier": "FIL",
+    "cognitive_complexity": 6.0,
+    "complexity": 9.0,
+    "coverage": 85.2,
+    "functions": 6.0,
+    "ncloc": 42.0
+  },
+  {
+    "path": "src/services/cpfService.ts",
+    "qualifier": "FIL",
+    "cognitive_complexity": 7.0,
+    "complexity": 11.0,
+    "coverage": 100.0,
+    "functions": 3.0,
+    "ncloc": 72.0
+  }
+]

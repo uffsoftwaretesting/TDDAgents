@@ -1,0 +1,40 @@
+[
+  {
+    "rule": "typescript:S7773",
+    "type": "CODE_SMELL",
+    "severity": "MINOR",
+    "impacts": [
+      {
+        "softwareQuality": "RELIABILITY",
+        "severity": "MEDIUM"
+      },
+      {
+        "softwareQuality": "MAINTAINABILITY",
+        "severity": "LOW"
+      }
+    ],
+    "file": "src/config/env.ts",
+    "line": 43,
+    "message": "Prefer `Number.NaN` over `NaN`.",
+    "effort": "2min"
+  },
+  {
+    "rule": "typescript:S7773",
+    "type": "CODE_SMELL",
+    "severity": "MINOR",
+    "impacts": [
+      {
+        "softwareQuality": "RELIABILITY",
+        "severity": "MEDIUM"
+      },
+      {
+        "softwareQuality": "MAINTAINABILITY",
+        "severity": "LOW"
+      }
+    ],
+    "file": "src/config/env.ts",
+    "line": 45,
+    "message": "Prefer `Number.NaN` over `NaN`.",
+    "effort": "2min"
+  }
+]
