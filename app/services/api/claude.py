@@ -137,7 +137,7 @@ def get_global_token_tracker() -> GlobalTokenTracker:
 
 
 def open_model_stream(state: LoopState, config: RunConfig, context: RetryContext) -> AsyncIterable[Any]:
-    provider = provider_for_model(context.model, default=Config.CHAT_MODEL)
+    provider = provider_for_model(context.model, default=Config.CHAT_PROVIDER)
     request = build_request_messages(state, config)
     if provider != "anthropic":
         request = move_tool_result_media_to_user(request)
@@ -451,7 +451,7 @@ def query_haiku_for(context: Any) -> Callable[[str, str], Awaitable[str]]:
     from app.utils.model.model import provider_for_model
 
     model = get_small_fast_model(str(getattr(context, "main_loop_model", None) or Config.MODEL))
-    caller = build_prompt_model_caller(provider_for_model(model, default=Config.CHAT_MODEL))
+    caller = build_prompt_model_caller(provider_for_model(model, default=Config.CHAT_PROVIDER))
 
     async def query(system_prompt: str, user_prompt: str) -> str:
         return await caller([HumanMessage(content=user_prompt)], system_prompt, model, {})

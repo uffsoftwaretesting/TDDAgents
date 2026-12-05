@@ -137,7 +137,7 @@ def test_anthropic_breakpoints_cover_the_worker_prompt(monkeypatch):
             return iter(())
 
     monkeypatch.delenv("TDDAGENTS_DISABLE_PROMPT_CACHING", raising=False)
-    monkeypatch.setattr(Config, "CHAT_MODEL", "anthropic")
+    monkeypatch.setattr(Config, "CHAT_PROVIDER", "anthropic")
     monkeypatch.setattr(model_mod, "get_chat_model", lambda *a, **k: Fake())
     state = _state(agent_system_prompt=("WORKER",))
     model_mod.open_model_stream(state, CONFIG, RetryContext(model="m"))

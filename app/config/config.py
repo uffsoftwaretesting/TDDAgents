@@ -13,7 +13,7 @@ class Config:
     TOGETHER_API_KEY = os.getenv("TOGETHER_API_KEY")
     E2B_API_KEY = os.getenv("E2B_API_KEY")
 
-    CHAT_MODEL = "anthropic"
+    CHAT_PROVIDER = "anthropic"
     MODEL = "claude-sonnet-5-5"
     TEMPERATURE = 1.0
 

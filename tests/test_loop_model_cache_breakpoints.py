@@ -70,7 +70,7 @@ def _open_with(monkeypatch, provider: str):
             seen["messages"], seen["kwargs"] = messages, kwargs
             return iter(())
 
-    monkeypatch.setattr(Config, "CHAT_MODEL", provider)
+    monkeypatch.setattr(Config, "CHAT_PROVIDER", provider)
     monkeypatch.setattr(model_mod, "get_chat_model", lambda *a, **k: FakeModel())
     monkeypatch.setattr(model_mod, "build_request_messages", lambda state, config: [
         SystemMessage(content="joined"), HumanMessage(content="hi")])
@@ -140,7 +140,7 @@ def test_the_runs_cost_tracker_rides_on_the_model_call(monkeypatch):
             seen["config"] = config
             return iter(())
 
-    monkeypatch.setattr(Config, "CHAT_MODEL", "openai")
+    monkeypatch.setattr(Config, "CHAT_PROVIDER", "openai")
     monkeypatch.setattr(model_mod, "get_chat_model", lambda *a, **k: FakeModel())
     monkeypatch.setattr(model_mod, "build_request_messages", lambda state, config: [HumanMessage(content="hi")])
     monkeypatch.setattr(model_mod, "request_system_texts", lambda state, config: [])
@@ -174,7 +174,7 @@ def test_the_provider_follows_the_requested_model(monkeypatch):
         asked.append((provider, kwargs["model"]))
         return FakeModel()
 
-    monkeypatch.setattr(Config, "CHAT_MODEL", "openai")
+    monkeypatch.setattr(Config, "CHAT_PROVIDER", "openai")
     monkeypatch.setattr(model_mod, "get_chat_model", fake_factory)
     monkeypatch.setattr(model_mod, "build_request_messages", lambda state, config: [HumanMessage(content="hi")])
     monkeypatch.setattr(model_mod, "request_system_texts", lambda state, config: ["s"])
@@ -293,7 +293,7 @@ def test_a_model_without_a_config_kwarg_still_gets_the_cache_kwargs(monkeypatch)
             return iter(())
 
     monkeypatch.delenv("TDDAGENTS_DISABLE_PROMPT_CACHING", raising=False)
-    monkeypatch.setattr(Config, "CHAT_MODEL", "anthropic")
+    monkeypatch.setattr(Config, "CHAT_PROVIDER", "anthropic")
     monkeypatch.setattr(model_mod, "get_chat_model", lambda *a, **k: OldModel())
     monkeypatch.setattr(model_mod, "build_request_messages", lambda state, config: [
         SystemMessage(content="s"), HumanMessage(content="hi")])

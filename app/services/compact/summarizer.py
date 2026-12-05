@@ -34,7 +34,7 @@ def build_compact_summarizer(provider: str | None = None, model: str | None = No
         messages: Sequence[Message], summary_request: Message, context: Any, *, max_output_tokens: int
     ) -> Message:
         chat = get_chat_model(
-            provider or Config.CHAT_MODEL,
+            provider or Config.CHAT_PROVIDER,
             model=model or Config.MODEL,
             temperature=Config.TEMPERATURE,
             max_tokens=max_output_tokens,

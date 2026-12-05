@@ -123,7 +123,7 @@ def test_the_summarizer_defaults_to_the_configured_provider_and_model(monkeypatc
 
     built = _install(monkeypatch, FakeChat())
     _run(build_compact_summarizer()([], HumanMessage(content="s"), None, max_output_tokens=7))
-    assert built == [(Config.CHAT_MODEL, {"model": Config.MODEL, "temperature": Config.TEMPERATURE, "max_tokens": 7})]
+    assert built == [(Config.CHAT_PROVIDER, {"model": Config.MODEL, "temperature": Config.TEMPERATURE, "max_tokens": 7})]
 
 
 @pytest.mark.parametrize("text", [

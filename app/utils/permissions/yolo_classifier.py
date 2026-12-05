@@ -830,7 +830,7 @@ def build_production_classifier_caller(provider: str | None = None) -> Classifie
         from app.config.config import Config
         from app.utils.chat_model_factory import get_chat_model
 
-        chat: Any = get_chat_model(provider or Config.CHAT_MODEL, model=request.model)
+        chat: Any = get_chat_model(provider or Config.CHAT_PROVIDER, model=request.model)
         if request.tools:
             tools = [
                 {"name": t["name"], "description": t["description"], "parameters": t["input_schema"]}

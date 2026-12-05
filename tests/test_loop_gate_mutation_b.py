@@ -309,7 +309,7 @@ def test_production_caller_binds_tools_and_stops_and_reads_the_reply(monkeypatch
     request = _request(tools=(yc.YOLO_CLASSIFIER_TOOL_SCHEMA,), tool_choice="classify_result",
                        stop_sequences=("</block>",))
     out = asyncio.run(yc.build_production_classifier_caller()(request))
-    assert seen[0] == ("model", Config.CHAT_MODEL, {"model": "mx"})
+    assert seen[0] == ("model", Config.CHAT_PROVIDER, {"model": "mx"})
     assert seen[1] == ("bind_tools", [{
         "name": "classify_result",
         "description": yc.YOLO_CLASSIFIER_TOOL_SCHEMA["description"],

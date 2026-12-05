@@ -187,7 +187,7 @@ def test_production_prompt_caller_uses_the_provider_model_and_system_prompt(monk
     question = HumanMessage(content="q")
     text = _await(caller([question], "SYS", "model-x", {}))
     assert text == '{"ok": true}'
-    assert seen[0] == ("model", Config.CHAT_MODEL, {"model": "model-x"})
+    assert seen[0] == ("model", Config.CHAT_PROVIDER, {"model": "model-x"})
     kind, messages = seen[1]
     assert kind == "invoke"
     assert messages[0].content == "SYS" and messages[0].type == "system"
@@ -453,7 +453,7 @@ def test_live_call_model_binds_the_context_tools_and_streams_framed_blocks(monke
 
     out = asyncio.run(go())
     assert [m.content for m in out] == ["framed"]
-    assert seen[0] == ("model", Config.CHAT_MODEL, {"model": "mx"})
+    assert seen[0] == ("model", Config.CHAT_PROVIDER, {"model": "mx"})
     assert seen[1] == ("bind", [("lc", "ReadFile")])
     kind, messages = seen[2]
     assert kind == "stream" and messages[0].content == "SYS" and messages[1:] == [first]

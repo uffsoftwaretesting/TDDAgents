@@ -241,7 +241,7 @@ def build_prompt_model_caller(provider: str | None = None) -> PromptModelCaller:
         from app.config.config import Config
         from app.utils.chat_model_factory import get_chat_model
 
-        chat = get_chat_model(provider or Config.CHAT_MODEL, model=model)
+        chat = get_chat_model(provider or Config.CHAT_PROVIDER, model=model)
         reply = await chat.ainvoke([SystemMessage(content=system_prompt), *messages])
         return _text_of(getattr(reply, "content", ""))
 

@@ -120,7 +120,7 @@ def test_stream_call_model_resolves_model_from_config_and_binds_tools(monkeypatc
     monkeypatch.setattr("app.services.api.claude.get_chat_model", factory)
     chunks = _collect(_state(FakeWorkspace(), tools=(_tool("A"), _tool("B"))), config)
     assert [c.content for c in chunks] == ["chunk1", "chunk2"]
-    assert got == {"provider": Config.CHAT_MODEL, "model": Config.MODEL, "temperature": Config.TEMPERATURE}
+    assert got == {"provider": Config.CHAT_PROVIDER, "model": Config.MODEL, "temperature": Config.TEMPERATURE}
     assert [t["function"]["name"] for t in model.tools] == ["A", "B"]
     assert isinstance(model.sent[0], SystemMessage)
 

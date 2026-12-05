@@ -289,7 +289,7 @@ def _live_call_model(system_prompt: str) -> Callable[[Any, Any], AsyncIterator[M
         )
         from app.utils.chat_model_factory import get_chat_model
 
-        chat = get_chat_model(Config.CHAT_MODEL, model=config.model)
+        chat = get_chat_model(Config.CHAT_PROVIDER, model=config.model)
         tools = [convert_tool_to_langchain(t) for t in state.tool_context.tools]
         if tools:
             chat = chat.bind_tools(tools)

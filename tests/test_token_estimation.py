@@ -44,7 +44,7 @@ def test_the_provider_counts_the_messages_and_tools() -> None:
 def test_a_tools_only_count_sends_upstreams_placeholder(monkeypatch: pytest.MonkeyPatch) -> None:
     from app.config.config import Config
 
-    monkeypatch.setattr(Config, "CHAT_MODEL", "anthropic")
+    monkeypatch.setattr(Config, "CHAT_PROVIDER", "anthropic")
     counter = Counter(7)
     assert asyncio.run(count_messages_tokens_with_api([], [TOOL], model="m", counter=counter)) == 7
     (provider, _, (placeholder,), _) = counter.calls[0]

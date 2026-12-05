@@ -1613,7 +1613,7 @@ small fast model stays Haiku 4.5. Nothing else in the request changes:
 
 ### Claude Haiku 5.5 is the default model (2026-10-29)
 
-At the user's direction the run's model is **Claude Haiku 5.5** (`Config.CHAT_MODEL = "anthropic"`,
+At the user's direction the run's model is **Claude Haiku 5.5** (`Config.CHAT_PROVIDER = "anthropic"`,
 `Config.MODEL = "claude-haiku-5-5"`), and the small fast model is **Claude Haiku 4.5**. The
 first choice, Claude Sonnet 5, was replaced the same day by the cheaper Haiku 5.5. A headless
 `is_even` run on Sonnet 5 completed 4/4 items with full cycles (about $0.46, 95% cache reads). The key is
@@ -3168,7 +3168,7 @@ loop moves through the plan without a new turn.
 
 ### State and config
 
-`app/config/config.py` holds `Config`: the provider and model (`CHAT_MODEL = "anthropic"`,
+`app/config/config.py` holds `Config`: the provider and model (`CHAT_PROVIDER = "anthropic"`,
 `MODEL = "claude-sonnet-5-5"` since 2026-11-10; `claude-haiku-5-5` from 2026-10-29, `gpt-5-mini` before) and the E2B sandbox constants. It **raises at import
 time** if `OPENAI_API_KEY` is unset (`E2B_API_KEY` is optional), so
 importing anything under `app/` without a `.env` fails immediately. A run's own settings are

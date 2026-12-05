@@ -125,7 +125,7 @@ def default_model_for(context: ToolContext) -> SecondaryModel:
     from app.utils.model.model import provider_for_model
 
     model = get_small_fast_model(str(getattr(context, "main_loop_model", None) or Config.MODEL))
-    caller = build_prompt_model_caller(provider_for_model(model, default=Config.CHAT_MODEL))
+    caller = build_prompt_model_caller(provider_for_model(model, default=Config.CHAT_PROVIDER))
 
     async def ask(prompt: str) -> str:
         async def attempt(_attempt: int, _retry: Any) -> str:

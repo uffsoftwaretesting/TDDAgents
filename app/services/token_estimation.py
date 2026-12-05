@@ -31,7 +31,7 @@ async def count_messages_tokens_with_api(
 
     to_send: Sequence[Message] = messages if messages else [HumanMessage(content=TOOLS_ONLY_PLACEHOLDER)]
     try:
-        count = await (counter or _provider_count)(provider or Config.CHAT_MODEL, model, to_send, tools)
+        count = await (counter or _provider_count)(provider or Config.CHAT_PROVIDER, model, to_send, tools)
     except Exception:
         logger.exception("countMessagesTokensWithAPI failed")
         return None
