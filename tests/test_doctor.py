@@ -52,7 +52,7 @@ from app.types.permissions import (
     PermissionRuleSource,
     ToolPermissionContext,
 )
-from app.utils.claudemd import MAX_MEMORY_CHARACTER_COUNT, MemoryFileInfo
+from app.utils.tddagentsmd import MAX_MEMORY_CHARACTER_COUNT, MemoryFileInfo
 from app.utils.doctor_context_warnings import (
     ContextWarning,
     ContextWarnings,

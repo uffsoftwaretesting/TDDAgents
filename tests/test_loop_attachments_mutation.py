@@ -62,7 +62,7 @@ from app.utils.attachments import (
     token_count_from_usage,
     wrap_command_text,
 )
-from app.utils.claudemd import HostSource
+from app.utils.tddagentsmd import HostSource
 from app.utils.file_state_cache import FileState
 from app.utils.tool_result_storage import PREVIEW_SIZE_BYTES
 from app.workspace.base import WorkspaceError

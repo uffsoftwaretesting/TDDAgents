@@ -24,7 +24,7 @@ from app.types.plugin import (
     PluginError,
     PluginLoadResult,
 )
-from app.utils.claudemd import is_env_truthy
+from app.utils.tddagentsmd import is_env_truthy
 from app.utils.exec_file_no_throw import exec_file_no_throw, exec_file_no_throw_with_cwd
 from app.utils.fs_operations import rm
 from app.utils.git.git import git_exe

@@ -35,7 +35,7 @@ async def doctor_context(locations: Any, project: Path) -> tuple[Any, Any]:
     from app.cli.print import connect_mcp_servers
     from app.screens.doctor import DoctorContext
     from app.tools.agent_tool.load_agents_dir import get_agent_definitions_with_overrides, get_failed_agent_files
-    from app.utils.claudemd import get_memory_files
+    from app.utils.tddagentsmd import get_memory_files
     from app.utils.plugins.plugin_loader import load_all_plugins
     from app.workspace.local import LocalWorkspace
 

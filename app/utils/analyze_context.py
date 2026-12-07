@@ -21,7 +21,7 @@ from app.services.compact.auto_compact import (
 from app.services.compact.micro_compact import microcompact_messages
 from app.tool import Tool, find_tool_by_name
 from app.tools.skill_tool.prompt import SKILL_TOOL_NAME
-from app.utils.claudemd import get_memory_files
+from app.utils.tddagentsmd import get_memory_files
 from app.utils.messages import (
     ATTACHMENT_KEY,
     Message,

@@ -63,7 +63,7 @@ def emit_task_terminated_sdk(state: Any, task_id: str, status: str, *, tool_use_
 
 
 def notify_session_state_changed(state: Any, session_state: str) -> None:
-    from app.utils.claudemd import is_env_truthy
+    from app.utils.tddagentsmd import is_env_truthy
 
     if is_env_truthy(os.environ.get(EMIT_SESSION_STATE_EVENTS_ENV)):
         enqueue_sdk_event(state, {"type": "system", "subtype": "session_state_changed", "state": session_state})

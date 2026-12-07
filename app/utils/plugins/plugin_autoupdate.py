@@ -6,7 +6,7 @@ import os
 from collections.abc import Awaitable, Callable
 from typing import Protocol
 
-from app.utils.claudemd import is_env_truthy
+from app.utils.tddagentsmd import is_env_truthy
 from app.utils.plugins.installed_plugins_manager import (
     get_pending_updates_details,
     has_pending_updates,

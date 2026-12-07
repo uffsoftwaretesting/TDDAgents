@@ -7,7 +7,7 @@ import shutil
 from dataclasses import dataclass
 
 from app.tools.bash_tool.path_validation import expand_tilde
-from app.utils.claudemd import is_env_truthy
+from app.utils.tddagentsmd import is_env_truthy
 from app.utils.tool_result_storage import config_home, format_file_size
 
 logger = logging.getLogger("TDDOrchestrator.Plugins")

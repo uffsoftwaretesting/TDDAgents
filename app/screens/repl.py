@@ -758,7 +758,7 @@ class Repl:
         from app.screens.doctor import DoctorContext
         from app.services.token_estimation import api_token_counter
         from app.tools.agent_tool.load_agents_dir import get_failed_agent_files
-        from app.utils.claudemd import get_memory_files
+        from app.utils.tddagentsmd import get_memory_files
 
         run = self.run
         ctx = run.ctx

@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from app.tools.bash_tool.path_validation import expand_tilde
-from app.utils.claudemd import is_env_truthy
+from app.utils.tddagentsmd import is_env_truthy
 from app.utils.dxt.zip import parse_zip_modes, unzip_file
 from app.utils.plugins.plugin_directories import PLUGIN_CACHE_DIR_ENV
 

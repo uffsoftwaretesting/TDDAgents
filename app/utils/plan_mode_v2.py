@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 
-from app.utils.claudemd import is_env_truthy
+from app.utils.tddagentsmd import is_env_truthy
 from app.utils.ripgrep import is_env_defined_falsy
 
 PLAN_V2_AGENT_COUNT_ENV = "TDDAGENTS_PLAN_V2_AGENT_COUNT"

@@ -38,7 +38,7 @@ from app.tool import Tool, tool_context_for
 from app.tools.agent_tool.agent_memory import AgentMemoryStore
 from app.tools.tools import assemble_tool_pool
 from app.types.permissions import PermissionMode, ToolPermissionContext
-from app.utils.claudemd import is_env_truthy
+from app.utils.tddagentsmd import is_env_truthy
 from app.utils.conversation_recovery import ConversationForResume
 from app.utils.debug import TERMINAL
 from app.utils.file_history import (
