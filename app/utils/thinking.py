@@ -4,7 +4,7 @@ import os
 from collections.abc import Mapping
 from typing import Any
 
-from app.utils.claudemd import is_env_truthy
+from app.utils.tddagentsmd import is_env_truthy
 from app.utils.model_cost import get_canonical_name
 from app.utils.tokens import get_model_max_output_tokens
 

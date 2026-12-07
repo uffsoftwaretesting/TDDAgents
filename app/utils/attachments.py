@@ -17,7 +17,7 @@ from langchain_core.messages import HumanMessage
 from app.tasks.local_agent_task.local_agent_task import drain_pending_messages
 from app.tools.skill_tool.prompt import SKILL_TOOL_NAME, format_commands_within_budget
 from app.types.permissions import PermissionMode
-from app.utils.claudemd import (
+from app.utils.tddagentsmd import (
     CONFIG_DIR_NAME,
     LOCAL_MEMORY_FILE_NAME,
     MANAGED_DIR,

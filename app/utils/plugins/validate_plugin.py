@@ -10,7 +10,7 @@ from typing import Any, Literal
 
 import yaml
 
-from app.utils.claudemd import FRONTMATTER_REGEX
+from app.utils.tddagentsmd import FRONTMATTER_REGEX
 from app.utils.plugins.plugin_directories import PLUGIN_PACKAGE_DIR
 from app.utils.plugins.schemas import (
     PluginHooksSchema,

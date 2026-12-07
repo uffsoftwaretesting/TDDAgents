@@ -14,7 +14,7 @@ DISABLE_DOCTOR_COMMAND_ENV = "DISABLE_DOCTOR_COMMAND"
 
 
 def is_enabled(environ: Mapping[str, str] | None = None) -> bool:
-    from app.utils.claudemd import is_env_truthy
+    from app.utils.tddagentsmd import is_env_truthy
 
     return not is_env_truthy((os.environ if environ is None else environ).get(DISABLE_DOCTOR_COMMAND_ENV))
 

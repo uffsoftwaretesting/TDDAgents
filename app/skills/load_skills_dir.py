@@ -179,7 +179,7 @@ def parse_slash_command_tools_from_frontmatter(value: Any) -> tuple[str, ...]:
 def parse_skill_paths(frontmatter: Mapping[str, Any]) -> tuple[str, ...] | None:
     if not frontmatter.get("paths"):
         return None
-    from app.utils.claudemd import split_path_in_frontmatter
+    from app.utils.tddagentsmd import split_path_in_frontmatter
 
     patterns = [p.removesuffix("/**") for p in split_path_in_frontmatter(frontmatter["paths"])]
     patterns = [p for p in patterns if p]

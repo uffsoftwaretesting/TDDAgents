@@ -19,7 +19,7 @@ from urllib.parse import urlsplit, urlunsplit
 import httpx
 
 from app.types.permissions import PermissionRuleSource
-from app.utils.claudemd import is_env_truthy
+from app.utils.tddagentsmd import is_env_truthy
 from app.utils.errors import ConfigParseError
 from app.utils.exec_file_no_throw import (
     ExecResult,

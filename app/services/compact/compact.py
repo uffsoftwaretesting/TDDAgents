@@ -17,7 +17,7 @@ from app.services.compact.prompt import (
     get_compact_prompt,
     get_compact_user_summary_message,
 )
-from app.utils.claudemd import LOCAL_MEMORY_FILE_NAME, MEMORY_FILE_NAME
+from app.utils.tddagentsmd import LOCAL_MEMORY_FILE_NAME, MEMORY_FILE_NAME
 from app.utils.messages import Message, wrap_in_system_reminder
 from app.utils.tokens import (
     COMPACT_MAX_OUTPUT_TOKENS,

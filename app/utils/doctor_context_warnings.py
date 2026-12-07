@@ -7,7 +7,7 @@ from typing import Any, Literal
 from app.tool import Tool
 from app.types.permissions import ToolPermissionContext
 from app.utils.analyze_context import TokenCounter, count_mcp_tool_tokens
-from app.utils.claudemd import MAX_MEMORY_CHARACTER_COUNT, MemoryFileInfo, get_large_memory_files
+from app.utils.tddagentsmd import MAX_MEMORY_CHARACTER_COUNT, MemoryFileInfo, get_large_memory_files
 from app.utils.permissions.permission_rule_parser import permission_rule_value_to_string
 from app.utils.permissions.shadowed_rule_detection import detect_unreachable_rules
 from app.utils.status_notice_helpers import (

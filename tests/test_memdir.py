@@ -445,7 +445,7 @@ def test_the_memory_section_follows_the_opt_in(tmp_path, monkeypatch):
 
 
 def test_claudemd_loads_both_indexes_and_wraps_the_team_one(tmp_path):
-    from app.utils.claudemd import get_claude_mds, get_memory_files
+    from app.utils.tddagentsmd import get_claude_mds, get_memory_files
 
     ws = _ws(tmp_path)
     root = str(ws.root)
@@ -462,7 +462,7 @@ def test_claudemd_loads_both_indexes_and_wraps_the_team_one(tmp_path):
 
 
 def test_settings_turn_auto_memory_on_for_claudemd_and_the_detection(tmp_path, monkeypatch):
-    from app.utils.claudemd import get_memory_files
+    from app.utils.tddagentsmd import get_memory_files
     from app.utils.memory_file_detection import auto_memory_dir, auto_memory_target
 
     monkeypatch.delenv("TDDAGENTS_ENABLE_AUTO_MEMORY", raising=False)

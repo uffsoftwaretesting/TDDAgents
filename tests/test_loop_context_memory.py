@@ -1,5 +1,5 @@
 """
-`app/utils/claudemd.py`, the port of claude-code's `utils/claudemd.ts` memory loader.
+`app/utils/tddagentsmd.py`, the port of claude-code's `utils/claudemd.ts` memory loader.
 
 Host-side files (Managed/User/AutoMem) live under tmp dirs passed as `home`/`managed_dir`;
 workspace files go through a real LocalWorkspace or the root-less FakeWorkspace.
@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-import app.utils.claudemd as m
+import app.utils.tddagentsmd as m
 from app.memdir.paths import get_auto_mem_entrypoint
-from app.utils.claudemd import (
+from app.utils.tddagentsmd import (
     MEMORY_INSTRUCTION_PROMPT,
     HostSource,
     MemoryFileInfo,

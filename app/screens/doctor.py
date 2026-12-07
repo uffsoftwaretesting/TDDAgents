@@ -13,7 +13,7 @@ from app.tool import Tool
 from app.types.permissions import ToolPermissionContext
 from app.types.plugin import PluginError, get_plugin_error_message
 from app.utils.analyze_context import TokenCounter, rough_count_tokens
-from app.utils.claudemd import MemoryFileInfo
+from app.utils.tddagentsmd import MemoryFileInfo
 from app.utils.doctor_context_warnings import ContextWarning, ContextWarnings, check_context_warnings
 from app.utils.doctor_diagnostic import DiagnosticInfo, get_doctor_diagnostic
 from app.utils.env_validation import validate_bounded_int_env_var

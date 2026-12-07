@@ -105,7 +105,7 @@ def update_file_history_state_for(set_app_state: Callable[[Callable[[AppState], 
 
 
 def _is_env_truthy(name: str) -> bool:
-    from app.utils.claudemd import is_env_truthy
+    from app.utils.tddagentsmd import is_env_truthy
 
     return is_env_truthy(os.environ.get(name))
 

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app.components.logo_v2.feed import FeedConfig, FeedLine
-from app.utils.claudemd import MEMORY_FILE_NAME
+from app.utils.tddagentsmd import MEMORY_FILE_NAME
 from app.utils.config import ProjectConfig, get_current_project_config, save_current_project_config
 from app.utils.file import is_dir_empty
 
